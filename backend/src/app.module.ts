@@ -13,6 +13,7 @@ import { JwtAuthGuard } from './modules/auth/jwt-auth.guard';
 import { CategoriesModule } from './modules/categories/categories.controller';
 import { DepartmentsModule } from './modules/departments/departments.controller';
 import { HealthModule } from './modules/health/health.module';
+import { LocationsModule } from './modules/locations/locations.controller';
 import { ProductsModule } from './modules/products/products.controller';
 import { RolesModule } from './modules/roles/roles.module';
 import { StorageModule } from './modules/storage/storage.service';
@@ -44,6 +45,7 @@ import { WarehousesModule } from './modules/warehouses/warehouses.controller';
     StorageModule,
     DepartmentsModule,
     WarehousesModule,
+    LocationsModule,
     CategoriesModule,
     UnitsModule,
     SuppliersModule,

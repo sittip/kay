@@ -13,6 +13,7 @@ import {
   Package,
   ShieldCheck,
   Users,
+  Warehouse,
   type LucideIcon,
 } from 'lucide-react';
 import type { MessageKey } from '@/i18n/messages';
@@ -37,10 +38,11 @@ export const NAV: NavSection[] = [
     label: 'nav.section.inventory',
     items: [
       { to: '/products', label: 'nav.products', icon: Package, permissions: ['product.read'] },
-      { to: '/inventory', label: 'nav.inventory', icon: Boxes, permissions: ['inventory.read'], phase: 5 },
-      { to: '/stock-in', label: 'nav.stockIn', icon: ArrowDownToLine, permissions: ['stock.in.create'], phase: 5 },
-      { to: '/stock-out', label: 'nav.stockOut', icon: ArrowUpFromLine, permissions: ['stock.out.create', 'stock.out.self'], phase: 5 },
-      { to: '/transfers', label: 'nav.transfers', icon: ArrowLeftRight, permissions: ['stock.transfer.create'], phase: 6 },
+      { to: '/warehouses', label: 'nav.warehouses', icon: Warehouse, permissions: ['warehouse.read'] },
+      { to: '/inventory', label: 'nav.inventory', icon: Boxes, permissions: ['inventory.read'], phase: 6 },
+      { to: '/stock-in', label: 'nav.stockIn', icon: ArrowDownToLine, permissions: ['stock.in.create'], phase: 6 },
+      { to: '/stock-out', label: 'nav.stockOut', icon: ArrowUpFromLine, permissions: ['stock.out.create', 'stock.out.self'], phase: 6 },
+      { to: '/transfers', label: 'nav.transfers', icon: ArrowLeftRight, permissions: ['stock.transfer.create'], phase: 8 },
       { to: '/assets', label: 'nav.assets', icon: Laptop, permissions: ['asset.read', 'asset.read.own'], phase: 7 },
       { to: '/stock-counts', label: 'nav.stockCounts', icon: ClipboardCheck, permissions: ['stock.count.manage'], phase: 8 },
       { to: '/reports', label: 'nav.reports', icon: BarChart3, permissions: ['report.read'], phase: 9 },

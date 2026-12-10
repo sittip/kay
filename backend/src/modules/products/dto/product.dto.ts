@@ -36,7 +36,7 @@ const toDecimalString = ({ value }: { value: unknown }) =>
   typeof value === 'number' && Number.isFinite(value) ? String(value) : typeof value === 'string' ? value.trim() : value;
 
 /** Optional decimal (nullable when `nullable`); "" means null. */
-const DecimalField = (nullable: boolean) =>
+export const DecimalField = (nullable: boolean) =>
   applyDecorators(
     IsOptional(),
     Transform(({ value }) => (value === '' && nullable ? null : toDecimalString({ value }))),

@@ -1245,6 +1245,16 @@
                 }
               }
             }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -1252,9 +1262,933 @@
             "bearer": []
           }
         ],
-        "summary": "Warehouses the caller can see",
+        "summary": "Warehouses the caller can see (all of them for user / warehouse administrators)",
         "tags": [
           "Warehouses"
+        ]
+      },
+      "post": {
+        "operationId": "WarehousesController_create",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateWarehouseDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WarehouseDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "DUPLICATE_CODE",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Create a warehouse",
+        "tags": [
+          "Warehouses"
+        ]
+      }
+    },
+    "/api/v1/warehouses/{id}": {
+      "get": {
+        "operationId": "WarehousesController_findOne",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WarehouseDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Warehouse with stock summary; returns ETag (requires view access to it)",
+        "tags": [
+          "Warehouses"
+        ]
+      },
+      "patch": {
+        "operationId": "WarehousesController_update",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "description": "ETag from GET; 412 if the record changed since",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateWarehouseDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WarehouseDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Update a warehouse (the code cannot change)",
+        "tags": [
+          "Warehouses"
+        ]
+      }
+    },
+    "/api/v1/warehouses/{id}/status": {
+      "patch": {
+        "operationId": "WarehousesController_setStatus",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "description": "ETag from GET; 412 if the record changed since",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetActiveDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WarehouseDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "WAREHOUSE_HAS_STOCK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Activate / deactivate (refused while it holds stock or in-stock assets)",
+        "tags": [
+          "Warehouses"
+        ]
+      }
+    },
+    "/api/v1/warehouses/{warehouseId}/locations/tree": {
+      "get": {
+        "operationId": "WarehouseLocationsController_tree",
+        "parameters": [
+          {
+            "name": "warehouseId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "includeInactive",
+            "required": false,
+            "in": "query",
+            "description": "Default: only active locations",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/LocationTreeNodeDto"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Location tree of a warehouse; quantities include descendants",
+        "tags": [
+          "Locations"
+        ]
+      }
+    },
+    "/api/v1/warehouses/{warehouseId}/locations": {
+      "get": {
+        "operationId": "WarehouseLocationsController_list",
+        "parameters": [
+          {
+            "name": "warehouseId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "sort",
+            "required": false,
+            "in": "query",
+            "description": "field:dir[,field:dir] e.g. fullName:asc,createdAt:desc",
+            "schema": {
+              "example": "fullName:asc",
+              "type": "string"
+            }
+          },
+          {
+            "name": "search",
+            "required": false,
+            "in": "query",
+            "description": "Free-text search",
+            "schema": {
+              "maxLength": 100,
+              "type": "string"
+            }
+          },
+          {
+            "name": "level",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/LocationLevel"
+            }
+          },
+          {
+            "name": "withinId",
+            "required": false,
+            "in": "query",
+            "description": "Only this location and its descendants",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "includeInactive",
+            "required": false,
+            "in": "query",
+            "description": "Default: only active locations",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/LocationDto"
+                      }
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/PageMetaDto"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Flat, paged list of locations (search by full code / name, filter by level or subtree)",
+        "tags": [
+          "Locations"
+        ]
+      },
+      "post": {
+        "operationId": "WarehouseLocationsController_create",
+        "parameters": [
+          {
+            "name": "warehouseId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateLocationDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LocationDetailDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "DUPLICATE_CODE, WAREHOUSE_INACTIVE, LOCATION_PARENT_INACTIVE",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "LOCATION_LEVEL_FULL",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Create a location; its level follows the parent (none → ZONE, ZONE → RACK, RACK → SHELF, SHELF → SLOT)",
+        "tags": [
+          "Locations"
+        ]
+      }
+    },
+    "/api/v1/warehouses/{warehouseId}/locations/bulk": {
+      "post": {
+        "operationId": "WarehouseLocationsController_bulk",
+        "parameters": [
+          {
+            "name": "warehouseId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BulkCreateLocationsDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BulkCreateResultDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "LOCATION_BULK_TOO_LARGE, LOCATION_LEVEL_FULL",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Create a grid of locations (e.g. racks A–D × shelves 1–5 × slots 01–10); existing ones are kept",
+        "tags": [
+          "Locations"
+        ]
+      }
+    },
+    "/api/v1/locations/lookup": {
+      "get": {
+        "operationId": "LocationsController_lookup",
+        "parameters": [
+          {
+            "name": "code",
+            "required": true,
+            "in": "query",
+            "description": "QR payload \"LOC:<warehouse>:<full code>\", or a full code together with warehouseId",
+            "schema": {
+              "maxLength": 100,
+              "type": "string"
+            }
+          },
+          {
+            "name": "warehouseId",
+            "required": false,
+            "in": "query",
+            "description": "Required when code is a plain full code",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LocationDetailDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Find a location by scanned QR payload (LOC:<warehouse>:<full code>) or by full code + warehouseId",
+        "tags": [
+          "Locations"
+        ]
+      }
+    },
+    "/api/v1/locations/{id}": {
+      "get": {
+        "operationId": "LocationsController_findOne",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LocationDetailDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Location with ancestors and stock summary; returns ETag",
+        "tags": [
+          "Locations"
+        ]
+      },
+      "patch": {
+        "operationId": "LocationsController_update",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "description": "ETag from GET; 412 if the record changed since",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateLocationDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LocationDetailDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "DUPLICATE_CODE",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Update a location; a new code relabels the whole subtree (reprint its QR labels)",
+        "tags": [
+          "Locations"
+        ]
+      }
+    },
+    "/api/v1/locations/{id}/contents": {
+      "get": {
+        "operationId": "LocationsController_contents",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "includeChildren",
+            "required": false,
+            "in": "query",
+            "description": "Include everything below the location",
+            "schema": {
+              "default": true,
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LocationContentsDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Stock lines and assets in the location (and below it unless includeChildren=false)",
+        "tags": [
+          "Locations"
+        ]
+      }
+    },
+    "/api/v1/locations/{id}/status": {
+      "patch": {
+        "operationId": "LocationsController_setStatus",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "description": "ETag from GET; 412 if the record changed since",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetActiveDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LocationDetailDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "LOCATION_HAS_STOCK, LOCATION_PARENT_INACTIVE, WAREHOUSE_INACTIVE",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Activate (needs an active parent) / deactivate with its subtree (refused while it holds stock or assets)",
+        "tags": [
+          "Locations"
         ]
       }
     },
@@ -3471,7 +4405,7 @@
   "info": {
     "title": "IAMS API",
     "description": "Enterprise Inventory & Asset Management System — REST API.\n\nAuthenticate with a Supabase access token: `Authorization: Bearer <token>`. Errors are `{ statusCode, code, message, details?, requestId }`; `message` follows `Accept-Language` (th default, en).",
-    "version": "0.4.0",
+    "version": "0.5.0",
     "contact": {}
   },
   "tags": [],
@@ -3517,6 +4451,15 @@
               "IN_USE",
               "PRODUCT_FIELD_LOCKED",
               "PRODUCT_HAS_STOCK",
+              "WAREHOUSE_HAS_STOCK",
+              "LOCATION_HAS_STOCK",
+              "WAREHOUSE_INACTIVE",
+              "LOCATION_INACTIVE",
+              "LOCATION_PARENT_INACTIVE",
+              "LOCATION_STRUCTURE_LOCKED",
+              "LOCATION_LEVEL_FULL",
+              "WAREHOUSE_CODE_LOCKED",
+              "LOCATION_BULK_TOO_LARGE",
               "INACTIVE_REFERENCE",
               "IMPORT_INVALID",
               "INVALID_FILE",
@@ -4645,6 +5588,27 @@
           "isActive"
         ]
       },
+      "UserRefDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "fullName": {
+            "type": "string"
+          },
+          "fullNameTh": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "fullName",
+          "fullNameTh"
+        ]
+      },
       "WarehouseDto": {
         "type": "object",
         "properties": {
@@ -4654,7 +5618,8 @@
           },
           "code": {
             "type": "string",
-            "example": "WH-BKK-HQ"
+            "example": "WH-BKK-HQ",
+            "description": "Never changes (QR codes of locations contain it)"
           },
           "name": {
             "type": "string"
@@ -4671,6 +5636,23 @@
             "type": "string",
             "nullable": true
           },
+          "address": {
+            "type": "string",
+            "nullable": true
+          },
+          "phone": {
+            "type": "string",
+            "nullable": true
+          },
+          "manager": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/UserRefDto"
+              }
+            ]
+          },
           "isActive": {
             "type": "boolean"
           },
@@ -4681,6 +5663,35 @@
           "canAdjust": {
             "type": "boolean",
             "description": "Effective for the caller"
+          },
+          "locationCount": {
+            "type": "number",
+            "description": "Active locations (all levels)"
+          },
+          "slotCount": {
+            "type": "number",
+            "description": "Active slots (where stock is stored)"
+          },
+          "productCount": {
+            "type": "number",
+            "description": "Distinct products with stock on hand"
+          },
+          "totalValue": {
+            "type": "string",
+            "description": "Stock value at moving-average cost (decimal string)",
+            "example": "125000.5"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "version": {
+            "type": "string",
+            "description": "Opaque version for If-Match (also sent as ETag)"
           }
         },
         "required": [
@@ -4690,10 +5701,895 @@
           "nameTh",
           "branchCode",
           "branchName",
+          "address",
+          "phone",
+          "manager",
           "isActive",
           "canOperate",
-          "canAdjust"
+          "canAdjust",
+          "locationCount",
+          "slotCount",
+          "productCount",
+          "totalValue",
+          "createdAt",
+          "updatedAt",
+          "version"
         ]
+      },
+      "CreateWarehouseDto": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "example": "WH-RYG",
+            "maxLength": 30
+          },
+          "name": {
+            "type": "string",
+            "example": "Rayong Plant Store",
+            "maxLength": 200
+          },
+          "nameTh": {
+            "type": "string",
+            "nullable": true,
+            "example": "คลังโรงงานระยอง",
+            "maxLength": 200
+          },
+          "branchCode": {
+            "type": "string",
+            "example": "RYG",
+            "maxLength": 30,
+            "description": "Branch / site code"
+          },
+          "branchName": {
+            "type": "string",
+            "nullable": true,
+            "example": "สาขาระยอง",
+            "maxLength": 200
+          },
+          "address": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 1000
+          },
+          "phone": {
+            "type": "string",
+            "nullable": true,
+            "example": "038-000-000",
+            "maxLength": 30
+          },
+          "managerId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid",
+            "description": "Active user in charge (custodian)"
+          }
+        },
+        "required": [
+          "code",
+          "name",
+          "branchCode"
+        ]
+      },
+      "UpdateWarehouseDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "example": "Rayong Plant Store",
+            "maxLength": 200
+          },
+          "nameTh": {
+            "type": "string",
+            "nullable": true,
+            "example": "คลังโรงงานระยอง",
+            "maxLength": 200
+          },
+          "branchCode": {
+            "type": "string",
+            "example": "RYG",
+            "maxLength": 30,
+            "description": "Branch / site code"
+          },
+          "branchName": {
+            "type": "string",
+            "nullable": true,
+            "example": "สาขาระยอง",
+            "maxLength": 200
+          },
+          "address": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 1000
+          },
+          "phone": {
+            "type": "string",
+            "nullable": true,
+            "example": "038-000-000",
+            "maxLength": 30
+          },
+          "managerId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid",
+            "description": "Active user in charge (custodian)"
+          }
+        }
+      },
+      "LocationLevel": {
+        "type": "string",
+        "enum": [
+          "ZONE",
+          "RACK",
+          "SHELF",
+          "SLOT"
+        ]
+      },
+      "UnitRefLiteDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "code": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "nameTh": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "name",
+          "nameTh"
+        ]
+      },
+      "LocationTreeNodeDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "warehouseId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "warehouseCode": {
+            "type": "string",
+            "example": "WH-BKK-HQ"
+          },
+          "parentId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid"
+          },
+          "level": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/LocationLevel"
+              }
+            ]
+          },
+          "code": {
+            "type": "string",
+            "example": "02"
+          },
+          "fullCode": {
+            "type": "string",
+            "example": "A-01-03-02"
+          },
+          "name": {
+            "type": "string",
+            "nullable": true
+          },
+          "qrCode": {
+            "type": "string",
+            "example": "LOC:WH-BKK-HQ:A-01-03-02",
+            "description": "QR payload printed on the label"
+          },
+          "capacity": {
+            "type": "string",
+            "nullable": true,
+            "description": "Slots only (decimal string)"
+          },
+          "capacityUnit": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/UnitRefLiteDto"
+              }
+            ]
+          },
+          "maxWeightKg": {
+            "type": "string",
+            "nullable": true
+          },
+          "sortOrder": {
+            "type": "number"
+          },
+          "isActive": {
+            "type": "boolean"
+          },
+          "childCount": {
+            "type": "number",
+            "description": "Direct children (active and inactive)"
+          },
+          "quantity": {
+            "type": "string",
+            "description": "Units on hand in this location and below (all products, decimal string)"
+          },
+          "productCount": {
+            "type": "number",
+            "description": "Distinct products on hand in this location and below"
+          },
+          "assetCount": {
+            "type": "number",
+            "description": "In-stock / in-repair / damaged assets in this location and below"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "version": {
+            "type": "string",
+            "description": "Opaque version for If-Match (also sent as ETag)"
+          },
+          "children": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LocationTreeNodeDto"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "warehouseId",
+          "warehouseCode",
+          "parentId",
+          "level",
+          "code",
+          "fullCode",
+          "name",
+          "qrCode",
+          "capacity",
+          "capacityUnit",
+          "maxWeightKg",
+          "sortOrder",
+          "isActive",
+          "childCount",
+          "quantity",
+          "productCount",
+          "assetCount",
+          "createdAt",
+          "updatedAt",
+          "version",
+          "children"
+        ]
+      },
+      "LocationDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "warehouseId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "warehouseCode": {
+            "type": "string",
+            "example": "WH-BKK-HQ"
+          },
+          "parentId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid"
+          },
+          "level": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/LocationLevel"
+              }
+            ]
+          },
+          "code": {
+            "type": "string",
+            "example": "02"
+          },
+          "fullCode": {
+            "type": "string",
+            "example": "A-01-03-02"
+          },
+          "name": {
+            "type": "string",
+            "nullable": true
+          },
+          "qrCode": {
+            "type": "string",
+            "example": "LOC:WH-BKK-HQ:A-01-03-02",
+            "description": "QR payload printed on the label"
+          },
+          "capacity": {
+            "type": "string",
+            "nullable": true,
+            "description": "Slots only (decimal string)"
+          },
+          "capacityUnit": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/UnitRefLiteDto"
+              }
+            ]
+          },
+          "maxWeightKg": {
+            "type": "string",
+            "nullable": true
+          },
+          "sortOrder": {
+            "type": "number"
+          },
+          "isActive": {
+            "type": "boolean"
+          },
+          "childCount": {
+            "type": "number",
+            "description": "Direct children (active and inactive)"
+          },
+          "quantity": {
+            "type": "string",
+            "description": "Units on hand in this location and below (all products, decimal string)"
+          },
+          "productCount": {
+            "type": "number",
+            "description": "Distinct products on hand in this location and below"
+          },
+          "assetCount": {
+            "type": "number",
+            "description": "In-stock / in-repair / damaged assets in this location and below"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "version": {
+            "type": "string",
+            "description": "Opaque version for If-Match (also sent as ETag)"
+          }
+        },
+        "required": [
+          "id",
+          "warehouseId",
+          "warehouseCode",
+          "parentId",
+          "level",
+          "code",
+          "fullCode",
+          "name",
+          "qrCode",
+          "capacity",
+          "capacityUnit",
+          "maxWeightKg",
+          "sortOrder",
+          "isActive",
+          "childCount",
+          "quantity",
+          "productCount",
+          "assetCount",
+          "createdAt",
+          "updatedAt",
+          "version"
+        ]
+      },
+      "CreateLocationDto": {
+        "type": "object",
+        "properties": {
+          "parentId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid",
+            "description": "null / omitted = a zone at the warehouse root"
+          },
+          "code": {
+            "type": "string",
+            "example": "05",
+            "description": "Local code; the full code is parent full code + \"-\" + code"
+          },
+          "name": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 200
+          },
+          "capacity": {
+            "type": "string",
+            "nullable": true,
+            "example": "20",
+            "description": "Slots only"
+          },
+          "capacityUnitId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid"
+          },
+          "maxWeightKg": {
+            "type": "string",
+            "nullable": true,
+            "example": "150"
+          },
+          "sortOrder": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 100000
+          }
+        },
+        "required": [
+          "code"
+        ]
+      },
+      "LocationAncestorDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "level": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/LocationLevel"
+              }
+            ]
+          },
+          "code": {
+            "type": "string"
+          },
+          "fullCode": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string",
+            "nullable": true
+          },
+          "isActive": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "level",
+          "code",
+          "fullCode",
+          "name",
+          "isActive"
+        ]
+      },
+      "LocationDetailDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "warehouseId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "warehouseCode": {
+            "type": "string",
+            "example": "WH-BKK-HQ"
+          },
+          "parentId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid"
+          },
+          "level": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/LocationLevel"
+              }
+            ]
+          },
+          "code": {
+            "type": "string",
+            "example": "02"
+          },
+          "fullCode": {
+            "type": "string",
+            "example": "A-01-03-02"
+          },
+          "name": {
+            "type": "string",
+            "nullable": true
+          },
+          "qrCode": {
+            "type": "string",
+            "example": "LOC:WH-BKK-HQ:A-01-03-02",
+            "description": "QR payload printed on the label"
+          },
+          "capacity": {
+            "type": "string",
+            "nullable": true,
+            "description": "Slots only (decimal string)"
+          },
+          "capacityUnit": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/UnitRefLiteDto"
+              }
+            ]
+          },
+          "maxWeightKg": {
+            "type": "string",
+            "nullable": true
+          },
+          "sortOrder": {
+            "type": "number"
+          },
+          "isActive": {
+            "type": "boolean"
+          },
+          "childCount": {
+            "type": "number",
+            "description": "Direct children (active and inactive)"
+          },
+          "quantity": {
+            "type": "string",
+            "description": "Units on hand in this location and below (all products, decimal string)"
+          },
+          "productCount": {
+            "type": "number",
+            "description": "Distinct products on hand in this location and below"
+          },
+          "assetCount": {
+            "type": "number",
+            "description": "In-stock / in-repair / damaged assets in this location and below"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "version": {
+            "type": "string",
+            "description": "Opaque version for If-Match (also sent as ETag)"
+          },
+          "ancestors": {
+            "description": "From the zone down to the parent",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LocationAncestorDto"
+            }
+          },
+          "warehouseName": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "warehouseId",
+          "warehouseCode",
+          "parentId",
+          "level",
+          "code",
+          "fullCode",
+          "name",
+          "qrCode",
+          "capacity",
+          "capacityUnit",
+          "maxWeightKg",
+          "sortOrder",
+          "isActive",
+          "childCount",
+          "quantity",
+          "productCount",
+          "assetCount",
+          "createdAt",
+          "updatedAt",
+          "version",
+          "ancestors",
+          "warehouseName"
+        ]
+      },
+      "BulkLevelDto": {
+        "type": "object",
+        "properties": {
+          "codes": {
+            "example": [
+              "A",
+              "B",
+              "C"
+            ],
+            "description": "Explicit codes (instead of from/to)",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "from": {
+            "type": "number",
+            "example": 1,
+            "minimum": 0,
+            "maximum": 9999
+          },
+          "to": {
+            "type": "number",
+            "example": 10,
+            "minimum": 0,
+            "maximum": 9999
+          },
+          "pad": {
+            "type": "number",
+            "example": 2,
+            "minimum": 1,
+            "maximum": 4,
+            "description": "Zero padding (default 2): 2 -> 01, 02 …"
+          },
+          "prefix": {
+            "type": "string",
+            "example": "R",
+            "maxLength": 4
+          }
+        }
+      },
+      "BulkCreateLocationsDto": {
+        "type": "object",
+        "properties": {
+          "parentId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid",
+            "description": "Grid parent; null = create zones at the root"
+          },
+          "levels": {
+            "description": "One entry per level below the parent, e.g. racks, shelves, slots",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BulkLevelDto"
+            }
+          },
+          "slotCapacity": {
+            "type": "string",
+            "nullable": true,
+            "example": "20",
+            "description": "Capacity of each new slot"
+          },
+          "slotCapacityUnitId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "levels"
+        ]
+      },
+      "BulkCreateResultDto": {
+        "type": "object",
+        "properties": {
+          "created": {
+            "type": "number",
+            "description": "Locations created"
+          },
+          "existing": {
+            "type": "number",
+            "description": "Locations of the grid that already existed (kept as they are)"
+          },
+          "createdIds": {
+            "description": "Ids of the created locations, parents first",
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        },
+        "required": [
+          "created",
+          "existing",
+          "createdIds"
+        ]
+      },
+      "TrackingType": {
+        "type": "string",
+        "enum": [
+          "QUANTITY",
+          "SERIALIZED"
+        ]
+      },
+      "LocationStockLineDto": {
+        "type": "object",
+        "properties": {
+          "locationId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "locationCode": {
+            "type": "string"
+          },
+          "productId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "sku": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "nameTh": {
+            "type": "string",
+            "nullable": true
+          },
+          "trackingType": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/TrackingType"
+              }
+            ]
+          },
+          "unit": {
+            "$ref": "#/components/schemas/UnitRefLiteDto"
+          },
+          "quantity": {
+            "type": "string"
+          },
+          "avgCost": {
+            "type": "string"
+          },
+          "totalValue": {
+            "type": "string"
+          },
+          "lastMovementAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "locationId",
+          "locationCode",
+          "productId",
+          "sku",
+          "name",
+          "nameTh",
+          "trackingType",
+          "unit",
+          "quantity",
+          "avgCost",
+          "totalValue",
+          "lastMovementAt"
+        ]
+      },
+      "LocationAssetDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "assetCode": {
+            "type": "string",
+            "example": "AST-000101"
+          },
+          "serialNumber": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "example": "IN_STOCK"
+          },
+          "productId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "sku": {
+            "type": "string"
+          },
+          "productName": {
+            "type": "string"
+          },
+          "productNameTh": {
+            "type": "string",
+            "nullable": true
+          },
+          "locationCode": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "assetCode",
+          "serialNumber",
+          "status",
+          "productId",
+          "sku",
+          "productName",
+          "productNameTh",
+          "locationCode"
+        ]
+      },
+      "LocationContentsDto": {
+        "type": "object",
+        "properties": {
+          "stock": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LocationStockLineDto"
+            }
+          },
+          "assets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LocationAssetDto"
+            }
+          },
+          "truncated": {
+            "type": "boolean",
+            "description": "true when more than the returned rows exist"
+          }
+        },
+        "required": [
+          "stock",
+          "assets",
+          "truncated"
+        ]
+      },
+      "UpdateLocationDto": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "example": "05"
+          },
+          "name": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 200
+          },
+          "capacity": {
+            "type": "string",
+            "nullable": true
+          },
+          "capacityUnitId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid"
+          },
+          "maxWeightKg": {
+            "type": "string",
+            "nullable": true
+          },
+          "sortOrder": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 100000
+          }
+        }
       },
       "ItemType": {
         "type": "string",
@@ -5246,13 +7142,6 @@
             "maxLength": 100
           }
         }
-      },
-      "TrackingType": {
-        "type": "string",
-        "enum": [
-          "QUANTITY",
-          "SERIALIZED"
-        ]
       },
       "CategoryRefDto": {
         "type": "object",

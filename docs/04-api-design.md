@@ -99,7 +99,7 @@ PostgreSQL error → API code ถูก map ใน `AllExceptionsFilter` (เช
 | GET | `/roles/:id` | `user.read` หรือ `role.manage` | `ETag` |
 | PATCH | `/roles/:id` | `role.manage` (SA) | `nameTh`, `description`, `permissions` (เฉพาะรหัสที่รู้จัก); SA permissions ล็อก; ชื่อ system role ล็อก; audit added/removed |
 | GET | `/departments` | `master.read` | CRUD ใน Phase 4 (ดู 2.2) |
-| GET | `/warehouses` | `warehouse.read` หรือ `user.manage` | กรองตามสิทธิ์คลังของผู้เรียก (CRUD ใน Phase 5) |
+| GET | `/warehouses` | `warehouse.read` หรือ `user.manage` | กรองตามสิทธิ์คลังของผู้เรียก (CRUD ดู 2.4) |
 | GET | `/users/:id/issue-history` | SA, IA, WS, EM(ตนเอง) | Phase 5 |
 | GET | `/users/:id/assets` | SA, IA, WS, EM(ตนเอง) | Phase 7 |
 
@@ -180,22 +180,28 @@ PostgreSQL error → API code ถูก map ใน `AllExceptionsFilter` (เช
 }
 ```
 
-### 2.4 Warehouses & Locations
+### 2.4 Warehouses & Locations ✅ (Phase 5)
 
 | Method | Path | Permission | หมายเหตุ |
 |---|---|---|---|
-| GET | `/warehouses` | ทุก role (filter ตามสิทธิ์) | |
-| POST / PATCH | `/warehouses[/:id]` | SA, IA | manager, branch |
-| PATCH | `/warehouses/:id/status` | SA, IA | ปิดได้เมื่อไม่มียอด |
-| GET | `/warehouses/:id/locations/tree` | 🏭 view | nested tree + จำนวนสินค้า/ความจุที่ใช้ |
-| GET | `/warehouses/:id/locations` | 🏭 view | flat list, filter level, search full_code |
-| POST | `/warehouses/:id/locations` | SA, IA | `{parentId, level, code, name, capacity, capacityUnitId}` → สร้าง full_code + qr_code |
-| POST | `/warehouses/:id/locations/bulk` | SA, IA | สร้าง grid เช่น Rack 01–10 × Shelf 1–5 × Slot 1–4 |
-| PATCH | `/locations/:id` | SA, IA | เปลี่ยน code ⇒ อัปเดต full_code ของลูกทั้งหมด |
-| PATCH | `/locations/:id/status` | SA, IA | ปิดได้เมื่อ subtree ไม่มีสต็อก (`LOCATION_HAS_STOCK`) |
-| GET | `/locations/:id/contents` | 🏭 view | สินค้า+asset ใน slot / subtree |
-| GET | `/locations/lookup?qr=` | 🏭 view | สแกน QR → location |
-| GET | `/locations/:id/qr.png` / `POST /locations/qr-labels` | 🏭 view | PNG เดี่ยว / PDF label หลายอัน |
+| GET | `/warehouses` | `warehouse.read` หรือ `user.manage` | กรองตามสิทธิ์คลัง (ผู้มี `warehouse.manage`/`user.manage` เห็นทุกคลัง) + `locationCount`, `slotCount`, `productCount`, `totalValue`, `canOperate/canAdjust`; `?includeInactive=true` |
+| GET | `/warehouses/:id` | `warehouse.read` หรือ `warehouse.manage` 🏭 view | `ETag` |
+| POST | `/warehouses` | `warehouse.manage` (SA, IA) | `{code, name, nameTh, branchCode, branchName, address, phone, managerId}`; `DUPLICATE_CODE` 409 |
+| PATCH | `/warehouses/:id` | `warehouse.manage` | `If-Match`; **ห้ามส่ง `code`** (400) — รหัสคลังอยู่ใน QR ของทุกตำแหน่ง (DB trigger `WAREHOUSE_CODE_LOCKED`) |
+| PATCH | `/warehouses/:id/status` | `warehouse.manage` | ปิดไม่ได้ถ้ามีสต็อก/asset (`WAREHOUSE_HAS_STOCK` 409, details `{stockLines, assets}`) |
+| GET | `/warehouses/:warehouseId/locations/tree` | `warehouse.read` 🏭 view | nested tree; `quantity/productCount/assetCount` รวมตำแหน่งย่อย; `?includeInactive` |
+| GET | `/warehouses/:warehouseId/locations` | `warehouse.read` 🏭 view | flat + paged; `level`, `search` (full code/ชื่อ), `withinId` (subtree), `sort=fullCode|level|sortOrder|updatedAt` |
+| POST | `/warehouses/:warehouseId/locations` | `location.manage` 🏭 operate | `{parentId?, code, name?, capacity?, capacityUnitId?, maxWeightKg?, sortOrder?}` — level ได้จาก parent (ไม่มี → ZONE … SHELF → SLOT); ใต้ SLOT = `LOCATION_LEVEL_FULL` 422; code `A-Z0-9` 1–10 ตัว (ห้าม `-`); capacity เฉพาะ SLOT และ > 0; ระบบสร้าง `fullCode` (`A-01-02-03`) + `qrCode` (`LOC:<คลัง>:<fullCode>`) |
+| POST | `/warehouses/:warehouseId/locations/bulk` | `location.manage` 🏭 operate | `{parentId?, levels: [{codes[]} | {from, to, pad?, prefix?}], slotCapacity?, slotCapacityUnitId?}` เช่น Rack 01–10 × Shelf 01–05 × Slot 01–04; ตำแหน่งที่มีอยู่แล้วถูกข้าม (ขยายกริดได้); สูงสุด 2,000 ต่อครั้ง (`LOCATION_BULK_TOO_LARGE` 422); ทำใน transaction เดียว → `{created, existing, createdIds}` |
+| GET | `/locations/lookup?code=&warehouseId=` | `warehouse.read` 🏭 view | `code` = QR payload `LOC:…` (ไม่สนตัวพิมพ์) หรือ full code + `warehouseId` |
+| GET | `/locations/:id` | `warehouse.read` 🏭 view | + `ancestors`, `warehouseName`, สถิติ subtree, `ETag` |
+| GET | `/locations/:id/contents` | `warehouse.read` + `inventory.read` 🏭 view | `{stock[], assets[], truncated}` ของ slot / subtree (`includeChildren=false` = เฉพาะตัวเอง), สูงสุด 500 บรรทัด |
+| PATCH | `/locations/:id` | `location.manage` 🏭 operate | `If-Match`; เปลี่ยน `code` ⇒ เขียน `fullCode`/`qrCode` ใหม่ทั้ง subtree ใน statement เดียว (audit `relabelledLocations`) — **ต้องพิมพ์ป้ายใหม่**; parent/level เปลี่ยนไม่ได้ (`LOCATION_STRUCTURE_LOCKED`) |
+| PATCH | `/locations/:id/status` | `location.manage` 🏭 operate | ปิด = ปิดทั้ง subtree, ไม่ได้ถ้ามีสต็อก/asset (`LOCATION_HAS_STOCK` 409); เปิด = เฉพาะตัวเอง ต้องมี parent/คลังที่เปิดอยู่ (`LOCATION_PARENT_INACTIVE`, `WAREHOUSE_INACTIVE`) |
+
+**QR label:** สร้างและพิมพ์ที่ frontend (`/warehouses/:id/labels?root=&level=`, A4 3 คอลัมน์, SVG) — ไม่มี endpoint PNG/PDF ฝั่ง server. **Scanner:** กล้อง (BarcodeDetector / jsQR) หรือพิมพ์ / เครื่องสแกนแบบ keyboard → `LOC:` ไป `/locations/lookup`, อย่างอื่นไป `/products/lookup`.
+
+**กติกาที่ DB บังคับ (migration 0014):** รับเข้า slot ที่ปิด/คลังที่ปิดไม่ได้ (`fn_ledger_apply` lock slot + คลัง `FOR SHARE` → `LOCATION_INACTIVE`/`WAREHOUSE_INACTIVE`); ปิดตำแหน่ง/คลังที่มีของไม่ได้แม้เขียน SQL ตรง; การปิด slot กับการรับเข้า slot เดียวกันพร้อมกันถูก serialize — ฝ่ายที่มาทีหลังได้ 409
 
 ### 2.5 Inventory (query)
 

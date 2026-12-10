@@ -60,6 +60,43 @@ export const ERROR_DEFINITIONS = {
     th: 'สินค้านี้ยังมียอดคงเหลือ จึงปิดการใช้งานไม่ได้',
     en: 'The product still has stock on hand and cannot be deactivated',
   },
+  WAREHOUSE_HAS_STOCK: {
+    status: 409,
+    th: 'คลังนี้ยังมีสินค้าหรือทรัพย์สินคงเหลือ จึงปิดการใช้งานไม่ได้',
+    en: 'The warehouse still holds stock or assets and cannot be deactivated',
+  },
+  LOCATION_HAS_STOCK: {
+    status: 409,
+    th: 'ตำแหน่งนี้ (หรือตำแหน่งย่อย) ยังมีสินค้าหรือทรัพย์สินอยู่ จึงปิดการใช้งานไม่ได้',
+    en: 'The location (or one below it) still holds stock or assets and cannot be deactivated',
+  },
+  WAREHOUSE_INACTIVE: { status: 409, th: 'คลังนี้ถูกปิดการใช้งาน', en: 'The warehouse is inactive' },
+  LOCATION_INACTIVE: { status: 409, th: 'ตำแหน่งจัดเก็บนี้ถูกปิดการใช้งาน', en: 'The storage location is inactive' },
+  LOCATION_PARENT_INACTIVE: {
+    status: 409,
+    th: 'ตำแหน่งแม่ถูกปิดการใช้งาน กรุณาเปิดใช้งานตำแหน่งแม่ก่อน',
+    en: 'The parent location is inactive; activate it first',
+  },
+  LOCATION_STRUCTURE_LOCKED: {
+    status: 409,
+    th: 'ย้ายตำแหน่งจัดเก็บไปอยู่ใต้ตำแหน่งอื่นไม่ได้',
+    en: 'A storage location cannot be moved to another parent',
+  },
+  LOCATION_LEVEL_FULL: {
+    status: 422,
+    th: 'ช่องจัดเก็บ (Slot) เป็นระดับล่างสุด สร้างตำแหน่งย่อยไม่ได้',
+    en: 'A slot is the lowest level and cannot have sub-locations',
+  },
+  WAREHOUSE_CODE_LOCKED: {
+    status: 409,
+    th: 'รหัสคลังเปลี่ยนไม่ได้ เพราะใช้ใน QR Code ของตำแหน่งจัดเก็บ',
+    en: 'The warehouse code cannot change because location QR codes contain it',
+  },
+  LOCATION_BULK_TOO_LARGE: {
+    status: 422,
+    th: 'สร้างได้ครั้งละไม่เกิน {max} ตำแหน่ง (ขอ {count})',
+    en: 'At most {max} locations can be created at once ({count} requested)',
+  },
   INACTIVE_REFERENCE: {
     status: 422,
     th: '{field} ที่เลือกถูกปิดการใช้งานแล้ว',

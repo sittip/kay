@@ -28,7 +28,13 @@ describe('sidebar navigation', () => {
     expect(paths(['master.read', 'product.read'])).not.toContain('/master-data');
   });
 
+  it('shows warehouses to roles with warehouse.read only', () => {
+    expect(paths(['warehouse.read'])).toContain('/warehouses');
+    expect(paths(['master.read', 'product.read', 'inventory.read'])).not.toContain('/warehouses');
+  });
+
   it('marks unbuilt features with their delivery phase', () => {
-    expect(COMING_SOON.every((i) => typeof i.phase === 'number' && i.phase > 4)).toBe(true);
+    expect(COMING_SOON.every((i) => typeof i.phase === 'number' && i.phase > 5)).toBe(true);
+    expect(COMING_SOON.map((i) => i.to)).not.toContain('/warehouses');
   });
 });

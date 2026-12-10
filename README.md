@@ -14,8 +14,9 @@
 | 2. Database Design & Migration | ✅ `backend/` — migrations, seed, DB layer, tests |
 | 3. Authentication & User Management | ✅ Supabase Auth, RBAC + สิทธิ์ระดับคลัง, จัดการผู้ใช้/บทบาท, frontend (`frontend/`) |
 | 4. Master Data & Products | ✅ หมวดหมู่/หน่วย/ผู้จำหน่าย/แผนก, สินค้า + รูป, นำเข้า/ส่งออก Excel |
-| 5. Warehouse & Location | ⏳ ถัดไป (คลัง, ตำแหน่งจัดเก็บ, QR) |
-| 5–10 | ดู [Roadmap](docs/07-development-roadmap.md) |
+| 5. Warehouse & Location | ✅ คลัง, โครงสร้างตำแหน่ง Zone › Rack › Shelf › Slot, สร้างแบบกริด, พิมพ์/สแกน QR |
+| 6. Stock In / Out | ⏳ ถัดไป (StockEngine, รับเข้า/เบิกจ่าย) |
+| 7–10 | ดู [Roadmap](docs/07-development-roadmap.md) |
 
 ## โครงสร้าง Repository
 
@@ -24,7 +25,7 @@ kay/
 ├── docs/                         # Phase 1 design + canonical schema
 │   └── database/schema.sql       # = ผลลัพธ์ของ migrations ทั้งหมด (CI ตรวจ drift)
 ├── backend/                      # NestJS API
-│   ├── migrations/               # 0001–0013 SQL migrations (node-pg-migrate)
+│   ├── migrations/               # 0001–0014 SQL migrations (node-pg-migrate)
 │   ├── openapi.json              # OpenAPI ที่ export จากโค้ด (frontend สร้าง type จากไฟล์นี้)
 │   ├── scripts/                  # db-reset, db-verify, migration runner, export-openapi
 │   ├── src/
@@ -92,6 +93,12 @@ npm run dev                   # http://localhost:5173 (proxy /api → :3000)
 2. Backend ใช้ `SUPABASE_SERVICE_ROLE_KEY` สร้าง signed upload URL ให้เบราว์เซอร์อัปโหลดตรง แล้วดาวน์โหลดกลับมาตรวจ (ขนาด, magic bytes, SHA-256) ก่อนผูกกับสินค้า;
    หน้าเว็บได้แค่ signed URL อายุสั้น — key ไม่เคยถูกส่งไปที่เบราว์เซอร์
 3. ไม่ตั้ง Storage ก็ใช้ระบบได้ตามปกติ เพียงอัปโหลดรูปไม่ได้ (`502 STORAGE_ERROR`)
+
+### ป้าย QR และการสแกน (Phase 5)
+
+- ป้าย QR สร้างในเบราว์เซอร์ (SVG) จากหน้า **คลังและตำแหน่งจัดเก็บ → พิมพ์ป้าย QR** — เลือกระดับ (โซน/Rack/Shelf/Slot) หรือพิมพ์เฉพาะกลุ่มย่อย แล้วสั่งพิมพ์ (A4, 3 คอลัมน์)
+- ป้ายเก็บข้อความ `LOC:<รหัสคลัง>:<รหัสตำแหน่ง>` เช่น `LOC:WH-BKK-HQ:A-01-02-03`; **เปลี่ยนรหัสตำแหน่งแล้วต้องพิมพ์ป้ายของตำแหน่งนั้นและตำแหน่งย่อยใหม่**
+- ปุ่ม **สแกน** ใช้กล้อง (ต้องเปิดเว็บผ่าน HTTPS หรือ `localhost` เบราว์เซอร์จึงอนุญาตกล้อง) หรือพิมพ์/ใช้เครื่องสแกนบาร์โค้ดแบบ USB/Bluetooth ในช่องข้อความ; สแกนบาร์โค้ด/SKU สินค้าจะเปิดหน้าสินค้า
 
 ผู้ที่ล็อกอิน Supabase ได้แต่ไม่มีบัญชีใน IAMS จะเห็นข้อความ "ยังไม่มีสิทธิ์เข้าใช้งาน" (API ตอบ `403 USER_NOT_PROVISIONED`)
 

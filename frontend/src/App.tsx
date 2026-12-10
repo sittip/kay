@@ -14,6 +14,9 @@ import { RolesPage } from '@/pages/roles/RolesPage';
 import { ComingSoonPage, DashboardPage, NotFoundPage } from '@/pages/SimplePages';
 import { UserDetailPage } from '@/pages/users/UserDetailPage';
 import { UsersPage } from '@/pages/users/UsersPage';
+import { LabelsPage } from '@/pages/warehouses/LabelsPage';
+import { WarehouseDetailPage } from '@/pages/warehouses/WarehouseDetailPage';
+import { WarehousesPage } from '@/pages/warehouses/WarehousesPage';
 
 export function App() {
   return (
@@ -21,6 +24,15 @@ export function App() {
       <Route path="/login" element={<LoginPage />} />
       <Route path="/auth/set-password" element={<SetPasswordPage />} />
       <Route element={<RequireAuth />}>
+        {/* Printable sheet: outside the app shell so only the labels are printed. */}
+        <Route
+          path="warehouses/:id/labels"
+          element={
+            <RequirePermission any={['warehouse.read']}>
+              <LabelsPage />
+            </RequirePermission>
+          }
+        />
         <Route element={<AppShell />}>
           <Route index element={<DashboardPage />} />
           <Route path="profile" element={<ProfilePage />} />
@@ -53,6 +65,22 @@ export function App() {
             element={
               <RequirePermission any={['product.manage']}>
                 <ProductFormPage />
+              </RequirePermission>
+            }
+          />
+          <Route
+            path="warehouses"
+            element={
+              <RequirePermission any={['warehouse.read']}>
+                <WarehousesPage />
+              </RequirePermission>
+            }
+          />
+          <Route
+            path="warehouses/:id"
+            element={
+              <RequirePermission any={['warehouse.read']}>
+                <WarehouseDetailPage />
               </RequirePermission>
             }
           />

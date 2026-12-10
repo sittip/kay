@@ -18,10 +18,26 @@ const UNIQUE_CONSTRAINT_CODES: Record<string, ErrorCode> = {
   suppliers_code_key: 'DUPLICATE_CODE',
   products_sku_key: 'DUPLICATE_SKU',
   products_barcode_key: 'DUPLICATE_BARCODE',
+  warehouses_code_key: 'DUPLICATE_CODE',
+  uq_location_full_code: 'DUPLICATE_CODE',
+  uq_location_sibling_code: 'DUPLICATE_CODE',
+  warehouse_locations_qr_code_key: 'DUPLICATE_CODE',
 };
 
 /** HINTs raised by our triggers (check_violation) that carry their own error code. */
-const TRIGGER_HINT_CODES: readonly ErrorCode[] = ['INSUFFICIENT_STOCK', 'CATEGORY_CYCLE', 'CATEGORY_ITEM_TYPE_MISMATCH', 'DEPARTMENT_CYCLE'];
+const TRIGGER_HINT_CODES: readonly ErrorCode[] = [
+  'INSUFFICIENT_STOCK',
+  'CATEGORY_CYCLE',
+  'CATEGORY_ITEM_TYPE_MISMATCH',
+  'DEPARTMENT_CYCLE',
+  'LOCATION_STRUCTURE_LOCKED',
+  'LOCATION_HAS_STOCK',
+  'LOCATION_PARENT_INACTIVE',
+  'LOCATION_INACTIVE',
+  'WAREHOUSE_HAS_STOCK',
+  'WAREHOUSE_INACTIVE',
+  'WAREHOUSE_CODE_LOCKED',
+];
 
 const TRANSIENT_CODES: string[] = [
   PgErrorCode.DEADLOCK_DETECTED,

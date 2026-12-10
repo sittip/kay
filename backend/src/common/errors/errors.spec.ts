@@ -52,6 +52,10 @@ describe('mapPgError', () => {
     expect(mapPgError(pgError('23505', { constraint: 'categories_code_key' }))?.code).toBe('DUPLICATE_CODE');
     expect(mapPgError(pgError('23505', { constraint: 'some_other_key' }))?.code).toBe('DUPLICATE_VALUE');
     expect(mapPgError(pgError('23514', { hint: 'CATEGORY_CYCLE' }))?.code).toBe('CATEGORY_CYCLE');
+    expect(mapPgError(pgError('23514', { hint: 'LOCATION_HAS_STOCK' }))?.code).toBe('LOCATION_HAS_STOCK');
+    expect(mapPgError(pgError('23514', { hint: 'WAREHOUSE_INACTIVE' }))?.code).toBe('WAREHOUSE_INACTIVE');
+    expect(mapPgError(pgError('23505', { constraint: 'uq_location_full_code' }))?.code).toBe('DUPLICATE_CODE');
+    expect(mapPgError(pgError('23505', { constraint: 'warehouses_code_key' }))?.code).toBe('DUPLICATE_CODE');
     expect(mapPgError(pgError('23514', { hint: 'NOT_A_CODE' }))?.code).toBe('BUSINESS_RULE_VIOLATION');
     expect(mapPgError(pgError('23503'))?.code).toBe('REFERENCE_CONSTRAINT');
     expect(mapPgError(pgError('23514', { hint: 'INSUFFICIENT_STOCK' }))?.code).toBe('INSUFFICIENT_STOCK');

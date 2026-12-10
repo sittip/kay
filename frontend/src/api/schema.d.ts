@@ -238,14 +238,171 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Warehouses the caller can see */
+        /** Warehouses the caller can see (all of them for user / warehouse administrators) */
         get: operations["WarehousesController_list"];
+        put?: never;
+        /** Create a warehouse */
+        post: operations["WarehousesController_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/warehouses/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Warehouse with stock summary; returns ETag (requires view access to it) */
+        get: operations["WarehousesController_findOne"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update a warehouse (the code cannot change) */
+        patch: operations["WarehousesController_update"];
+        trace?: never;
+    };
+    "/api/v1/warehouses/{id}/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Activate / deactivate (refused while it holds stock or in-stock assets) */
+        patch: operations["WarehousesController_setStatus"];
+        trace?: never;
+    };
+    "/api/v1/warehouses/{warehouseId}/locations/tree": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Location tree of a warehouse; quantities include descendants */
+        get: operations["WarehouseLocationsController_tree"];
         put?: never;
         post?: never;
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/api/v1/warehouses/{warehouseId}/locations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Flat, paged list of locations (search by full code / name, filter by level or subtree) */
+        get: operations["WarehouseLocationsController_list"];
+        put?: never;
+        /** Create a location; its level follows the parent (none → ZONE, ZONE → RACK, RACK → SHELF, SHELF → SLOT) */
+        post: operations["WarehouseLocationsController_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/warehouses/{warehouseId}/locations/bulk": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create a grid of locations (e.g. racks A–D × shelves 1–5 × slots 01–10); existing ones are kept */
+        post: operations["WarehouseLocationsController_bulk"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/locations/lookup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Find a location by scanned QR payload (LOC:<warehouse>:<full code>) or by full code + warehouseId */
+        get: operations["LocationsController_lookup"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/locations/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Location with ancestors and stock summary; returns ETag */
+        get: operations["LocationsController_findOne"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update a location; a new code relabels the whole subtree (reprint its QR labels) */
+        patch: operations["LocationsController_update"];
+        trace?: never;
+    };
+    "/api/v1/locations/{id}/contents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Stock lines and assets in the location (and below it unless includeChildren=false) */
+        get: operations["LocationsController_contents"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/locations/{id}/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Activate (needs an active parent) / deactivate with its subtree (refused while it holds stock or assets) */
+        patch: operations["LocationsController_setStatus"];
         trace?: never;
     };
     "/api/v1/categories": {
@@ -625,7 +782,7 @@ export interface components {
              * @example DUPLICATE_EMAIL
              * @enum {string}
              */
-            code: "VALIDATION_ERROR" | "MALFORMED_REQUEST" | "UNAUTHENTICATED" | "TOKEN_EXPIRED" | "USER_NOT_PROVISIONED" | "USER_INACTIVE" | "FORBIDDEN" | "WAREHOUSE_ACCESS_DENIED" | "NOT_FOUND" | "ROUTE_NOT_FOUND" | "DUPLICATE_VALUE" | "DUPLICATE_EMAIL" | "DUPLICATE_EMPLOYEE_CODE" | "DUPLICATE_CODE" | "DUPLICATE_SKU" | "DUPLICATE_BARCODE" | "CATEGORY_CYCLE" | "CATEGORY_ITEM_TYPE_MISMATCH" | "DEPARTMENT_CYCLE" | "IN_USE" | "PRODUCT_FIELD_LOCKED" | "PRODUCT_HAS_STOCK" | "INACTIVE_REFERENCE" | "IMPORT_INVALID" | "INVALID_FILE" | "STORAGE_ERROR" | "REFERENCE_CONSTRAINT" | "INVALID_STATE" | "BUSINESS_RULE_VIOLATION" | "INSUFFICIENT_STOCK" | "CANNOT_MODIFY_SELF" | "LAST_SUPER_ADMIN" | "SUPER_ADMIN_PERMISSIONS_LOCKED" | "SYSTEM_ROLE_NAME_LOCKED" | "EMAIL_LINKED" | "ALREADY_LINKED" | "EMAIL_REQUIRED" | "PRECONDITION_FAILED" | "PAYLOAD_TOO_LARGE" | "TOO_MANY_REQUESTS" | "INVITE_FAILED" | "SUPABASE_NOT_CONFIGURED" | "SERVICE_BUSY" | "INTERNAL_ERROR";
+            code: "VALIDATION_ERROR" | "MALFORMED_REQUEST" | "UNAUTHENTICATED" | "TOKEN_EXPIRED" | "USER_NOT_PROVISIONED" | "USER_INACTIVE" | "FORBIDDEN" | "WAREHOUSE_ACCESS_DENIED" | "NOT_FOUND" | "ROUTE_NOT_FOUND" | "DUPLICATE_VALUE" | "DUPLICATE_EMAIL" | "DUPLICATE_EMPLOYEE_CODE" | "DUPLICATE_CODE" | "DUPLICATE_SKU" | "DUPLICATE_BARCODE" | "CATEGORY_CYCLE" | "CATEGORY_ITEM_TYPE_MISMATCH" | "DEPARTMENT_CYCLE" | "IN_USE" | "PRODUCT_FIELD_LOCKED" | "PRODUCT_HAS_STOCK" | "WAREHOUSE_HAS_STOCK" | "LOCATION_HAS_STOCK" | "WAREHOUSE_INACTIVE" | "LOCATION_INACTIVE" | "LOCATION_PARENT_INACTIVE" | "LOCATION_STRUCTURE_LOCKED" | "LOCATION_LEVEL_FULL" | "WAREHOUSE_CODE_LOCKED" | "LOCATION_BULK_TOO_LARGE" | "INACTIVE_REFERENCE" | "IMPORT_INVALID" | "INVALID_FILE" | "STORAGE_ERROR" | "REFERENCE_CONSTRAINT" | "INVALID_STATE" | "BUSINESS_RULE_VIOLATION" | "INSUFFICIENT_STOCK" | "CANNOT_MODIFY_SELF" | "LAST_SUPER_ADMIN" | "SUPER_ADMIN_PERMISSIONS_LOCKED" | "SYSTEM_ROLE_NAME_LOCKED" | "EMAIL_LINKED" | "ALREADY_LINKED" | "EMAIL_REQUIRED" | "PRECONDITION_FAILED" | "PAYLOAD_TOO_LARGE" | "TOO_MANY_REQUESTS" | "INVITE_FAILED" | "SUPABASE_NOT_CONFIGURED" | "SERVICE_BUSY" | "INTERNAL_ERROR";
             /** @example อีเมลนี้ถูกใช้แล้ว */
             message: string;
             /**
@@ -960,21 +1117,358 @@ export interface components {
             /** @example false */
             isActive: boolean;
         };
+        UserRefDto: {
+            /** Format: uuid */
+            id: string;
+            fullName: string;
+            fullNameTh: string | null;
+        };
         WarehouseDto: {
             /** Format: uuid */
             id: string;
-            /** @example WH-BKK-HQ */
+            /**
+             * @description Never changes (QR codes of locations contain it)
+             * @example WH-BKK-HQ
+             */
             code: string;
             name: string;
             nameTh: string | null;
             /** @example BKK */
             branchCode: string;
             branchName: string | null;
+            address: string | null;
+            phone: string | null;
+            manager: components["schemas"]["UserRefDto"] | null;
             isActive: boolean;
             /** @description Effective for the caller */
             canOperate: boolean;
             /** @description Effective for the caller */
             canAdjust: boolean;
+            /** @description Active locations (all levels) */
+            locationCount: number;
+            /** @description Active slots (where stock is stored) */
+            slotCount: number;
+            /** @description Distinct products with stock on hand */
+            productCount: number;
+            /**
+             * @description Stock value at moving-average cost (decimal string)
+             * @example 125000.5
+             */
+            totalValue: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+            /** @description Opaque version for If-Match (also sent as ETag) */
+            version: string;
+        };
+        CreateWarehouseDto: {
+            /** @example WH-RYG */
+            code: string;
+            /** @example Rayong Plant Store */
+            name: string;
+            /** @example คลังโรงงานระยอง */
+            nameTh?: string | null;
+            /**
+             * @description Branch / site code
+             * @example RYG
+             */
+            branchCode: string;
+            /** @example สาขาระยอง */
+            branchName?: string | null;
+            address?: string | null;
+            /** @example 038-000-000 */
+            phone?: string | null;
+            /**
+             * Format: uuid
+             * @description Active user in charge (custodian)
+             */
+            managerId?: string | null;
+        };
+        UpdateWarehouseDto: {
+            /** @example Rayong Plant Store */
+            name?: string;
+            /** @example คลังโรงงานระยอง */
+            nameTh?: string | null;
+            /**
+             * @description Branch / site code
+             * @example RYG
+             */
+            branchCode?: string;
+            /** @example สาขาระยอง */
+            branchName?: string | null;
+            address?: string | null;
+            /** @example 038-000-000 */
+            phone?: string | null;
+            /**
+             * Format: uuid
+             * @description Active user in charge (custodian)
+             */
+            managerId?: string | null;
+        };
+        /** @enum {string} */
+        LocationLevel: "ZONE" | "RACK" | "SHELF" | "SLOT";
+        UnitRefLiteDto: {
+            /** Format: uuid */
+            id: string;
+            code: string;
+            name: string;
+            nameTh: string | null;
+        };
+        LocationTreeNodeDto: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            warehouseId: string;
+            /** @example WH-BKK-HQ */
+            warehouseCode: string;
+            /** Format: uuid */
+            parentId: string | null;
+            level: components["schemas"]["LocationLevel"];
+            /** @example 02 */
+            code: string;
+            /** @example A-01-03-02 */
+            fullCode: string;
+            name: string | null;
+            /**
+             * @description QR payload printed on the label
+             * @example LOC:WH-BKK-HQ:A-01-03-02
+             */
+            qrCode: string;
+            /** @description Slots only (decimal string) */
+            capacity: string | null;
+            capacityUnit: components["schemas"]["UnitRefLiteDto"] | null;
+            maxWeightKg: string | null;
+            sortOrder: number;
+            isActive: boolean;
+            /** @description Direct children (active and inactive) */
+            childCount: number;
+            /** @description Units on hand in this location and below (all products, decimal string) */
+            quantity: string;
+            /** @description Distinct products on hand in this location and below */
+            productCount: number;
+            /** @description In-stock / in-repair / damaged assets in this location and below */
+            assetCount: number;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+            /** @description Opaque version for If-Match (also sent as ETag) */
+            version: string;
+            children: components["schemas"]["LocationTreeNodeDto"][];
+        };
+        LocationDto: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            warehouseId: string;
+            /** @example WH-BKK-HQ */
+            warehouseCode: string;
+            /** Format: uuid */
+            parentId: string | null;
+            level: components["schemas"]["LocationLevel"];
+            /** @example 02 */
+            code: string;
+            /** @example A-01-03-02 */
+            fullCode: string;
+            name: string | null;
+            /**
+             * @description QR payload printed on the label
+             * @example LOC:WH-BKK-HQ:A-01-03-02
+             */
+            qrCode: string;
+            /** @description Slots only (decimal string) */
+            capacity: string | null;
+            capacityUnit: components["schemas"]["UnitRefLiteDto"] | null;
+            maxWeightKg: string | null;
+            sortOrder: number;
+            isActive: boolean;
+            /** @description Direct children (active and inactive) */
+            childCount: number;
+            /** @description Units on hand in this location and below (all products, decimal string) */
+            quantity: string;
+            /** @description Distinct products on hand in this location and below */
+            productCount: number;
+            /** @description In-stock / in-repair / damaged assets in this location and below */
+            assetCount: number;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+            /** @description Opaque version for If-Match (also sent as ETag) */
+            version: string;
+        };
+        CreateLocationDto: {
+            /**
+             * Format: uuid
+             * @description null / omitted = a zone at the warehouse root
+             */
+            parentId?: string | null;
+            /**
+             * @description Local code; the full code is parent full code + "-" + code
+             * @example 05
+             */
+            code: string;
+            name?: string | null;
+            /**
+             * @description Slots only
+             * @example 20
+             */
+            capacity?: string | null;
+            /** Format: uuid */
+            capacityUnitId?: string | null;
+            /** @example 150 */
+            maxWeightKg?: string | null;
+            sortOrder?: number;
+        };
+        LocationAncestorDto: {
+            /** Format: uuid */
+            id: string;
+            level: components["schemas"]["LocationLevel"];
+            code: string;
+            fullCode: string;
+            name: string | null;
+            isActive: boolean;
+        };
+        LocationDetailDto: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            warehouseId: string;
+            /** @example WH-BKK-HQ */
+            warehouseCode: string;
+            /** Format: uuid */
+            parentId: string | null;
+            level: components["schemas"]["LocationLevel"];
+            /** @example 02 */
+            code: string;
+            /** @example A-01-03-02 */
+            fullCode: string;
+            name: string | null;
+            /**
+             * @description QR payload printed on the label
+             * @example LOC:WH-BKK-HQ:A-01-03-02
+             */
+            qrCode: string;
+            /** @description Slots only (decimal string) */
+            capacity: string | null;
+            capacityUnit: components["schemas"]["UnitRefLiteDto"] | null;
+            maxWeightKg: string | null;
+            sortOrder: number;
+            isActive: boolean;
+            /** @description Direct children (active and inactive) */
+            childCount: number;
+            /** @description Units on hand in this location and below (all products, decimal string) */
+            quantity: string;
+            /** @description Distinct products on hand in this location and below */
+            productCount: number;
+            /** @description In-stock / in-repair / damaged assets in this location and below */
+            assetCount: number;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+            /** @description Opaque version for If-Match (also sent as ETag) */
+            version: string;
+            /** @description From the zone down to the parent */
+            ancestors: components["schemas"]["LocationAncestorDto"][];
+            warehouseName: string | null;
+        };
+        BulkLevelDto: {
+            /**
+             * @description Explicit codes (instead of from/to)
+             * @example [
+             *       "A",
+             *       "B",
+             *       "C"
+             *     ]
+             */
+            codes?: string[];
+            /** @example 1 */
+            from?: number;
+            /** @example 10 */
+            to?: number;
+            /**
+             * @description Zero padding (default 2): 2 -> 01, 02 …
+             * @example 2
+             */
+            pad?: number;
+            /** @example R */
+            prefix?: string;
+        };
+        BulkCreateLocationsDto: {
+            /**
+             * Format: uuid
+             * @description Grid parent; null = create zones at the root
+             */
+            parentId?: string | null;
+            /** @description One entry per level below the parent, e.g. racks, shelves, slots */
+            levels: components["schemas"]["BulkLevelDto"][];
+            /**
+             * @description Capacity of each new slot
+             * @example 20
+             */
+            slotCapacity?: string | null;
+            /** Format: uuid */
+            slotCapacityUnitId?: string | null;
+        };
+        BulkCreateResultDto: {
+            /** @description Locations created */
+            created: number;
+            /** @description Locations of the grid that already existed (kept as they are) */
+            existing: number;
+            /** @description Ids of the created locations, parents first */
+            createdIds: string[];
+        };
+        /** @enum {string} */
+        TrackingType: "QUANTITY" | "SERIALIZED";
+        LocationStockLineDto: {
+            /** Format: uuid */
+            locationId: string;
+            locationCode: string;
+            /** Format: uuid */
+            productId: string;
+            sku: string;
+            name: string;
+            nameTh: string | null;
+            trackingType: components["schemas"]["TrackingType"];
+            unit: components["schemas"]["UnitRefLiteDto"];
+            quantity: string;
+            avgCost: string;
+            totalValue: string;
+            /** Format: date-time */
+            lastMovementAt: string | null;
+        };
+        LocationAssetDto: {
+            /** Format: uuid */
+            id: string;
+            /** @example AST-000101 */
+            assetCode: string;
+            serialNumber: string;
+            /** @example IN_STOCK */
+            status: string;
+            /** Format: uuid */
+            productId: string;
+            sku: string;
+            productName: string;
+            productNameTh: string | null;
+            locationCode: string;
+        };
+        LocationContentsDto: {
+            stock: components["schemas"]["LocationStockLineDto"][];
+            assets: components["schemas"]["LocationAssetDto"][];
+            /** @description true when more than the returned rows exist */
+            truncated: boolean;
+        };
+        UpdateLocationDto: {
+            /** @example 05 */
+            code?: string;
+            name?: string | null;
+            capacity?: string | null;
+            /** Format: uuid */
+            capacityUnitId?: string | null;
+            maxWeightKg?: string | null;
+            sortOrder?: number;
         };
         /** @enum {string} */
         ItemType: "IT_EQUIPMENT" | "SPARE_PART" | "OFFICE_SUPPLY" | "CONSUMABLE" | "TOOL_EQUIPMENT";
@@ -1155,8 +1649,6 @@ export interface components {
             /** @example Net 30 */
             paymentTerms?: string | null;
         };
-        /** @enum {string} */
-        TrackingType: "QUANTITY" | "SERIALIZED";
         CategoryRefDto: {
             /** Format: uuid */
             id: string;
@@ -2297,6 +2789,556 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["WarehouseDto"][];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    WarehousesController_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateWarehouseDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WarehouseDto"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            /** @description DUPLICATE_CODE */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    WarehousesController_findOne: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WarehouseDto"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    WarehousesController_update: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description ETag from GET; 412 if the record changed since */
+                "If-Match"?: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateWarehouseDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WarehouseDto"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    WarehousesController_setStatus: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description ETag from GET; 412 if the record changed since */
+                "If-Match"?: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetActiveDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WarehouseDto"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            /** @description WAREHOUSE_HAS_STOCK */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    WarehouseLocationsController_tree: {
+        parameters: {
+            query?: {
+                /** @description Default: only active locations */
+                includeInactive?: boolean;
+            };
+            header?: never;
+            path: {
+                warehouseId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LocationTreeNodeDto"][];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    WarehouseLocationsController_list: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description field:dir[,field:dir] e.g. fullName:asc,createdAt:desc */
+                sort?: string;
+                /** @description Free-text search */
+                search?: string;
+                level?: components["schemas"]["LocationLevel"];
+                /** @description Only this location and its descendants */
+                withinId?: string;
+                /** @description Default: only active locations */
+                includeInactive?: boolean;
+            };
+            header?: never;
+            path: {
+                warehouseId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["LocationDto"][];
+                        meta: components["schemas"]["PageMetaDto"];
+                    };
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    WarehouseLocationsController_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                warehouseId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateLocationDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LocationDetailDto"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            /** @description DUPLICATE_CODE, WAREHOUSE_INACTIVE, LOCATION_PARENT_INACTIVE */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            /** @description LOCATION_LEVEL_FULL */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    WarehouseLocationsController_bulk: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                warehouseId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BulkCreateLocationsDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BulkCreateResultDto"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            /** @description LOCATION_BULK_TOO_LARGE, LOCATION_LEVEL_FULL */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    LocationsController_lookup: {
+        parameters: {
+            query: {
+                /** @description QR payload "LOC:<warehouse>:<full code>", or a full code together with warehouseId */
+                code: string;
+                /** @description Required when code is a plain full code */
+                warehouseId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LocationDetailDto"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    LocationsController_findOne: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LocationDetailDto"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    LocationsController_update: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description ETag from GET; 412 if the record changed since */
+                "If-Match"?: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateLocationDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LocationDetailDto"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            /** @description DUPLICATE_CODE */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    LocationsController_contents: {
+        parameters: {
+            query?: {
+                /** @description Include everything below the location */
+                includeChildren?: boolean;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LocationContentsDto"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    LocationsController_setStatus: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description ETag from GET; 412 if the record changed since */
+                "If-Match"?: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetActiveDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LocationDetailDto"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            /** @description LOCATION_HAS_STOCK, LOCATION_PARENT_INACTIVE, WAREHOUSE_INACTIVE */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
                 };
             };
         };
