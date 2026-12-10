@@ -39,6 +39,8 @@ import {
   CreateStockOutDto,
   IDEMPOTENCY_KEY_PATTERN,
   ListStockTransactionsQueryDto,
+  RequesterDto,
+  RequesterQueryDto,
   StockTransactionDetailDto,
   StockTransactionDto,
 } from './dto/stock-document.dto';
@@ -129,6 +131,14 @@ export class StockOutController {
     @Res({ passthrough: true }) res: Response,
   ): Promise<StockTransactionDetailDto> {
     return respond(res, await this.documents.createStockOut(actor, dto, requireIdempotencyKey(key)));
+  }
+
+  @Get('requesters')
+  @RequirePermissions('stock.out.create')
+  @ApiOperation({ summary: 'Active employees to issue to (requester picker; at most 20 matches)' })
+  @ApiOkResponse({ type: RequesterDto, isArray: true })
+  requesters(@Query() query: RequesterQueryDto): Promise<RequesterDto[]> {
+    return this.documents.requesters(query.search);
   }
 }
 

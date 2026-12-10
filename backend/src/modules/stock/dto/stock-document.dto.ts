@@ -316,7 +316,26 @@ export class ConfirmAttachmentDto {
   description?: string | null;
 }
 
+export class RequesterQueryDto {
+  @ApiPropertyOptional({ maxLength: 100, description: 'Name, Thai name, employee code or e-mail' })
+  @IsOptional()
+  @Trim()
+  @IsString()
+  @MaxLength(100)
+  search?: string;
+}
+
 // --------------------------------------------------------------------------------------------- responses
+
+export class RequesterDto {
+  @ApiProperty({ format: 'uuid' }) id!: string;
+  @ApiProperty() fullName!: string;
+  @ApiProperty({ nullable: true, type: String }) fullNameTh!: string | null;
+  @ApiProperty({ nullable: true, type: String }) employeeCode!: string | null;
+  @ApiProperty({ nullable: true, type: String, format: 'uuid' }) departmentId!: string | null;
+  @ApiProperty({ nullable: true, type: String }) departmentName!: string | null;
+  @ApiProperty({ nullable: true, type: String }) departmentNameTh!: string | null;
+}
 
 export class AttachmentDto {
   @ApiProperty({ format: 'uuid' }) id!: string;

@@ -15,6 +15,7 @@ import {
   CreateStockInDto,
   CreateStockOutDto,
   ListStockTransactionsQueryDto,
+  RequesterDto,
   StockTransactionDetailDto,
   StockTransactionDto,
   StockTransactionItemDto,
@@ -398,6 +399,38 @@ export class StockDocumentsService {
   }
 
   // ------------------------------------------------------------------------------------------- queries
+
+  /** Active employees an issuer can pick as the requester (at most 20 matches). */
+  async requesters(search: string | undefined): Promise<RequesterDto[]> {
+    const pattern = search?.trim() ? likePattern(search) : null;
+    const { rows } = await this.db.query<{
+      id: string;
+      full_name: string;
+      full_name_th: string | null;
+      employee_code: string | null;
+      department_id: string | null;
+      department_name: string | null;
+      department_name_th: string | null;
+    }>(
+      `SELECT u.id, u.full_name, u.full_name_th, u.employee_code::text AS employee_code, u.department_id,
+              d.name AS department_name, d.name_th AS department_name_th
+         FROM users u LEFT JOIN departments d ON d.id = u.department_id
+        WHERE u.is_active
+          AND ($1::text IS NULL OR u.full_name ILIKE $1 OR u.full_name_th ILIKE $1 OR u.employee_code ILIKE $1 OR u.email ILIKE $1)
+        ORDER BY u.full_name
+        LIMIT 20`,
+      [pattern],
+    );
+    return rows.map((r) => ({
+      id: r.id,
+      fullName: r.full_name,
+      fullNameTh: r.full_name_th,
+      employeeCode: r.employee_code,
+      departmentId: r.department_id,
+      departmentName: r.department_name,
+      departmentNameTh: r.department_name_th,
+    }));
+  }
 
   async list(user: AuthUser, query: ListStockTransactionsQueryDto): Promise<Page<StockTransactionDto>> {
     const params: unknown[] = [];

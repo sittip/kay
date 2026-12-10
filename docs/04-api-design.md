@@ -203,52 +203,65 @@ PostgreSQL error → API code ถูก map ใน `AllExceptionsFilter` (เช
 
 **กติกาที่ DB บังคับ (migration 0014):** รับเข้า slot ที่ปิด/คลังที่ปิดไม่ได้ (`fn_ledger_apply` lock slot + คลัง `FOR SHARE` → `LOCATION_INACTIVE`/`WAREHOUSE_INACTIVE`); ปิดตำแหน่ง/คลังที่มีของไม่ได้แม้เขียน SQL ตรง; การปิด slot กับการรับเข้า slot เดียวกันพร้อมกันถูก serialize — ฝ่ายที่มาทีหลังได้ 409
 
-### 2.5 Inventory (query)
+### 2.5 Inventory (query) ✅ (Phase 6)
 
-| Method | Path | หมายเหตุ |
-|---|---|---|
-| GET | `/inventory/balances` | filter: warehouseId, locationId (รวม subtree), productId, itemType, onlyPositive |
-| GET | `/inventory/availability?productId=&warehouseId=` | ยอดพร้อมจ่ายต่อ slot (ใช้ในฟอร์มเบิก) |
-| GET | `/inventory/ledger` | movement ทั้งหมด, filter ช่วงวัน/ประเภท/คลัง/สินค้า |
-| GET | `/inventory/search?q=` | ค้นหาสินค้า → อยู่คลังไหน slot ไหน เท่าไร |
+| Method | Path | Permission | หมายเหตุ |
+|---|---|---|---|
+| GET | `/inventory/balances` | `inventory.read` 🏭 | page/pageSize, filter: warehouseId, locationId (รวม subtree), productId, categoryId (รวมหมวดย่อย), itemType, search, includeZero |
+| GET | `/inventory/availability?productId=&warehouseId=` | `inventory.read` 🏭 | ยอดคงเหลือต่อ slot (เฉพาะ slot ที่เปิด) + assets `IN_STOCK` + `totalQuantity` — ใช้ในฟอร์มเบิก |
+| GET | `/inventory/ledger` | `inventory.read` 🏭 | movement เรียง `entry_no DESC`, filter: warehouseId, productId, locationId, transactionType, dateFrom/To (เวลาไทย) |
 
-### 2.6 Stock Documents (common shape)
+> ค้นหา "สินค้านี้อยู่ที่ไหน" ใช้ `/inventory/balances?search=` (ไม่มี endpoint `/inventory/search` แยก)
 
-| Method | Path | Permission |
-|---|---|---|
-| GET | `/stock-transactions` | filter: type, status, warehouseId, dateFrom/To, requesterId, search(no) 🏭 |
-| GET | `/stock-transactions/:id` | header + items + ledger + attachments 🏭 |
-| POST | `/stock-transactions/:id/reverse` | SA, IA `{reason}` + `Idempotency-Key` |
-| GET | `/stock-transactions/:id/print` | PDF ใบรับ/ใบเบิก/ใบโอน |
+### 2.6 Stock Documents ✅ (Phase 6 — รับเข้า/เบิกจ่าย)
 
-#### Stock In — `POST /stock-in` (SA, IA, WS 🏭 operate)
+| Method | Path | Permission | หมายเหตุ |
+|---|---|---|---|
+| POST | `/stock-in` | `stock.in.create` 🏭 operate | header `Idempotency-Key` (บังคับ, `[A-Za-z0-9._:-]{8,100}`) |
+| POST | `/stock-out` | `stock.out.create` 🏭 operate หรือ `stock.out.self` (เบิกให้ตนเองเท่านั้น) | header `Idempotency-Key` (บังคับ) |
+| GET | `/stock-out/requesters?search=` | `stock.out.create` | รายชื่อผู้เบิก (พนักงานที่ active) สำหรับฟอร์มเบิก |
+| GET | `/stock-transactions` | `inventory.read` / `stock.*` | filter: type, status, warehouseId, requesterId, productId, dateFrom/To, mine, search (เลขที่/เลขอ้างอิง) — ผู้ไม่มีสิทธิ์อ่านคลังเห็นเฉพาะเอกสารของตนเอง |
+| GET | `/stock-transactions/:id` | ↑ | header + items + attachments (signed URL) + `canManageAttachments` |
+| POST | `/stock-transactions/:id/attachments/upload-url` | ผู้สร้าง / operate คลัง | `{fileName, mimeType, sizeBytes}` → signed upload URL |
+| POST | `/stock-transactions/:id/attachments/confirm` | ↑ | ตรวจ path, magic bytes (PDF/JPEG/PNG/WebP), SHA-256; ≤ 20 ไฟล์ต่อเอกสาร; audit `ATTACH` |
+| DELETE | `/stock-transactions/:id/attachments/:attachmentId` | ↑ | soft delete; audit `DETACH` |
+| POST | `/stock-transactions/:id/reverse` | SA, IA | Phase 8 |
 
+**ใบพิมพ์:** หน้า `/stock-transactions/:id/print` ฝั่ง frontend (A4, QR `DOC:<เลขที่>`, ช่องลงนาม) — ไม่มี PDF ฝั่ง server ในเฟสนี้
+
+**StockEngine (ทุกเอกสารสต็อก):**
+1. `pg_advisory_xact_lock(Idempotency-Key)` → ถ้ามีเอกสารคีย์เดิม: `request_hash` (SHA-256 ของ JSON แบบ canonical) ตรง ⇒ `200` + header `Idempotent-Replay: true` คืนเอกสารเดิม; ไม่ตรง ⇒ `409 IDEMPOTENCY_KEY_REUSED`
+2. ล็อก `stock_balances` `FOR UPDATE` เรียงตาม (product, location) และ assets `ORDER BY id` — ป้องกัน deadlock
+3. ตรวจยอดด้วย Decimal (ไม่ใช้ float) → ไม่พอ ⇒ `409 INSUFFICIENT_STOCK` `details.shortages[{line, productId, locationId, available, requested}]`
+4. header DRAFT + เลขที่ `RCV-/ISS-YYYYMM-#####` → items → ledger (trigger คำนวณ moving average) → เทียบผลกับการจำลองฝั่ง service → `POSTED`
+5. ความจุ slot: `stock.capacity_mode` = `BLOCK` (`409 SLOT_CAPACITY_EXCEEDED`) / `WARN` (คืน `warnings`) / `OFF`
+6. วันที่เอกสาร: ย้อนหลังได้ไม่เกิน `stock.allow_backdate_days` (ค่าเริ่มต้น 7) และห้ามอนาคต ⇒ `422 DOCUMENT_DATE_OUT_OF_RANGE`
+
+#### Stock In — `POST /stock-in` (SA, IA, WS 🏭 operate) ✅
+
+```http
+POST /api/v1/stock-in
+Idempotency-Key: 5f0c2c1e-8a4b-4b7e-9d1e-2f6a7c3b9e10
+```
 ```json
 {
   "warehouseId": "uuid",
-  "supplierId": "uuid",
   "transactionDate": "2026-12-10",
+  "supplierId": "uuid",
   "referenceDocNo": "PO-2026-0456 / INV-7781",
   "remarks": "รับเข้ารอบเดือนธันวาคม",
-  "attachmentIds": ["uuid"],
-  "items": [
-    { "productId": "uuid-lan", "toLocationId": "uuid-slot", "quantity": "305.0000", "unitCost": "12.5000" },
-    { "productId": "uuid-notebook", "toLocationId": "uuid-slot", "unitCost": "32500.0000",
-      "serials": [
-        { "serialNumber": "5CD1234ABC", "warrantyEnd": "2029-12-10" },
-        { "serialNumber": "5CD1234ABD", "warrantyEnd": "2029-12-10" }
-      ] }
+  "lines": [
+    { "productId": "uuid-lan", "toLocationId": "uuid-slot", "quantity": "305", "unitCost": "12.50" },
+    { "productId": "uuid-notebook", "toLocationId": "uuid-slot", "quantity": "2", "unitCost": "32500",
+      "serialNumbers": ["5CD1234ABC", "5CD1234ABD"], "warrantyEnd": "2029-12-10" }
   ]
 }
 ```
-SERIALIZED line ถูกแตกเป็น 1 รายการต่อ serial และสร้าง `assets` (asset_code อัตโนมัติ) — response `201`:
-```json
-{ "id": "uuid", "transactionNo": "RCV-202612-00012", "status": "POSTED",
-  "totalQuantity": "307.0000", "totalValue": "68812.5000",
-  "assets": [{ "assetCode": "AST-000101", "serialNumber": "5CD1234ABC" }] }
-```
+- SERIALIZED: `serialNumbers` ต้องมีจำนวนเท่ากับ `quantity` และไม่ซ้ำ (ซ้ำกับของเดิม ⇒ `409 DUPLICATE_SERIAL`); แตกเป็น 1 รายการต่อ serial และสร้าง `assets` (`AST-######`, สถานะ `IN_STOCK`); `warrantyEnd` ว่าง = วันที่รับ + `warranty_months` ของสินค้า
+- `toLocationId` ต้องเป็น SLOT ที่เปิดอยู่ในคลังของเอกสาร; แนบไฟล์หลังสร้างผ่าน `/stock-transactions/:id/attachments/*`
+- Response `201` (replay = `200` + `Idempotent-Replay: true`): รายละเอียดเอกสารเต็ม (`transactionNo` `RCV-202612-00012`, `status: POSTED`, `totalQuantity`, `totalValue`, `items[]` พร้อม `assetCode`) + `warnings[]`
 
-#### Stock Out — `POST /stock-out` (SA, IA, WS 🏭 operate; EM เฉพาะ `requesterId = ตนเอง`)
+#### Stock Out — `POST /stock-out` (SA, IA, WS 🏭 operate; EM เฉพาะเบิกให้ตนเอง) ✅
 
 ```json
 {
@@ -256,13 +269,15 @@ SERIALIZED line ถูกแตกเป็น 1 รายการต่อ ser
   "requesterId": "uuid-employee",
   "departmentId": "uuid",
   "purpose": "ติดตั้งจุดแลนห้องประชุม 3",
-  "items": [
-    { "productId": "uuid-lan", "fromLocationId": "uuid-slot", "quantity": "25.0000" },
+  "lines": [
+    { "productId": "uuid-lan", "fromLocationId": "uuid-slot", "quantity": "25" },
     { "productId": "uuid-notebook", "assetId": "uuid-asset", "expectedReturnAt": "2027-12-31" }
   ]
 }
 ```
-`issuedBy` = ผู้ login; ไม่มีขั้นอนุมัติ — โพสต์ทันที
+- QUANTITY: ต้องมี `fromLocationId` + `quantity`; SERIALIZED: ต้องมี `assetId` (จำนวน = 1) — asset ต้อง `IN_STOCK` ในคลังนี้ (ไม่ใช่ ⇒ `409 ASSET_NOT_AVAILABLE`) แล้วเปลี่ยนเป็น `IN_USE` + บันทึก `asset_assignments`
+- ผู้มีเพียง `stock.out.self`: ไม่ส่ง `requesterId` หรือส่งเป็นตนเองเท่านั้น (`403 SELF_SERVICE_ONLY`; ปิดด้วย setting ⇒ `403 SELF_SERVICE_DISABLED`)
+- `issuedBy` = ผู้ login; ไม่มีขั้นอนุมัติ — โพสต์ทันที; ราคาทุนที่ตัด = ต้นทุนเฉลี่ยถ่วงน้ำหนัก ณ ขณะโพสต์
 
 #### Transfer — `POST /transfers` (operate ทั้งคลังต้นทางและปลายทาง)
 
@@ -350,7 +365,7 @@ Server อ่าน `qty_before` หลังล็อก → บันทึก
 
 ### 2.9 Attachments
 
-> Phase 4 ใช้กลไกเดียวกันเฉพาะรูปสินค้า (`/products/:id/image*` ใน 2.3); endpoint ทั่วไปด้านล่างมาพร้อมเอกสารสต็อก (Phase 6)
+> Phase 4 ใช้กลไกเดียวกันเฉพาะรูปสินค้า (`/products/:id/image*` ใน 2.3); Phase 6 ใช้ endpoint ผูกกับเอกสาร (`/stock-transactions/:id/attachments/*` ใน 2.6) — endpoint ทั่วไปด้านล่างจะใช้เมื่อมี entity อื่นต้องแนบไฟล์ (Phase 7+)
 
 | Method | Path | หมายเหตุ |
 |---|---|---|

@@ -12,6 +12,7 @@ describe('sidebar navigation', () => {
       '/products',
       '/inventory',
       '/stock-out',
+      '/stock-transactions',
       '/assets',
     ]);
   });
@@ -34,7 +35,8 @@ describe('sidebar navigation', () => {
   });
 
   it('marks unbuilt features with their delivery phase', () => {
-    expect(COMING_SOON.every((i) => typeof i.phase === 'number' && i.phase > 5)).toBe(true);
+    expect(COMING_SOON.every((i) => typeof i.phase === 'number' && i.phase > 6)).toBe(true);
     expect(COMING_SOON.map((i) => i.to)).not.toContain('/warehouses');
+    expect(COMING_SOON.map((i) => i.to)).not.toEqual(expect.arrayContaining(['/inventory', '/stock-in', '/stock-out', '/stock-transactions']));
   });
 });

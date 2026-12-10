@@ -771,6 +771,200 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/stock-in": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Receive goods into slots (posted immediately)
+         * @description Creates and posts a STOCK_IN document (RCV-YYYYMM-NNNNN). Serialized products need one serial number per unit and create IN_STOCK assets. Balances use the moving weighted average per product per slot.
+         */
+        post: operations["StockInController_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/stock-out": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Issue goods to an employee (posted immediately)
+         * @description Creates and posts a STOCK_OUT document (ISS-YYYYMM-NNNNN). Quantity lines name the slot to issue from; serialized lines name the asset, which becomes ASSIGNED to the requester. Stock can never go negative (409 INSUFFICIENT_STOCK with the shortages). Employees with stock.out.self may only issue to themselves.
+         */
+        post: operations["StockOutController_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/stock-out/requesters": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Active employees to issue to (requester picker; at most 20 matches) */
+        get: operations["StockOutController_requesters"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/stock-transactions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Stock documents: those of the warehouses I can view, plus the ones I created or requested */
+        get: operations["StockTransactionsController_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/stock-transactions/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Document with lines and attachments (also used by the print view) */
+        get: operations["StockTransactionsController_findOne"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/stock-transactions/{id}/attachments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Attachments with short-lived download URLs */
+        get: operations["StockTransactionsController_listAttachments"];
+        put?: never;
+        /** Confirm an uploaded file (size, real type and checksum are verified) */
+        post: operations["StockTransactionsController_confirmAttachment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/stock-transactions/{id}/attachments/upload-url": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Signed upload URL for a new attachment (PDF, image, xlsx, docx; max 20 MB) */
+        post: operations["StockTransactionsController_requestUpload"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/stock-transactions/{id}/attachments/{attachmentId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Remove an attachment (soft delete, kept for audit) */
+        delete: operations["StockTransactionsController_removeAttachment"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/inventory/balances": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Balances per product per slot in the warehouses I can view */
+        get: operations["InventoryController_balances"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/inventory/availability": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What can be issued: slots with stock and IN_STOCK assets of a product in a warehouse */
+        get: operations["InventoryController_availability"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/inventory/ledger": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Stock ledger (append-only), newest first */
+        get: operations["InventoryController_ledger"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -782,7 +976,7 @@ export interface components {
              * @example DUPLICATE_EMAIL
              * @enum {string}
              */
-            code: "VALIDATION_ERROR" | "MALFORMED_REQUEST" | "UNAUTHENTICATED" | "TOKEN_EXPIRED" | "USER_NOT_PROVISIONED" | "USER_INACTIVE" | "FORBIDDEN" | "WAREHOUSE_ACCESS_DENIED" | "NOT_FOUND" | "ROUTE_NOT_FOUND" | "DUPLICATE_VALUE" | "DUPLICATE_EMAIL" | "DUPLICATE_EMPLOYEE_CODE" | "DUPLICATE_CODE" | "DUPLICATE_SKU" | "DUPLICATE_BARCODE" | "CATEGORY_CYCLE" | "CATEGORY_ITEM_TYPE_MISMATCH" | "DEPARTMENT_CYCLE" | "IN_USE" | "PRODUCT_FIELD_LOCKED" | "PRODUCT_HAS_STOCK" | "WAREHOUSE_HAS_STOCK" | "LOCATION_HAS_STOCK" | "WAREHOUSE_INACTIVE" | "LOCATION_INACTIVE" | "LOCATION_PARENT_INACTIVE" | "LOCATION_STRUCTURE_LOCKED" | "LOCATION_LEVEL_FULL" | "WAREHOUSE_CODE_LOCKED" | "LOCATION_BULK_TOO_LARGE" | "INACTIVE_REFERENCE" | "IMPORT_INVALID" | "INVALID_FILE" | "STORAGE_ERROR" | "REFERENCE_CONSTRAINT" | "INVALID_STATE" | "BUSINESS_RULE_VIOLATION" | "INSUFFICIENT_STOCK" | "CANNOT_MODIFY_SELF" | "LAST_SUPER_ADMIN" | "SUPER_ADMIN_PERMISSIONS_LOCKED" | "SYSTEM_ROLE_NAME_LOCKED" | "EMAIL_LINKED" | "ALREADY_LINKED" | "EMAIL_REQUIRED" | "PRECONDITION_FAILED" | "PAYLOAD_TOO_LARGE" | "TOO_MANY_REQUESTS" | "INVITE_FAILED" | "SUPABASE_NOT_CONFIGURED" | "SERVICE_BUSY" | "INTERNAL_ERROR";
+            code: "VALIDATION_ERROR" | "MALFORMED_REQUEST" | "UNAUTHENTICATED" | "TOKEN_EXPIRED" | "USER_NOT_PROVISIONED" | "USER_INACTIVE" | "FORBIDDEN" | "WAREHOUSE_ACCESS_DENIED" | "NOT_FOUND" | "ROUTE_NOT_FOUND" | "DUPLICATE_VALUE" | "DUPLICATE_EMAIL" | "DUPLICATE_EMPLOYEE_CODE" | "DUPLICATE_CODE" | "DUPLICATE_SKU" | "DUPLICATE_BARCODE" | "CATEGORY_CYCLE" | "CATEGORY_ITEM_TYPE_MISMATCH" | "DEPARTMENT_CYCLE" | "IN_USE" | "PRODUCT_FIELD_LOCKED" | "PRODUCT_HAS_STOCK" | "WAREHOUSE_HAS_STOCK" | "LOCATION_HAS_STOCK" | "WAREHOUSE_INACTIVE" | "LOCATION_INACTIVE" | "LOCATION_PARENT_INACTIVE" | "LOCATION_STRUCTURE_LOCKED" | "LOCATION_LEVEL_FULL" | "WAREHOUSE_CODE_LOCKED" | "LOCATION_BULK_TOO_LARGE" | "INACTIVE_REFERENCE" | "IMPORT_INVALID" | "INVALID_FILE" | "STORAGE_ERROR" | "REFERENCE_CONSTRAINT" | "INVALID_STATE" | "BUSINESS_RULE_VIOLATION" | "INSUFFICIENT_STOCK" | "IDEMPOTENCY_KEY_REUSED" | "ASSET_NOT_AVAILABLE" | "DUPLICATE_SERIAL" | "SLOT_CAPACITY_EXCEEDED" | "DOCUMENT_DATE_OUT_OF_RANGE" | "SELF_SERVICE_ONLY" | "SELF_SERVICE_DISABLED" | "CANNOT_MODIFY_SELF" | "LAST_SUPER_ADMIN" | "SUPER_ADMIN_PERMISSIONS_LOCKED" | "SYSTEM_ROLE_NAME_LOCKED" | "EMAIL_LINKED" | "ALREADY_LINKED" | "EMAIL_REQUIRED" | "PRECONDITION_FAILED" | "PAYLOAD_TOO_LARGE" | "TOO_MANY_REQUESTS" | "INVITE_FAILED" | "SUPABASE_NOT_CONFIGURED" | "SERVICE_BUSY" | "INTERNAL_ERROR";
             /** @example อีเมลนี้ถูกใช้แล้ว */
             message: string;
             /**
@@ -1995,6 +2189,395 @@ export interface components {
             storagePath: string;
             /** @example laptop.jpg */
             fileName: string;
+        };
+        StockInLineDto: {
+            /** Format: uuid */
+            productId: string;
+            /**
+             * Format: uuid
+             * @description Active SLOT in the document warehouse
+             */
+            toLocationId: string;
+            /**
+             * @description Decimal string > 0; whole numbers unless the unit allows decimals
+             * @example 10
+             */
+            quantity: string;
+            /**
+             * @description Cost per unit (decimal string >= 0)
+             * @example 1250.50
+             */
+            unitCost: string;
+            /** @description SERIALIZED products: exactly `quantity` unique serial numbers */
+            serialNumbers?: string[];
+            /**
+             * Format: date
+             * @description SERIALIZED: warranty end (default: receipt date + product warranty months)
+             */
+            warrantyEnd?: string | null;
+            remarks?: string | null;
+        };
+        CreateStockInDto: {
+            /** Format: uuid */
+            warehouseId: string;
+            /**
+             * Format: date
+             * @description Document date (Asia/Bangkok); default today. May be back-dated by stock.allow_backdate_days
+             */
+            transactionDate?: string;
+            /** Format: uuid */
+            supplierId?: string | null;
+            /** @description PO / invoice / delivery note no. */
+            referenceDocNo?: string | null;
+            remarks?: string | null;
+            lines: components["schemas"]["StockInLineDto"][];
+        };
+        /** @enum {string} */
+        TransactionStatus: "DRAFT" | "POSTED" | "REVERSED" | "CANCELLED";
+        StockTransactionItemDto: {
+            /** Format: uuid */
+            id: string;
+            lineNo: number;
+            /** Format: uuid */
+            productId: string;
+            sku: string;
+            productName: string;
+            productNameTh: string | null;
+            /** @enum {string} */
+            trackingType: "QUANTITY" | "SERIALIZED";
+            unitCode: string;
+            unitName: string | null;
+            /** Format: uuid */
+            assetId: string | null;
+            assetCode: string | null;
+            serialNumber: string | null;
+            /** Format: uuid */
+            fromLocationId: string | null;
+            fromLocationCode: string | null;
+            /** Format: uuid */
+            toLocationId: string | null;
+            toLocationCode: string | null;
+            /** @description Decimal string */
+            quantity: string;
+            /** @description Decimal string */
+            unitCost: string;
+            /** @description Decimal string */
+            totalCost: string;
+            /** Format: date */
+            expectedReturnAt: string | null;
+            remarks: string | null;
+        };
+        AttachmentDto: {
+            /** Format: uuid */
+            id: string;
+            fileName: string;
+            /** @enum {string} */
+            mimeType: "application/pdf" | "image/jpeg" | "image/png" | "image/webp" | "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" | "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+            sizeBytes: number;
+            checksumSha256: string;
+            description: string | null;
+            /** Format: date-time */
+            uploadedAt: string;
+            /** Format: uuid */
+            uploadedById: string;
+            uploadedByName: string;
+            /** @description Short-lived download URL (null when storage is not configured) */
+            downloadUrl: string | null;
+        };
+        StockWarningDto: {
+            /** @example SLOT_CAPACITY_EXCEEDED */
+            code: string;
+            /** @description Request line indexes (0-based) */
+            lines: number[];
+            message: string;
+        };
+        StockTransactionDetailDto: {
+            /** Format: uuid */
+            id: string;
+            /** @example RCV-202612-00012 */
+            transactionNo: string;
+            type: components["schemas"]["TransactionType"];
+            status: components["schemas"]["TransactionStatus"];
+            /** Format: date */
+            transactionDate: string;
+            /** Format: uuid */
+            warehouseId: string;
+            warehouseCode: string;
+            warehouseName: string;
+            warehouseNameTh: string | null;
+            /** Format: uuid */
+            supplierId: string | null;
+            supplierCode: string | null;
+            supplierName: string | null;
+            referenceDocNo: string | null;
+            /** Format: uuid */
+            requesterId: string | null;
+            requesterName: string | null;
+            requesterEmployeeCode: string | null;
+            /** Format: uuid */
+            departmentId: string | null;
+            departmentCode: string | null;
+            departmentName: string | null;
+            /** Format: uuid */
+            issuedById: string | null;
+            issuedByName: string | null;
+            purpose: string | null;
+            remarks: string | null;
+            /** @description Decimal string */
+            totalQuantity: string;
+            /** @description Decimal string (sum of line costs) */
+            totalValue: string;
+            lineCount: number;
+            /** Format: date-time */
+            postedAt: string | null;
+            postedByName: string | null;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: uuid */
+            createdById: string;
+            createdByName: string;
+            items: components["schemas"]["StockTransactionItemDto"][];
+            attachments: components["schemas"]["AttachmentDto"][];
+            /** @description Caller may add / remove attachments */
+            canManageAttachments: boolean;
+            /** @description Only on the create response (e.g. capacity exceeded in WARN mode) */
+            warnings: components["schemas"]["StockWarningDto"][];
+        };
+        StockOutLineDto: {
+            /** Format: uuid */
+            productId: string;
+            /**
+             * Format: uuid
+             * @description QUANTITY products: the SLOT to issue from
+             */
+            fromLocationId?: string;
+            /**
+             * @description QUANTITY products: decimal string > 0 (SERIALIZED lines are always 1)
+             * @example 2
+             */
+            quantity?: string;
+            /**
+             * Format: uuid
+             * @description SERIALIZED products: the IN_STOCK asset to hand over
+             */
+            assetId?: string;
+            /**
+             * Format: date
+             * @description SERIALIZED: expected return date
+             */
+            expectedReturnAt?: string | null;
+            remarks?: string | null;
+        };
+        CreateStockOutDto: {
+            /** Format: uuid */
+            warehouseId: string;
+            /**
+             * Format: date
+             * @description Document date (Asia/Bangkok); default today
+             */
+            transactionDate?: string;
+            /**
+             * Format: uuid
+             * @description Employee receiving the items; default: the caller
+             */
+            requesterId?: string;
+            /**
+             * Format: uuid
+             * @description Default: the requester's department
+             */
+            departmentId?: string | null;
+            /** @example ใช้งานโครงการ ERP */
+            purpose: string;
+            referenceDocNo?: string | null;
+            remarks?: string | null;
+            lines: components["schemas"]["StockOutLineDto"][];
+        };
+        RequesterDto: {
+            /** Format: uuid */
+            id: string;
+            fullName: string;
+            fullNameTh: string | null;
+            employeeCode: string | null;
+            /** Format: uuid */
+            departmentId: string | null;
+            departmentName: string | null;
+            departmentNameTh: string | null;
+        };
+        StockTransactionDto: {
+            /** Format: uuid */
+            id: string;
+            /** @example RCV-202612-00012 */
+            transactionNo: string;
+            type: components["schemas"]["TransactionType"];
+            status: components["schemas"]["TransactionStatus"];
+            /** Format: date */
+            transactionDate: string;
+            /** Format: uuid */
+            warehouseId: string;
+            warehouseCode: string;
+            warehouseName: string;
+            warehouseNameTh: string | null;
+            /** Format: uuid */
+            supplierId: string | null;
+            supplierCode: string | null;
+            supplierName: string | null;
+            referenceDocNo: string | null;
+            /** Format: uuid */
+            requesterId: string | null;
+            requesterName: string | null;
+            requesterEmployeeCode: string | null;
+            /** Format: uuid */
+            departmentId: string | null;
+            departmentCode: string | null;
+            departmentName: string | null;
+            /** Format: uuid */
+            issuedById: string | null;
+            issuedByName: string | null;
+            purpose: string | null;
+            remarks: string | null;
+            /** @description Decimal string */
+            totalQuantity: string;
+            /** @description Decimal string (sum of line costs) */
+            totalValue: string;
+            lineCount: number;
+            /** Format: date-time */
+            postedAt: string | null;
+            postedByName: string | null;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: uuid */
+            createdById: string;
+            createdByName: string;
+        };
+        AttachmentUploadRequestDto: {
+            /** @example invoice-0012.pdf */
+            fileName: string;
+            /** @enum {string} */
+            mimeType: "application/pdf" | "image/jpeg" | "image/png" | "image/webp" | "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" | "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+            /**
+             * @description Size in bytes (checked again after upload)
+             * @example 120000
+             */
+            sizeBytes: number;
+        };
+        AttachmentUploadTicketDto: {
+            uploadUrl: string;
+            /** @example STOCK_TRANSACTION/<id>/<uuid>.pdf */
+            storagePath: string;
+            bucket: string;
+            /** @enum {string} */
+            mimeType: "application/pdf" | "image/jpeg" | "image/png" | "image/webp" | "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" | "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+        };
+        ConfirmAttachmentDto: {
+            storagePath: string;
+            fileName: string;
+            description?: string | null;
+        };
+        InventoryBalanceDto: {
+            /** Format: uuid */
+            productId: string;
+            sku: string;
+            productName: string;
+            productNameTh: string | null;
+            itemType: components["schemas"]["ItemType"];
+            /** @enum {string} */
+            trackingType: "QUANTITY" | "SERIALIZED";
+            unitCode: string;
+            unitAllowsDecimal: boolean;
+            /** Format: uuid */
+            warehouseId: string;
+            warehouseCode: string;
+            /** Format: uuid */
+            locationId: string;
+            locationCode: string;
+            /** @description Decimal string */
+            quantity: string;
+            /** @description Decimal string (moving average) */
+            avgCost: string;
+            /** @description Decimal string */
+            totalValue: string;
+            /** Format: date-time */
+            lastMovementAt: string | null;
+        };
+        AvailableSlotDto: {
+            /** Format: uuid */
+            locationId: string;
+            locationCode: string;
+            locationActive: boolean;
+            /** @description Decimal string */
+            quantity: string;
+            /** @description Decimal string */
+            avgCost: string;
+        };
+        AvailableAssetDto: {
+            /** Format: uuid */
+            id: string;
+            assetCode: string;
+            serialNumber: string;
+            condition: string;
+            /** Format: uuid */
+            locationId: string;
+            locationCode: string;
+            /** Format: date */
+            warrantyEnd: string | null;
+        };
+        AvailabilityDto: {
+            /** Format: uuid */
+            productId: string;
+            sku: string;
+            productName: string;
+            productNameTh: string | null;
+            /** @enum {string} */
+            trackingType: "QUANTITY" | "SERIALIZED";
+            unitCode: string;
+            unitAllowsDecimal: boolean;
+            isActive: boolean;
+            /** Format: uuid */
+            warehouseId: string;
+            /** @description Decimal string: total on hand in the warehouse */
+            totalQuantity: string;
+            /** @description Slots with quantity > 0, largest first */
+            slots: components["schemas"]["AvailableSlotDto"][];
+            /** @description SERIALIZED: IN_STOCK assets in the warehouse */
+            assets: components["schemas"]["AvailableAssetDto"][];
+        };
+        LedgerEntryDto: {
+            /** Format: uuid */
+            id: string;
+            /** @description Strictly increasing posting order */
+            entryNo: number;
+            /** Format: date-time */
+            postedAt: string;
+            /** Format: uuid */
+            transactionId: string;
+            transactionNo: string;
+            transactionType: components["schemas"]["TransactionType"];
+            /** @enum {string} */
+            direction: "IN" | "OUT";
+            /** Format: uuid */
+            productId: string;
+            sku: string;
+            productName: string;
+            /** Format: uuid */
+            warehouseId: string;
+            warehouseCode: string;
+            /** Format: uuid */
+            locationId: string;
+            locationCode: string;
+            assetCode: string | null;
+            /** @description Decimal string, signed */
+            quantityChange: string;
+            /** @description Decimal string */
+            unitCost: string;
+            /** @description Decimal string, signed */
+            valueChange: string;
+            /** @description Decimal string */
+            balanceQtyAfter: string;
+            /** @description Decimal string */
+            balanceValueAfter: string;
+            /** @description Decimal string */
+            avgCostAfter: string;
+            createdByName: string;
         };
     };
     responses: never;
@@ -4545,6 +5128,486 @@ export interface operations {
                     "application/json": components["schemas"]["ProductDetailDto"];
                 };
             };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    StockInController_create: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Client-generated key (UUID recommended, 8-100 chars of A-Z a-z 0-9 . _ : -), new for every document. Re-sending the same request with the same key returns the original document (200, Idempotent-Replay: true) instead of posting twice. */
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateStockInDto"];
+            };
+        };
+        responses: {
+            /** @description Posted (200 with Idempotent-Replay: true when replayed) */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StockTransactionDetailDto"];
+                };
+            };
+            /** @description FORBIDDEN / WAREHOUSE_ACCESS_DENIED */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            /** @description DUPLICATE_SERIAL / SLOT_CAPACITY_EXCEEDED / IDEMPOTENCY_KEY_REUSED / WAREHOUSE_INACTIVE / LOCATION_INACTIVE */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            /** @description DOCUMENT_DATE_OUT_OF_RANGE / INACTIVE_REFERENCE */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    StockOutController_create: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Client-generated key (UUID recommended, 8-100 chars of A-Z a-z 0-9 . _ : -), new for every document. Re-sending the same request with the same key returns the original document (200, Idempotent-Replay: true) instead of posting twice. */
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateStockOutDto"];
+            };
+        };
+        responses: {
+            /** @description Posted (200 with Idempotent-Replay: true when replayed) */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StockTransactionDetailDto"];
+                };
+            };
+            /** @description FORBIDDEN / WAREHOUSE_ACCESS_DENIED / SELF_SERVICE_ONLY / SELF_SERVICE_DISABLED */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            /** @description INSUFFICIENT_STOCK / ASSET_NOT_AVAILABLE / IDEMPOTENCY_KEY_REUSED / WAREHOUSE_INACTIVE */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            /** @description DOCUMENT_DATE_OUT_OF_RANGE / INACTIVE_REFERENCE */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    StockOutController_requesters: {
+        parameters: {
+            query?: {
+                /** @description Name, Thai name, employee code or e-mail */
+                search?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RequesterDto"][];
+                };
+            };
+            /** @description FORBIDDEN / WAREHOUSE_ACCESS_DENIED / SELF_SERVICE_ONLY / SELF_SERVICE_DISABLED */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    StockTransactionsController_list: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description field:dir[,field:dir] e.g. fullName:asc,createdAt:desc */
+                sort?: string;
+                /** @description Free-text search */
+                search?: string;
+                type?: components["schemas"]["TransactionType"];
+                status?: components["schemas"]["TransactionStatus"];
+                warehouseId?: string;
+                requesterId?: string;
+                /** @description Documents with a line for this product */
+                productId?: string;
+                dateFrom?: string;
+                dateTo?: string;
+                /** @description Only documents I created or requested */
+                mine?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["StockTransactionDto"][];
+                        meta: components["schemas"]["PageMetaDto"];
+                    };
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    StockTransactionsController_findOne: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StockTransactionDetailDto"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    StockTransactionsController_listAttachments: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttachmentDto"][];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    StockTransactionsController_confirmAttachment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConfirmAttachmentDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttachmentDto"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    StockTransactionsController_requestUpload: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AttachmentUploadRequestDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttachmentUploadTicketDto"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    StockTransactionsController_removeAttachment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                attachmentId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    InventoryController_balances: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description field:dir[,field:dir] e.g. fullName:asc,createdAt:desc */
+                sort?: string;
+                /** @description Free-text search */
+                search?: string;
+                warehouseId?: string;
+                /** @description A location: balances in it and everything below it */
+                locationId?: string;
+                productId?: string;
+                /** @description Category and its sub-categories */
+                categoryId?: string;
+                itemType?: components["schemas"]["ItemType"];
+                /** @description Include empty balances (quantity 0); default false */
+                includeZero?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["InventoryBalanceDto"][];
+                        meta: components["schemas"]["PageMetaDto"];
+                    };
+                };
+            };
+            /** @description FORBIDDEN / WAREHOUSE_ACCESS_DENIED */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    InventoryController_availability: {
+        parameters: {
+            query: {
+                productId: string;
+                warehouseId: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AvailabilityDto"];
+                };
+            };
+            /** @description FORBIDDEN / WAREHOUSE_ACCESS_DENIED */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    InventoryController_ledger: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description field:dir[,field:dir] e.g. fullName:asc,createdAt:desc */
+                sort?: string;
+                /** @description Free-text search */
+                search?: string;
+                warehouseId?: string;
+                productId?: string;
+                /** @description Exact slot */
+                locationId?: string;
+                transactionId?: string;
+                transactionType?: components["schemas"]["TransactionType"];
+                /** @description Posted on or after (Asia/Bangkok) */
+                dateFrom?: string;
+                /** @description Posted on or before (Asia/Bangkok) */
+                dateTo?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["LedgerEntryDto"][];
+                        meta: components["schemas"]["PageMetaDto"];
+                    };
+                };
+            };
+            /** @description FORBIDDEN / WAREHOUSE_ACCESS_DENIED */
             403: {
                 headers: {
                     [name: string]: unknown;

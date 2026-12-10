@@ -15,8 +15,9 @@
 | 3. Authentication & User Management | ✅ Supabase Auth, RBAC + สิทธิ์ระดับคลัง, จัดการผู้ใช้/บทบาท, frontend (`frontend/`) |
 | 4. Master Data & Products | ✅ หมวดหมู่/หน่วย/ผู้จำหน่าย/แผนก, สินค้า + รูป, นำเข้า/ส่งออก Excel |
 | 5. Warehouse & Location | ✅ คลัง, โครงสร้างตำแหน่ง Zone › Rack › Shelf › Slot, สร้างแบบกริด, พิมพ์/สแกน QR |
-| 6. Stock In / Out | ⏳ ถัดไป (StockEngine, รับเข้า/เบิกจ่าย) |
-| 7–10 | ดู [Roadmap](docs/07-development-roadmap.md) |
+| 6. Stock In / Out | ✅ StockEngine (ล็อก, ต้นทุนเฉลี่ย, idempotency), รับเข้า (+serial → asset), เบิกจ่าย (+มอบ asset), ไฟล์แนบ, ใบพิมพ์, ยอดคงเหลือ/ledger |
+| 7. Asset Management | ⏳ ถัดไป |
+| 8–10 | ดู [Roadmap](docs/07-development-roadmap.md) |
 
 ## โครงสร้าง Repository
 
@@ -101,6 +102,13 @@ npm run dev                   # http://localhost:5173 (proxy /api → :3000)
 - ปุ่ม **สแกน** ใช้กล้อง (ต้องเปิดเว็บผ่าน HTTPS หรือ `localhost` เบราว์เซอร์จึงอนุญาตกล้อง) หรือพิมพ์/ใช้เครื่องสแกนบาร์โค้ดแบบ USB/Bluetooth ในช่องข้อความ; สแกนบาร์โค้ด/SKU สินค้าจะเปิดหน้าสินค้า
 
 ผู้ที่ล็อกอิน Supabase ได้แต่ไม่มีบัญชีใน IAMS จะเห็นข้อความ "ยังไม่มีสิทธิ์เข้าใช้งาน" (API ตอบ `403 USER_NOT_PROVISIONED`)
+
+### รับเข้า / เบิกจ่าย (Phase 6)
+
+- **รับเข้า** และ **เบิกจ่าย** โพสต์ทันที (ไม่มีขั้นอนุมัติ) — เลขที่ `RCV-YYYYMM-#####` / `ISS-YYYYMM-#####`; ยอดคงเหลือไม่มีทางติดลบ (ตรวจทั้ง service และ trigger ในฐานข้อมูล)
+- ทุกคำขอสร้างเอกสารต้องมี header `Idempotency-Key` — กดซ้ำ/เน็ตหลุดแล้วส่งใหม่ได้เอกสารเดิม ไม่บันทึกซ้ำ
+- ตั้งค่าใน `system_settings`: `stock.allow_backdate_days` (ค่าเริ่มต้น 7), `stock.capacity_mode` (`BLOCK`/`WARN`/`OFF`), `stock.employee_self_service` (พนักงานเบิกให้ตนเอง), `attachment.max_size_bytes` (ค่าเริ่มต้น 20 MB) (PDF/JPEG/PNG/WebP, ใช้ Storage bucket เดียวกับรูปสินค้า)
+- ใบรับ/ใบเบิกพิมพ์จากหน้ารายละเอียดเอกสาร → **พิมพ์** (A4 พร้อม QR `DOC:<เลขที่>` และช่องลงนาม)
 
 ### คำสั่งที่ใช้บ่อย (`backend/`)
 

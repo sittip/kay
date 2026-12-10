@@ -12,6 +12,12 @@ import { ProductsPage } from '@/pages/products/ProductsPage';
 import { ProfilePage } from '@/pages/ProfilePage';
 import { RolesPage } from '@/pages/roles/RolesPage';
 import { ComingSoonPage, DashboardPage, NotFoundPage } from '@/pages/SimplePages';
+import { InventoryPage } from '@/pages/stock/InventoryPage';
+import { StockDocumentPage } from '@/pages/stock/StockDocumentPage';
+import { StockDocumentPrintPage } from '@/pages/stock/StockDocumentPrintPage';
+import { StockDocumentsPage } from '@/pages/stock/StockDocumentsPage';
+import { StockInPage } from '@/pages/stock/StockInPage';
+import { StockOutPage } from '@/pages/stock/StockOutPage';
 import { UserDetailPage } from '@/pages/users/UserDetailPage';
 import { UsersPage } from '@/pages/users/UsersPage';
 import { LabelsPage } from '@/pages/warehouses/LabelsPage';
@@ -30,6 +36,14 @@ export function App() {
           element={
             <RequirePermission any={['warehouse.read']}>
               <LabelsPage />
+            </RequirePermission>
+          }
+        />
+        <Route
+          path="stock-transactions/:id/print"
+          element={
+            <RequirePermission any={['inventory.read', 'stock.in.create', 'stock.out.create', 'stock.out.self']}>
+              <StockDocumentPrintPage />
             </RequirePermission>
           }
         />
@@ -81,6 +95,46 @@ export function App() {
             element={
               <RequirePermission any={['warehouse.read']}>
                 <WarehouseDetailPage />
+              </RequirePermission>
+            }
+          />
+          <Route
+            path="inventory"
+            element={
+              <RequirePermission any={['inventory.read']}>
+                <InventoryPage />
+              </RequirePermission>
+            }
+          />
+          <Route
+            path="stock-in"
+            element={
+              <RequirePermission any={['stock.in.create']}>
+                <StockInPage />
+              </RequirePermission>
+            }
+          />
+          <Route
+            path="stock-out"
+            element={
+              <RequirePermission any={['stock.out.create', 'stock.out.self']}>
+                <StockOutPage />
+              </RequirePermission>
+            }
+          />
+          <Route
+            path="stock-transactions"
+            element={
+              <RequirePermission any={['inventory.read', 'stock.in.create', 'stock.out.create', 'stock.out.self']}>
+                <StockDocumentsPage />
+              </RequirePermission>
+            }
+          />
+          <Route
+            path="stock-transactions/:id"
+            element={
+              <RequirePermission any={['inventory.read', 'stock.in.create', 'stock.out.create', 'stock.out.self']}>
+                <StockDocumentPage />
               </RequirePermission>
             }
           />

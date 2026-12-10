@@ -297,6 +297,10 @@ describe('HTTP: stock engine (stock-in / stock-out)', () => {
       expect((await stockOut(EMPLOYEE, { warehouseId: hq, purpose: 'x', lines: [line] })).body.code).toBe('SELF_SERVICE_DISABLED');
       await setSetting('stock.employee_self_service', true);
 
+      const picker = await http().get('/api/v1/stock-out/requesters').query({ search: 'somchai' }).set(await as(STAFF_BKK)).expect(200);
+      expect(picker.body.map((u: Body) => u.id)).toContain(employee.id);
+      await http().get('/api/v1/stock-out/requesters').set(await as(EMPLOYEE)).expect(403);
+
       const list = await http().get('/api/v1/stock-transactions').query({ pageSize: 100 }).set(await as(EMPLOYEE)).expect(200);
       expect(list.body.data.length).toBeGreaterThan(0);
       expect(list.body.data.every((d: Body) => d.requesterId === employee.id || d.createdById === employee.id)).toBe(true);

@@ -4557,6 +4557,57 @@
         ]
       }
     },
+    "/api/v1/stock-out/requesters": {
+      "get": {
+        "operationId": "StockOutController_requesters",
+        "parameters": [
+          {
+            "name": "search",
+            "required": false,
+            "in": "query",
+            "description": "Name, Thai name, employee code or e-mail",
+            "schema": {
+              "maxLength": 100,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/RequesterDto"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN / WAREHOUSE_ACCESS_DENIED / SELF_SERVICE_ONLY / SELF_SERVICE_DISABLED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Active employees to issue to (requester picker; at most 20 matches)",
+        "tags": [
+          "Stock Out"
+        ]
+      }
+    },
     "/api/v1/stock-transactions": {
       "get": {
         "operationId": "StockTransactionsController_list",
@@ -9683,6 +9734,48 @@
           "warehouseId",
           "purpose",
           "lines"
+        ]
+      },
+      "RequesterDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "fullName": {
+            "type": "string"
+          },
+          "fullNameTh": {
+            "type": "string",
+            "nullable": true
+          },
+          "employeeCode": {
+            "type": "string",
+            "nullable": true
+          },
+          "departmentId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid"
+          },
+          "departmentName": {
+            "type": "string",
+            "nullable": true
+          },
+          "departmentNameTh": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "fullName",
+          "fullNameTh",
+          "employeeCode",
+          "departmentId",
+          "departmentName",
+          "departmentNameTh"
         ]
       },
       "StockTransactionDto": {
