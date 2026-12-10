@@ -19,7 +19,6 @@ import type { AuthUser } from '../../common/auth/auth-user';
 import { CurrentUser, RequireAnyPermission, RequirePermissions } from '../../common/decorators/auth.decorators';
 import { ApiErrorDto } from '../../common/dto/api-error.dto';
 import { ApiPageResponse, Page } from '../../common/dto/pagination.dto';
-import { AppException } from '../../common/errors/app-exception';
 import { UuidParam } from '../../common/pipes/uuid-param';
 import { StorageModule } from '../storage/storage.service';
 import {
@@ -37,7 +36,6 @@ import {
   ConfirmAttachmentDto,
   CreateStockInDto,
   CreateStockOutDto,
-  IDEMPOTENCY_KEY_PATTERN,
   ListStockTransactionsQueryDto,
   RequesterDto,
   RequesterQueryDto,
@@ -48,24 +46,7 @@ import { InventoryService } from './inventory.service';
 import { StockAttachmentsService } from './stock-attachments.service';
 import { CreateResult, StockDocumentsService } from './stock-documents.service';
 import { StockEngine } from './stock-engine.service';
-
-const IDEMPOTENCY_HEADER = {
-  name: 'Idempotency-Key',
-  required: true,
-  description:
-    'Client-generated key (UUID recommended, 8-100 chars of A-Z a-z 0-9 . _ : -), new for every document. ' +
-    'Re-sending the same request with the same key returns the original document (200, Idempotent-Replay: true) instead of posting twice.',
-};
-
-function requireIdempotencyKey(value: string | undefined): string {
-  const key = value?.trim();
-  if (!key || !IDEMPOTENCY_KEY_PATTERN.test(key)) {
-    throw new AppException('VALIDATION_ERROR', {
-      details: [{ field: 'Idempotency-Key', messages: ['Idempotency-Key header is required (8-100 characters: A-Z a-z 0-9 . _ : -)'] }],
-    });
-  }
-  return key;
-}
+import { IDEMPOTENCY_HEADER, requireIdempotencyKey } from './idempotency';
 
 function respond(res: Response, result: CreateResult): StockTransactionDetailDto {
   if (result.replayed) {

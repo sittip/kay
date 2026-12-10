@@ -5408,12 +5408,1076 @@
           "Inventory"
         ]
       }
+    },
+    "/api/v1/assets": {
+      "get": {
+        "operationId": "AssetsController_list",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "sort",
+            "required": false,
+            "in": "query",
+            "description": "field:dir[,field:dir] e.g. fullName:asc,createdAt:desc",
+            "schema": {
+              "example": "fullName:asc",
+              "type": "string"
+            }
+          },
+          {
+            "name": "search",
+            "required": false,
+            "in": "query",
+            "description": "Free-text search",
+            "schema": {
+              "maxLength": 100,
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/AssetStatus"
+            }
+          },
+          {
+            "name": "condition",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/AssetCondition"
+            }
+          },
+          {
+            "name": "productId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "categoryId",
+            "required": false,
+            "in": "query",
+            "description": "Category and its sub-categories",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "itemType",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/ItemType"
+            }
+          },
+          {
+            "name": "warehouseId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "locationId",
+            "required": false,
+            "in": "query",
+            "description": "A location: assets in it and everything below it",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "holderId",
+            "required": false,
+            "in": "query",
+            "description": "Current holder (ASSIGNED assets)",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "departmentId",
+            "required": false,
+            "in": "query",
+            "description": "Department of the current holder",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "warranty",
+            "required": false,
+            "in": "query",
+            "description": "EXPIRING = ends within the alert window (setting asset.warranty_alert_days)",
+            "schema": {
+              "$ref": "#/components/schemas/WarrantyState"
+            }
+          },
+          {
+            "name": "mine",
+            "required": false,
+            "in": "query",
+            "description": "Only assets I currently hold",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "includeInactive",
+            "required": false,
+            "in": "query",
+            "description": "Include DISPOSED and LOST assets when no status is given (default false)",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/AssetDto"
+                      }
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/PageMetaDto"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN / WAREHOUSE_ACCESS_DENIED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Assets in the warehouses I can view (asset.read) and assets I hold (asset.read.own)",
+        "tags": [
+          "Assets"
+        ]
+      }
+    },
+    "/api/v1/assets/stats": {
+      "get": {
+        "operationId": "AssetsController_stats",
+        "parameters": [
+          {
+            "name": "warehouseId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssetStatsDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN / WAREHOUSE_ACCESS_DENIED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Counts per status, warranty alerts, open repairs and overdue returns (same scope as the list)",
+        "tags": [
+          "Assets"
+        ]
+      }
+    },
+    "/api/v1/assets/lookup": {
+      "get": {
+        "operationId": "AssetsController_lookup",
+        "parameters": [
+          {
+            "name": "code",
+            "required": true,
+            "in": "query",
+            "description": "Scanned QR (AST:<code>), asset code, serial number or barcode",
+            "schema": {
+              "example": "AST:AST-000101",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AssetDto"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN / WAREHOUSE_ACCESS_DENIED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Find assets by scanned QR (AST:<code>), asset code, barcode or serial number (max 10)",
+        "tags": [
+          "Assets"
+        ]
+      }
+    },
+    "/api/v1/assets/{id}": {
+      "get": {
+        "operationId": "AssetsController_findOne",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssetDetailDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN / WAREHOUSE_ACCESS_DENIED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Asset detail: current holder / location, open repair, disposal and allowed actions",
+        "tags": [
+          "Assets"
+        ]
+      },
+      "patch": {
+        "operationId": "AssetsController_update",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "description": "ETag from GET /assets/:id; 412 if the asset changed since",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateAssetDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssetDetailDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN / WAREHOUSE_ACCESS_DENIED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "DUPLICATE_BARCODE / INVALID_ASSET_TRANSITION (disposed)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Edit barcode, purchase date, warranty and notes (status and location change only through documents)",
+        "tags": [
+          "Assets"
+        ]
+      }
+    },
+    "/api/v1/assets/{id}/history": {
+      "get": {
+        "operationId": "AssetsController_history",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 500,
+              "default": 200,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AssetHistoryDto"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN / WAREHOUSE_ACCESS_DENIED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Timeline of the asset (asset_history), newest first",
+        "tags": [
+          "Assets"
+        ]
+      }
+    },
+    "/api/v1/assets/{id}/assignments": {
+      "get": {
+        "operationId": "AssetsController_assignments",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AssetAssignmentDto"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN / WAREHOUSE_ACCESS_DENIED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Who held the asset and when (issue / return documents)",
+        "tags": [
+          "Assets"
+        ]
+      }
+    },
+    "/api/v1/assets/{id}/repairs": {
+      "get": {
+        "operationId": "AssetsController_repairs",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/RepairDto"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN / WAREHOUSE_ACCESS_DENIED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Repair history of the asset",
+        "tags": [
+          "Assets"
+        ]
+      },
+      "post": {
+        "operationId": "AssetsController_sendToRepair",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SendToRepairDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RepairDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN / WAREHOUSE_ACCESS_DENIED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "INVALID_ASSET_TRANSITION",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Send to repair: IN_STOCK / DAMAGED -> IN_REPAIR (stays on its slot balance, cannot be issued)",
+        "tags": [
+          "Assets"
+        ]
+      }
+    },
+    "/api/v1/assets/{id}/status": {
+      "post": {
+        "operationId": "AssetsController_changeStatus",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChangeAssetStatusDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssetDetailDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN / WAREHOUSE_ACCESS_DENIED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "INVALID_ASSET_TRANSITION",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Mark damaged / usable again: IN_STOCK <-> DAMAGED (no stock movement)",
+        "tags": [
+          "Assets"
+        ]
+      }
+    },
+    "/api/v1/assets/{id}/dispose": {
+      "post": {
+        "operationId": "AssetsController_dispose",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Client-generated key (UUID recommended, 8-100 chars of A-Z a-z 0-9 . _ : -), new for every document. Re-sending the same request with the same key returns the original document (200, Idempotent-Replay: true) instead of posting twice.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DisposeAssetDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "201 created; 200 + Idempotent-Replay: true when replayed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DisposeResultDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN / WAREHOUSE_ACCESS_DENIED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "INVALID_ASSET_TRANSITION / IDEMPOTENCY_KEY_REUSED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Dispose: IN_STOCK / DAMAGED -> DISPOSED with an ADJUSTMENT OUT document (ADJ-YYYYMM-#####)",
+        "tags": [
+          "Assets"
+        ]
+      }
+    },
+    "/api/v1/repairs": {
+      "get": {
+        "operationId": "RepairsController_list",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "sort",
+            "required": false,
+            "in": "query",
+            "description": "field:dir[,field:dir] e.g. fullName:asc,createdAt:desc",
+            "schema": {
+              "example": "fullName:asc",
+              "type": "string"
+            }
+          },
+          {
+            "name": "search",
+            "required": false,
+            "in": "query",
+            "description": "Free-text search",
+            "schema": {
+              "maxLength": 100,
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/RepairStatus"
+            }
+          },
+          {
+            "name": "open",
+            "required": false,
+            "in": "query",
+            "description": "Only OPEN / IN_PROGRESS repairs",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "warehouseId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "assetId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/RepairDto"
+                      }
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/PageMetaDto"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN / WAREHOUSE_ACCESS_DENIED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Repairs of assets in the warehouses I can view",
+        "tags": [
+          "Assets"
+        ]
+      }
+    },
+    "/api/v1/repairs/{id}/complete": {
+      "patch": {
+        "operationId": "RepairsController_complete",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CompleteRepairDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RepairDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN / WAREHOUSE_ACCESS_DENIED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "REPAIR_NOT_OPEN",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Finish a repair: asset -> IN_STOCK, or DAMAGED when it came back DAMAGED / BROKEN",
+        "tags": [
+          "Assets"
+        ]
+      }
+    },
+    "/api/v1/repairs/{id}/cancel": {
+      "patch": {
+        "operationId": "RepairsController_cancel",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CancelRepairDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RepairDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN / WAREHOUSE_ACCESS_DENIED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "REPAIR_NOT_OPEN",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Cancel a repair: asset returns to its status before the repair",
+        "tags": [
+          "Assets"
+        ]
+      }
     }
   },
   "info": {
     "title": "IAMS API",
     "description": "Enterprise Inventory & Asset Management System — REST API.\n\nAuthenticate with a Supabase access token: `Authorization: Bearer <token>`. Errors are `{ statusCode, code, message, details?, requestId }`; `message` follows `Accept-Language` (th default, en).",
-    "version": "0.6.0",
+    "version": "0.7.0",
     "contact": {}
   },
   "tags": [],
@@ -5481,6 +6545,8 @@
               "DUPLICATE_SERIAL",
               "SLOT_CAPACITY_EXCEEDED",
               "DOCUMENT_DATE_OUT_OF_RANGE",
+              "INVALID_ASSET_TRANSITION",
+              "REPAIR_NOT_OPEN",
               "SELF_SERVICE_ONLY",
               "SELF_SERVICE_DISABLED",
               "CANNOT_MODIFY_SELF",
@@ -10374,6 +11440,1175 @@
           "balanceValueAfter",
           "avgCostAfter",
           "createdByName"
+        ]
+      },
+      "AssetStatus": {
+        "type": "string",
+        "enum": [
+          "IN_STOCK",
+          "ASSIGNED",
+          "IN_REPAIR",
+          "DAMAGED",
+          "LOST",
+          "DISPOSED"
+        ]
+      },
+      "AssetCondition": {
+        "type": "string",
+        "enum": [
+          "NEW",
+          "GOOD",
+          "FAIR",
+          "DAMAGED",
+          "BROKEN"
+        ]
+      },
+      "WarrantyState": {
+        "type": "string",
+        "enum": [
+          "NONE",
+          "ACTIVE",
+          "EXPIRING",
+          "EXPIRED"
+        ]
+      },
+      "DisposalMethod": {
+        "type": "string",
+        "enum": [
+          "SOLD",
+          "SCRAPPED",
+          "DONATED",
+          "WRITTEN_OFF"
+        ]
+      },
+      "AssetDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "assetCode": {
+            "type": "string",
+            "example": "AST-000101"
+          },
+          "qrCode": {
+            "type": "string",
+            "example": "AST:AST-000101"
+          },
+          "serialNumber": {
+            "type": "string"
+          },
+          "barcode": {
+            "type": "string",
+            "nullable": true
+          },
+          "status": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AssetStatus"
+              }
+            ]
+          },
+          "condition": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AssetCondition"
+              }
+            ]
+          },
+          "productId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "sku": {
+            "type": "string"
+          },
+          "productName": {
+            "type": "string"
+          },
+          "productNameTh": {
+            "type": "string",
+            "nullable": true
+          },
+          "itemType": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ItemType"
+              }
+            ]
+          },
+          "categoryName": {
+            "type": "string",
+            "nullable": true
+          },
+          "warehouseId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid"
+          },
+          "warehouseCode": {
+            "type": "string",
+            "nullable": true
+          },
+          "warehouseName": {
+            "type": "string",
+            "nullable": true
+          },
+          "locationId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid"
+          },
+          "locationCode": {
+            "type": "string",
+            "nullable": true
+          },
+          "holderId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid"
+          },
+          "holderName": {
+            "type": "string",
+            "nullable": true
+          },
+          "holderEmployeeCode": {
+            "type": "string",
+            "nullable": true
+          },
+          "departmentId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid"
+          },
+          "departmentName": {
+            "type": "string",
+            "nullable": true
+          },
+          "supplierId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid"
+          },
+          "supplierName": {
+            "type": "string",
+            "nullable": true
+          },
+          "purchaseDate": {
+            "type": "string",
+            "nullable": true,
+            "format": "date"
+          },
+          "purchaseCost": {
+            "type": "string",
+            "description": "Decimal string"
+          },
+          "warrantyStart": {
+            "type": "string",
+            "nullable": true,
+            "format": "date"
+          },
+          "warrantyEnd": {
+            "type": "string",
+            "nullable": true,
+            "format": "date"
+          },
+          "warrantyState": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/WarrantyState"
+              }
+            ]
+          },
+          "warrantyDaysLeft": {
+            "type": "number",
+            "nullable": true,
+            "description": "Days until the warranty ends (negative = expired)"
+          },
+          "disposedAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          },
+          "disposalMethod": {
+            "nullable": true,
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DisposalMethod"
+              }
+            ]
+          },
+          "disposalValue": {
+            "type": "string",
+            "nullable": true
+          },
+          "disposalReason": {
+            "type": "string",
+            "nullable": true
+          },
+          "notes": {
+            "type": "string",
+            "nullable": true
+          },
+          "version": {
+            "type": "string",
+            "description": "Opaque version for If-Match (also sent as ETag)"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "assetCode",
+          "qrCode",
+          "serialNumber",
+          "barcode",
+          "status",
+          "condition",
+          "productId",
+          "sku",
+          "productName",
+          "productNameTh",
+          "itemType",
+          "categoryName",
+          "warehouseId",
+          "warehouseCode",
+          "warehouseName",
+          "locationId",
+          "locationCode",
+          "holderId",
+          "holderName",
+          "holderEmployeeCode",
+          "departmentId",
+          "departmentName",
+          "supplierId",
+          "supplierName",
+          "purchaseDate",
+          "purchaseCost",
+          "warrantyStart",
+          "warrantyEnd",
+          "warrantyState",
+          "warrantyDaysLeft",
+          "disposedAt",
+          "disposalMethod",
+          "disposalValue",
+          "disposalReason",
+          "notes",
+          "version",
+          "createdAt",
+          "updatedAt"
+        ]
+      },
+      "AssetStatsDto": {
+        "type": "object",
+        "properties": {
+          "total": {
+            "type": "number"
+          },
+          "byStatus": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "description": "Count per status"
+          },
+          "warrantyExpiring": {
+            "type": "number",
+            "description": "Warranty ends within the alert window (not disposed / lost)"
+          },
+          "warrantyExpired": {
+            "type": "number",
+            "description": "Warranty already ended (not disposed / lost)"
+          },
+          "openRepairs": {
+            "type": "number"
+          },
+          "overdueReturns": {
+            "type": "number",
+            "description": "Assigned assets past their expected return date"
+          },
+          "warrantyAlertDays": {
+            "type": "number",
+            "description": "Setting asset.warranty_alert_days"
+          }
+        },
+        "required": [
+          "total",
+          "byStatus",
+          "warrantyExpiring",
+          "warrantyExpired",
+          "openRepairs",
+          "overdueReturns",
+          "warrantyAlertDays"
+        ]
+      },
+      "AssetAssignmentDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "assetId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "assigneeId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "assigneeName": {
+            "type": "string"
+          },
+          "assigneeEmployeeCode": {
+            "type": "string",
+            "nullable": true
+          },
+          "departmentName": {
+            "type": "string",
+            "nullable": true
+          },
+          "issueTransactionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "issueTransactionNo": {
+            "type": "string"
+          },
+          "returnTransactionId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid"
+          },
+          "returnTransactionNo": {
+            "type": "string",
+            "nullable": true
+          },
+          "assignedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "assignedByName": {
+            "type": "string"
+          },
+          "expectedReturnAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date"
+          },
+          "overdue": {
+            "type": "boolean",
+            "description": "Open and past its expected return date (Asia/Bangkok)"
+          },
+          "returnedAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          },
+          "conditionOnIssue": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AssetCondition"
+              }
+            ]
+          },
+          "conditionOnReturn": {
+            "nullable": true,
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AssetCondition"
+              }
+            ]
+          },
+          "remarks": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "assetId",
+          "assigneeId",
+          "assigneeName",
+          "assigneeEmployeeCode",
+          "departmentName",
+          "issueTransactionId",
+          "issueTransactionNo",
+          "returnTransactionId",
+          "returnTransactionNo",
+          "assignedAt",
+          "assignedByName",
+          "expectedReturnAt",
+          "overdue",
+          "returnedAt",
+          "conditionOnIssue",
+          "conditionOnReturn",
+          "remarks"
+        ]
+      },
+      "RepairStatus": {
+        "type": "string",
+        "enum": [
+          "OPEN",
+          "IN_PROGRESS",
+          "COMPLETED",
+          "CANCELLED"
+        ]
+      },
+      "RepairDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "repairNo": {
+            "type": "string",
+            "example": "RPR-202612-00001"
+          },
+          "status": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/RepairStatus"
+              }
+            ]
+          },
+          "assetId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "assetCode": {
+            "type": "string"
+          },
+          "serialNumber": {
+            "type": "string"
+          },
+          "sku": {
+            "type": "string"
+          },
+          "productName": {
+            "type": "string"
+          },
+          "productNameTh": {
+            "type": "string",
+            "nullable": true
+          },
+          "warehouseId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid"
+          },
+          "warehouseCode": {
+            "type": "string",
+            "nullable": true
+          },
+          "statusBefore": {
+            "nullable": true,
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AssetStatus"
+              }
+            ]
+          },
+          "problem": {
+            "type": "string"
+          },
+          "vendorName": {
+            "type": "string",
+            "nullable": true
+          },
+          "supplierId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid"
+          },
+          "supplierName": {
+            "type": "string",
+            "nullable": true
+          },
+          "isWarrantyClaim": {
+            "type": "boolean"
+          },
+          "sentAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "completedAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          },
+          "cost": {
+            "type": "string",
+            "description": "Decimal string"
+          },
+          "result": {
+            "type": "string",
+            "nullable": true
+          },
+          "conditionAfter": {
+            "nullable": true,
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AssetCondition"
+              }
+            ]
+          },
+          "createdByName": {
+            "type": "string"
+          },
+          "completedByName": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "repairNo",
+          "status",
+          "assetId",
+          "assetCode",
+          "serialNumber",
+          "sku",
+          "productName",
+          "productNameTh",
+          "warehouseId",
+          "warehouseCode",
+          "statusBefore",
+          "problem",
+          "vendorName",
+          "supplierId",
+          "supplierName",
+          "isWarrantyClaim",
+          "sentAt",
+          "completedAt",
+          "cost",
+          "result",
+          "conditionAfter",
+          "createdByName",
+          "completedByName"
+        ]
+      },
+      "AssetActionsDto": {
+        "type": "object",
+        "properties": {
+          "edit": {
+            "type": "boolean",
+            "description": "May edit notes / warranty / barcode"
+          },
+          "repair": {
+            "type": "boolean"
+          },
+          "completeRepair": {
+            "type": "boolean"
+          },
+          "markDamaged": {
+            "type": "boolean"
+          },
+          "markInStock": {
+            "type": "boolean"
+          },
+          "dispose": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "edit",
+          "repair",
+          "completeRepair",
+          "markDamaged",
+          "markInStock",
+          "dispose"
+        ]
+      },
+      "AssetDetailDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "assetCode": {
+            "type": "string",
+            "example": "AST-000101"
+          },
+          "qrCode": {
+            "type": "string",
+            "example": "AST:AST-000101"
+          },
+          "serialNumber": {
+            "type": "string"
+          },
+          "barcode": {
+            "type": "string",
+            "nullable": true
+          },
+          "status": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AssetStatus"
+              }
+            ]
+          },
+          "condition": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AssetCondition"
+              }
+            ]
+          },
+          "productId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "sku": {
+            "type": "string"
+          },
+          "productName": {
+            "type": "string"
+          },
+          "productNameTh": {
+            "type": "string",
+            "nullable": true
+          },
+          "itemType": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ItemType"
+              }
+            ]
+          },
+          "categoryName": {
+            "type": "string",
+            "nullable": true
+          },
+          "warehouseId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid"
+          },
+          "warehouseCode": {
+            "type": "string",
+            "nullable": true
+          },
+          "warehouseName": {
+            "type": "string",
+            "nullable": true
+          },
+          "locationId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid"
+          },
+          "locationCode": {
+            "type": "string",
+            "nullable": true
+          },
+          "holderId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid"
+          },
+          "holderName": {
+            "type": "string",
+            "nullable": true
+          },
+          "holderEmployeeCode": {
+            "type": "string",
+            "nullable": true
+          },
+          "departmentId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid"
+          },
+          "departmentName": {
+            "type": "string",
+            "nullable": true
+          },
+          "supplierId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid"
+          },
+          "supplierName": {
+            "type": "string",
+            "nullable": true
+          },
+          "purchaseDate": {
+            "type": "string",
+            "nullable": true,
+            "format": "date"
+          },
+          "purchaseCost": {
+            "type": "string",
+            "description": "Decimal string"
+          },
+          "warrantyStart": {
+            "type": "string",
+            "nullable": true,
+            "format": "date"
+          },
+          "warrantyEnd": {
+            "type": "string",
+            "nullable": true,
+            "format": "date"
+          },
+          "warrantyState": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/WarrantyState"
+              }
+            ]
+          },
+          "warrantyDaysLeft": {
+            "type": "number",
+            "nullable": true,
+            "description": "Days until the warranty ends (negative = expired)"
+          },
+          "disposedAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          },
+          "disposalMethod": {
+            "nullable": true,
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DisposalMethod"
+              }
+            ]
+          },
+          "disposalValue": {
+            "type": "string",
+            "nullable": true
+          },
+          "disposalReason": {
+            "type": "string",
+            "nullable": true
+          },
+          "notes": {
+            "type": "string",
+            "nullable": true
+          },
+          "version": {
+            "type": "string",
+            "description": "Opaque version for If-Match (also sent as ETag)"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "receiptTransactionId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid"
+          },
+          "receiptTransactionNo": {
+            "type": "string",
+            "nullable": true
+          },
+          "currentAssignment": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AssetAssignmentDto"
+              }
+            ]
+          },
+          "openRepair": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/RepairDto"
+              }
+            ]
+          },
+          "disposalTransactionId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid",
+            "description": "ADJUSTMENT document of the disposal"
+          },
+          "disposalTransactionNo": {
+            "type": "string",
+            "nullable": true
+          },
+          "actions": {
+            "description": "What the current user may do now (status + permissions + warehouse access)",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AssetActionsDto"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "assetCode",
+          "qrCode",
+          "serialNumber",
+          "barcode",
+          "status",
+          "condition",
+          "productId",
+          "sku",
+          "productName",
+          "productNameTh",
+          "itemType",
+          "categoryName",
+          "warehouseId",
+          "warehouseCode",
+          "warehouseName",
+          "locationId",
+          "locationCode",
+          "holderId",
+          "holderName",
+          "holderEmployeeCode",
+          "departmentId",
+          "departmentName",
+          "supplierId",
+          "supplierName",
+          "purchaseDate",
+          "purchaseCost",
+          "warrantyStart",
+          "warrantyEnd",
+          "warrantyState",
+          "warrantyDaysLeft",
+          "disposedAt",
+          "disposalMethod",
+          "disposalValue",
+          "disposalReason",
+          "notes",
+          "version",
+          "createdAt",
+          "updatedAt",
+          "receiptTransactionId",
+          "receiptTransactionNo",
+          "currentAssignment",
+          "openRepair",
+          "disposalTransactionId",
+          "disposalTransactionNo",
+          "actions"
+        ]
+      },
+      "UpdateAssetDto": {
+        "type": "object",
+        "properties": {
+          "barcode": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 100
+          },
+          "purchaseDate": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
+          },
+          "warrantyStart": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
+          },
+          "warrantyEnd": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
+          },
+          "notes": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 2000
+          }
+        }
+      },
+      "AssetEventType": {
+        "type": "string",
+        "enum": [
+          "CREATED",
+          "RECEIVED",
+          "ASSIGNED",
+          "RETURNED",
+          "TRANSFERRED",
+          "REPAIR_SENT",
+          "REPAIR_COMPLETED",
+          "STATUS_CHANGED",
+          "ADJUSTED",
+          "DISPOSED",
+          "UPDATED"
+        ]
+      },
+      "AssetHistoryDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "eventType": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AssetEventType"
+              }
+            ]
+          },
+          "fromStatus": {
+            "nullable": true,
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AssetStatus"
+              }
+            ]
+          },
+          "toStatus": {
+            "nullable": true,
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AssetStatus"
+              }
+            ]
+          },
+          "fromWarehouseCode": {
+            "type": "string",
+            "nullable": true
+          },
+          "toWarehouseCode": {
+            "type": "string",
+            "nullable": true
+          },
+          "fromLocationCode": {
+            "type": "string",
+            "nullable": true
+          },
+          "toLocationCode": {
+            "type": "string",
+            "nullable": true
+          },
+          "fromHolderName": {
+            "type": "string",
+            "nullable": true
+          },
+          "toHolderName": {
+            "type": "string",
+            "nullable": true
+          },
+          "condition": {
+            "nullable": true,
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AssetCondition"
+              }
+            ]
+          },
+          "transactionId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid"
+          },
+          "transactionNo": {
+            "type": "string",
+            "nullable": true
+          },
+          "repairId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid"
+          },
+          "repairNo": {
+            "type": "string",
+            "nullable": true
+          },
+          "details": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "occurredAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "performedByName": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "eventType",
+          "fromStatus",
+          "toStatus",
+          "fromWarehouseCode",
+          "toWarehouseCode",
+          "fromLocationCode",
+          "toLocationCode",
+          "fromHolderName",
+          "toHolderName",
+          "condition",
+          "transactionId",
+          "transactionNo",
+          "repairId",
+          "repairNo",
+          "details",
+          "occurredAt",
+          "performedByName"
+        ]
+      },
+      "SendToRepairDto": {
+        "type": "object",
+        "properties": {
+          "problem": {
+            "type": "string",
+            "maxLength": 1000,
+            "example": "เปิดไม่ติด ไฟไม่เข้า"
+          },
+          "vendorName": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 200,
+            "description": "Repair shop (free text)"
+          },
+          "supplierId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true,
+            "description": "Supplier doing the repair (e.g. warranty claim)"
+          },
+          "isWarrantyClaim": {
+            "type": "boolean",
+            "default": false
+          }
+        },
+        "required": [
+          "problem"
+        ]
+      },
+      "ChangeAssetStatusDto": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "IN_STOCK",
+              "DAMAGED"
+            ],
+            "description": "IN_STOCK <-> DAMAGED only; other changes go through their documents"
+          },
+          "condition": {
+            "description": "Default DAMAGED (to DAMAGED) or GOOD (to IN_STOCK)",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AssetCondition"
+              }
+            ]
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "status",
+          "reason"
+        ]
+      },
+      "DisposeAssetDto": {
+        "type": "object",
+        "properties": {
+          "method": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DisposalMethod"
+              }
+            ]
+          },
+          "value": {
+            "type": "string",
+            "example": "2500.00",
+            "description": "Money received (SOLD); default 0"
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "method",
+          "reason"
+        ]
+      },
+      "DisposeResultDto": {
+        "type": "object",
+        "properties": {
+          "asset": {
+            "$ref": "#/components/schemas/AssetDetailDto"
+          },
+          "transactionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "transactionNo": {
+            "type": "string",
+            "example": "ADJ-202612-00001"
+          }
+        },
+        "required": [
+          "asset",
+          "transactionId",
+          "transactionNo"
+        ]
+      },
+      "CompleteRepairDto": {
+        "type": "object",
+        "properties": {
+          "conditionAfter": {
+            "description": "DAMAGED / BROKEN -> asset DAMAGED; otherwise IN_STOCK",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AssetCondition"
+              }
+            ]
+          },
+          "cost": {
+            "type": "string",
+            "example": "1500.00",
+            "default": "0",
+            "description": "Repair cost (decimal string >= 0)"
+          },
+          "result": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 1000,
+            "example": "เปลี่ยนแบตเตอรี่"
+          }
+        },
+        "required": [
+          "conditionAfter"
+        ]
+      },
+      "CancelRepairDto": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "reason"
         ]
       }
     }

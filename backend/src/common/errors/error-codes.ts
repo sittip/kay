@@ -138,6 +138,12 @@ export const ERROR_DEFINITIONS = {
     th: 'วันที่เอกสารต้องไม่เกินวันนี้และย้อนหลังได้ไม่เกิน {days} วัน',
     en: 'The document date cannot be in the future or more than {days} day(s) in the past',
   },
+  INVALID_ASSET_TRANSITION: {
+    status: 409,
+    th: 'สถานะปัจจุบันของทรัพย์สินไม่อนุญาตให้ทำรายการนี้',
+    en: 'The current asset status does not allow this operation',
+  },
+  REPAIR_NOT_OPEN: { status: 409, th: 'ใบส่งซ่อมนี้ปิดไปแล้ว', en: 'This repair is already closed' },
   SELF_SERVICE_ONLY: {
     status: 403,
     th: 'คุณเบิกได้เฉพาะในนามของตนเองเท่านั้น',

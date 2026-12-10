@@ -24,6 +24,8 @@ const UNIQUE_CONSTRAINT_CODES: Record<string, ErrorCode> = {
   warehouse_locations_qr_code_key: 'DUPLICATE_CODE',
   uq_asset_product_serial: 'DUPLICATE_SERIAL',
   stock_transactions_idempotency_key_key: 'IDEMPOTENCY_KEY_REUSED',
+  assets_barcode_key: 'DUPLICATE_BARCODE',
+  uq_asset_open_repair: 'INVALID_ASSET_TRANSITION',
 };
 
 /** HINTs raised by our triggers (check_violation) that carry their own error code. */
@@ -39,6 +41,7 @@ const TRIGGER_HINT_CODES: readonly ErrorCode[] = [
   'WAREHOUSE_HAS_STOCK',
   'WAREHOUSE_INACTIVE',
   'WAREHOUSE_CODE_LOCKED',
+  'INVALID_ASSET_TRANSITION',
 ];
 
 const TRANSIENT_CODES: string[] = [

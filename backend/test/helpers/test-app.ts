@@ -26,7 +26,7 @@ export async function createTestApp(databaseUrl: string, env: Record<string, str
   const { AppModule } = await import('../../src/app.module');
   const { configureApp } = await import('../../src/app.setup');
   const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
-  const app = moduleRef.createNestApplication({ logger: false });
+  const app = moduleRef.createNestApplication({ logger: process.env.TEST_APP_LOGS ? ["error"] : false });
   configureApp(app);
   await app.init();
   return app;

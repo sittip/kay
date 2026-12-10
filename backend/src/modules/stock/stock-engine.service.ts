@@ -5,7 +5,7 @@
 // Posting protocol (one DB transaction, READ COMMITTED):
 //   1. claimIdempotencyKey  - advisory lock on the key; an existing document is replayed or refused
 //   2. lockBalances         - SELECT ... FOR UPDATE on every touched balance, in (product, location) order
-//   3. createHeader         - DRAFT header with the next document number (RCV-YYYYMM-NNNNN, ISS-...)
+//   3. createHeader         - DRAFT header with the next document number (RCV-YYYYMM-NNNNN, ISS-..., ADJ-...)
 //   4. postLines            - lines -> ledger rows (trigger fn_ledger_apply keeps balances, refuses
 //                             negative stock) -> totals read back from the ledger -> POSTED
 // Locks are always taken in a fixed order (assets by id, then balances by product/location, then
@@ -16,13 +16,16 @@ import { AppException } from '../../common/errors/app-exception';
 import type { TxClient } from '../../database/database.service';
 import { Balance, simulate, toBalance } from './costing';
 
-export type EngineDocumentType = 'STOCK_IN' | 'STOCK_OUT';
+export type EngineDocumentType = 'STOCK_IN' | 'STOCK_OUT' | 'ADJUSTMENT';
+export type EngineDirection = 'IN' | 'OUT';
 
-const PREFIX: Record<EngineDocumentType, string> = { STOCK_IN: 'RCV', STOCK_OUT: 'ISS' };
-const DIRECTION: Record<EngineDocumentType, 'IN' | 'OUT'> = { STOCK_IN: 'IN', STOCK_OUT: 'OUT' };
+const PREFIX: Record<EngineDocumentType, string> = { STOCK_IN: 'RCV', STOCK_OUT: 'ISS', ADJUSTMENT: 'ADJ' };
+const DEFAULT_DIRECTION: Partial<Record<EngineDocumentType, EngineDirection>> = { STOCK_IN: 'IN', STOCK_OUT: 'OUT' };
 
 export interface EngineHeader {
   type: EngineDocumentType;
+  /** Required for ADJUSTMENT (one direction per document); implied for STOCK_IN / STOCK_OUT. */
+  direction?: EngineDirection;
   idempotencyKey: string;
   requestHash: string;
   transactionDate: string;
@@ -44,7 +47,7 @@ export interface EngineLine {
   /** The SLOT the stock enters (STOCK_IN) or leaves (STOCK_OUT). */
   locationId: string;
   quantity: string;
-  /** STOCK_IN only: purchase cost per unit. STOCK_OUT lines are costed at the moving average. */
+  /** IN lines only: cost per unit. OUT lines are costed at the moving average. */
   unitCost?: string;
   assetId?: string | null;
   serialNumber?: string | null;
@@ -61,6 +64,7 @@ export interface CreatedHeader {
   id: string;
   transactionNo: string;
   type: EngineDocumentType;
+  direction: EngineDirection;
 }
 
 export interface PostedDocument extends CreatedHeader {
@@ -110,6 +114,8 @@ export class StockEngine {
   }
 
   async createHeader(client: TxClient, header: EngineHeader): Promise<CreatedHeader> {
+    const direction = header.direction ?? DEFAULT_DIRECTION[header.type];
+    if (!direction) throw new Error(`A ${header.type} document needs an explicit direction`);
     const { rows } = await client.query<{ id: string; transaction_no: string }>(
       `INSERT INTO stock_transactions(transaction_no, transaction_type, idempotency_key, request_hash, transaction_date, warehouse_id,
                                       supplier_id, reference_doc_no, requester_id, requester_department_id, issued_by,
@@ -133,12 +139,12 @@ export class StockEngine {
         header.actorId,
       ],
     );
-    return { id: rows[0].id, transactionNo: rows[0].transaction_no, type: header.type };
+    return { id: rows[0].id, transactionNo: rows[0].transaction_no, type: header.type, direction };
   }
 
   /**
    * Writes the lines and their ledger rows, then posts the document with totals read back from the
-   * ledger. `balances` must hold the locked balances of every STOCK_OUT key (see lockBalances).
+   * ledger. `balances` must hold the locked balances of every OUT key (see lockBalances).
    */
   async postLines(
     client: TxClient,
@@ -149,7 +155,7 @@ export class StockEngine {
     balances: ReadonlyMap<string, Balance>,
   ): Promise<PostedDocument> {
     if (lines.length === 0) throw new Error('A stock document needs at least one line');
-    const direction = DIRECTION[doc.type];
+    const direction = doc.direction;
 
     // Ledger order: (product, location, line) — the same order lockBalances uses.
     const numbered = lines.map((line, i) => ({ ...line, lineNo: i + 1 }));
