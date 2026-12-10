@@ -22,6 +22,10 @@ export interface EnvironmentVariables {
   THROTTLE_TTL_MS: number;
   THROTTLE_LIMIT: number;
   TRUST_PROXY: boolean;
+  REPORT_SYNC_MAX_ROWS: number;
+  REPORT_PDF_MAX_ROWS: number;
+  REPORT_XLSX_MAX_ROWS: number;
+  REPORT_JOB_TTL_HOURS: number;
 }
 
 export const envValidationSchema = Joi.object<EnvironmentVariables>({
@@ -55,6 +59,11 @@ export const envValidationSchema = Joi.object<EnvironmentVariables>({
   THROTTLE_TTL_MS: Joi.number().integer().min(1000).default(60000),
   THROTTLE_LIMIT: Joi.number().integer().min(1).default(300),
   TRUST_PROXY: Joi.boolean().default(false),
+  // Reports: exports above REPORT_SYNC_MAX_ROWS must go through a background job (POST /reports/jobs).
+  REPORT_SYNC_MAX_ROWS: Joi.number().integer().min(1).default(5000),
+  REPORT_PDF_MAX_ROWS: Joi.number().integer().min(1).default(10000),
+  REPORT_XLSX_MAX_ROWS: Joi.number().integer().min(1).max(1000000).default(200000),
+  REPORT_JOB_TTL_HOURS: Joi.number().integer().min(1).max(720).default(24),
 });
 
 export function validateEnv(config: Record<string, unknown>): EnvironmentVariables {

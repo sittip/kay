@@ -25,10 +25,11 @@ const EXPECTED_MIGRATIONS = [
   '0015_stock_engine',
   '0016_asset_lifecycle',
   '0017_stock_movements',
+  '0018_reports',
 ];
 const EXPECTED_TABLES = [
   'asset_assignments', 'asset_history', 'asset_repairs', 'assets', 'attachments', 'audit_logs', 'categories',
-  'departments', 'document_sequences', 'pgmigrations', 'products', 'roles', 'stock_adjustments', 'stock_balances',
+  'departments', 'document_sequences', 'pgmigrations', 'products', 'report_jobs', 'roles', 'stock_adjustments', 'stock_balances',
   'stock_count_items', 'stock_counts', 'stock_ledger', 'stock_transaction_items', 'stock_transactions', 'suppliers',
   'system_settings', 'units', 'user_warehouse_access', 'users', 'warehouse_locations', 'warehouses',
 ];

@@ -7725,12 +7725,1269 @@
           "Assets"
         ]
       }
+    },
+    "/api/v1/dashboard/summary": {
+      "get": {
+        "operationId": "DashboardController_summary",
+        "parameters": [
+          {
+            "name": "warehouseId",
+            "required": false,
+            "in": "query",
+            "description": "One warehouse (must be in your scope); omit for every warehouse you can view",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DashboardSummaryDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN / WAREHOUSE_ACCESS_DENIED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "KPI cards: products, stock quantity / value (now and at month start), assets, warehouses, low stock",
+        "tags": [
+          "Dashboard"
+        ]
+      }
+    },
+    "/api/v1/dashboard/monthly-movement": {
+      "get": {
+        "operationId": "DashboardController_monthly",
+        "parameters": [
+          {
+            "name": "warehouseId",
+            "required": false,
+            "in": "query",
+            "description": "One warehouse (must be in your scope); omit for every warehouse you can view",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "months",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 24,
+              "default": 12,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/MonthlyMovementDto"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN / WAREHOUSE_ACCESS_DENIED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Received / issued / returned / other / net per Bangkok month from the ledger (oldest first)",
+        "tags": [
+          "Dashboard"
+        ]
+      }
+    },
+    "/api/v1/dashboard/top-issued": {
+      "get": {
+        "operationId": "DashboardController_topIssued",
+        "parameters": [
+          {
+            "name": "warehouseId",
+            "required": false,
+            "in": "query",
+            "description": "One warehouse (must be in your scope); omit for every warehouse you can view",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "days",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 365,
+              "default": 30,
+              "type": "number"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 50,
+              "default": 10,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/TopIssuedDto"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN / WAREHOUSE_ACCESS_DENIED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Most issued products over the last N days (ledger OUT rows of STOCK_OUT)",
+        "tags": [
+          "Dashboard"
+        ]
+      }
+    },
+    "/api/v1/dashboard/asset-status": {
+      "get": {
+        "operationId": "DashboardController_assetStatus",
+        "parameters": [
+          {
+            "name": "warehouseId",
+            "required": false,
+            "in": "query",
+            "description": "One warehouse (must be in your scope); omit for every warehouse you can view",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AssetStatusCountDto"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN / WAREHOUSE_ACCESS_DENIED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Asset count per status (every status, zeros included)",
+        "tags": [
+          "Dashboard"
+        ]
+      }
+    },
+    "/api/v1/dashboard/low-stock": {
+      "get": {
+        "operationId": "DashboardController_lowStock",
+        "parameters": [
+          {
+            "name": "warehouseId",
+            "required": false,
+            "in": "query",
+            "description": "One warehouse (must be in your scope); omit for every warehouse you can view",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 50,
+              "default": 10,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LowStockListDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN / WAREHOUSE_ACCESS_DENIED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Products at or below minimum stock / out of stock (same rule as the low-stock report)",
+        "tags": [
+          "Dashboard"
+        ]
+      }
+    },
+    "/api/v1/dashboard/recent-activities": {
+      "get": {
+        "operationId": "DashboardController_recent",
+        "parameters": [
+          {
+            "name": "warehouseId",
+            "required": false,
+            "in": "query",
+            "description": "One warehouse (must be in your scope); omit for every warehouse you can view",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 50,
+              "default": 10,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/RecentActivityDto"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN / WAREHOUSE_ACCESS_DENIED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Latest posted stock documents",
+        "tags": [
+          "Dashboard"
+        ]
+      }
+    },
+    "/api/v1/dashboard/warranty-expiring": {
+      "get": {
+        "operationId": "DashboardController_warranty",
+        "parameters": [
+          {
+            "name": "warehouseId",
+            "required": false,
+            "in": "query",
+            "description": "One warehouse (must be in your scope); omit for every warehouse you can view",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 50,
+              "default": 10,
+              "type": "number"
+            }
+          },
+          {
+            "name": "days",
+            "required": false,
+            "in": "query",
+            "description": "Default: asset.warranty_alert_days",
+            "schema": {
+              "minimum": 1,
+              "maximum": 365,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WarrantyListDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN / WAREHOUSE_ACCESS_DENIED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Assets whose warranty ends within N days (default asset.warranty_alert_days)",
+        "tags": [
+          "Dashboard"
+        ]
+      }
+    },
+    "/api/v1/reports": {
+      "get": {
+        "operationId": "ReportsController_catalogue",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReportCatalogueDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN / WAREHOUSE_ACCESS_DENIED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Reports I can run, with their filters, columns and export limits",
+        "tags": [
+          "Reports"
+        ]
+      }
+    },
+    "/api/v1/reports/jobs": {
+      "get": {
+        "operationId": "ReportsController_listJobs",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ReportJobDto"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN / WAREHOUSE_ACCESS_DENIED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "My background exports (latest 30, not expired)",
+        "tags": [
+          "Reports"
+        ]
+      },
+      "post": {
+        "operationId": "ReportsController_createJob",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateReportJobDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReportJobDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN / WAREHOUSE_ACCESS_DENIED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "REPORT_TOO_LARGE (more rows than the format allows)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Start a background export (any size up to the format limit); poll GET /reports/jobs/:id",
+        "tags": [
+          "Reports"
+        ]
+      }
+    },
+    "/api/v1/reports/jobs/{id}": {
+      "get": {
+        "operationId": "ReportsController_getJob",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReportJobDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN / WAREHOUSE_ACCESS_DENIED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "One of my background exports",
+        "tags": [
+          "Reports"
+        ]
+      }
+    },
+    "/api/v1/reports/jobs/{id}/download": {
+      "get": {
+        "operationId": "ReportsController_downloadJob",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/pdf": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN / WAREHOUSE_ACCESS_DENIED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Download the file of a finished export (409 REPORT_JOB_NOT_READY before that)",
+        "tags": [
+          "Reports"
+        ]
+      }
+    },
+    "/api/v1/reports/{key}": {
+      "get": {
+        "operationId": "ReportsController_preview",
+        "parameters": [
+          {
+            "name": "key",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "enum": [
+                "stock-balance",
+                "stock-movement",
+                "stock-in",
+                "stock-out",
+                "assets",
+                "employee-issues",
+                "warehouses",
+                "slots",
+                "low-stock",
+                "stock-valuation"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "name": "warehouseId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "productId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "categoryId",
+            "required": false,
+            "in": "query",
+            "description": "Includes sub-categories",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "itemType",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "IT_EQUIPMENT",
+                "SPARE_PART",
+                "OFFICE_SUPPLY",
+                "CONSUMABLE",
+                "TOOL_EQUIPMENT"
+              ]
+            }
+          },
+          {
+            "name": "supplierId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "employeeId",
+            "required": false,
+            "in": "query",
+            "description": "Requester (stock-out / employee-issues) or holder (assets)",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "departmentId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "transactionType",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "STOCK_IN",
+                "STOCK_OUT",
+                "TRANSFER",
+                "RETURN",
+                "ADJUSTMENT",
+                "COUNT_ADJUSTMENT",
+                "REVERSAL"
+              ]
+            }
+          },
+          {
+            "name": "assetStatus",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "IN_STOCK",
+                "ASSIGNED",
+                "IN_REPAIR",
+                "DAMAGED",
+                "LOST",
+                "DISPOSED"
+              ]
+            }
+          },
+          {
+            "name": "warrantyState",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "NONE",
+                "ACTIVE",
+                "EXPIRING",
+                "EXPIRED"
+              ]
+            }
+          },
+          {
+            "name": "stockStatus",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "LOW_STOCK",
+                "OUT_OF_STOCK"
+              ]
+            }
+          },
+          {
+            "name": "slotState",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "EMPTY",
+                "IN_USE",
+                "FULL"
+              ]
+            }
+          },
+          {
+            "name": "groupBy",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": "PRODUCT",
+              "type": "string",
+              "enum": [
+                "PRODUCT",
+                "WAREHOUSE",
+                "CATEGORY"
+              ]
+            }
+          },
+          {
+            "name": "dateFrom",
+            "required": false,
+            "in": "query",
+            "description": "Document date (document reports) or Bangkok posting day (ledger reports), inclusive",
+            "schema": {
+              "example": "2026-01-01",
+              "type": "string"
+            }
+          },
+          {
+            "name": "dateTo",
+            "required": false,
+            "in": "query",
+            "description": "Inclusive",
+            "schema": {
+              "example": "2026-01-31",
+              "type": "string"
+            }
+          },
+          {
+            "name": "asOfDate",
+            "required": false,
+            "in": "query",
+            "description": "Balance at the end of this Bangkok day (from the ledger); omit for now",
+            "schema": {
+              "example": "2026-01-31",
+              "type": "string"
+            }
+          },
+          {
+            "name": "search",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "maxLength": 100,
+              "type": "string"
+            }
+          },
+          {
+            "name": "outstandingOnly",
+            "required": false,
+            "in": "query",
+            "description": "employee-issues: only lines not fully returned",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 200,
+              "default": 50,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReportResultDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN / WAREHOUSE_ACCESS_DENIED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Run a report: one page of rows, totals over every matching row, and the filters in effect",
+        "tags": [
+          "Reports"
+        ]
+      }
+    },
+    "/api/v1/reports/{key}/export": {
+      "get": {
+        "operationId": "ReportsController_export",
+        "parameters": [
+          {
+            "name": "key",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "enum": [
+                "stock-balance",
+                "stock-movement",
+                "stock-in",
+                "stock-out",
+                "assets",
+                "employee-issues",
+                "warehouses",
+                "slots",
+                "low-stock",
+                "stock-valuation"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "name": "warehouseId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "productId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "categoryId",
+            "required": false,
+            "in": "query",
+            "description": "Includes sub-categories",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "itemType",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "IT_EQUIPMENT",
+                "SPARE_PART",
+                "OFFICE_SUPPLY",
+                "CONSUMABLE",
+                "TOOL_EQUIPMENT"
+              ]
+            }
+          },
+          {
+            "name": "supplierId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "employeeId",
+            "required": false,
+            "in": "query",
+            "description": "Requester (stock-out / employee-issues) or holder (assets)",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "departmentId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "transactionType",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "STOCK_IN",
+                "STOCK_OUT",
+                "TRANSFER",
+                "RETURN",
+                "ADJUSTMENT",
+                "COUNT_ADJUSTMENT",
+                "REVERSAL"
+              ]
+            }
+          },
+          {
+            "name": "assetStatus",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "IN_STOCK",
+                "ASSIGNED",
+                "IN_REPAIR",
+                "DAMAGED",
+                "LOST",
+                "DISPOSED"
+              ]
+            }
+          },
+          {
+            "name": "warrantyState",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "NONE",
+                "ACTIVE",
+                "EXPIRING",
+                "EXPIRED"
+              ]
+            }
+          },
+          {
+            "name": "stockStatus",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "LOW_STOCK",
+                "OUT_OF_STOCK"
+              ]
+            }
+          },
+          {
+            "name": "slotState",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "EMPTY",
+                "IN_USE",
+                "FULL"
+              ]
+            }
+          },
+          {
+            "name": "groupBy",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": "PRODUCT",
+              "type": "string",
+              "enum": [
+                "PRODUCT",
+                "WAREHOUSE",
+                "CATEGORY"
+              ]
+            }
+          },
+          {
+            "name": "dateFrom",
+            "required": false,
+            "in": "query",
+            "description": "Document date (document reports) or Bangkok posting day (ledger reports), inclusive",
+            "schema": {
+              "example": "2026-01-01",
+              "type": "string"
+            }
+          },
+          {
+            "name": "dateTo",
+            "required": false,
+            "in": "query",
+            "description": "Inclusive",
+            "schema": {
+              "example": "2026-01-31",
+              "type": "string"
+            }
+          },
+          {
+            "name": "asOfDate",
+            "required": false,
+            "in": "query",
+            "description": "Balance at the end of this Bangkok day (from the ledger); omit for now",
+            "schema": {
+              "example": "2026-01-31",
+              "type": "string"
+            }
+          },
+          {
+            "name": "search",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "maxLength": 100,
+              "type": "string"
+            }
+          },
+          {
+            "name": "outstandingOnly",
+            "required": false,
+            "in": "query",
+            "description": "employee-issues: only lines not fully returned",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "format",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "xlsx",
+                "pdf"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/pdf": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN / WAREHOUSE_ACCESS_DENIED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "REPORT_TOO_LARGE (details.async = true: a background job can export it)",
+            "content": {
+              "application/pdf": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              },
+              "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Download the report as xlsx or pdf (Thai font). More rows than limits.syncRows: 422 REPORT_TOO_LARGE — use POST /reports/jobs",
+        "tags": [
+          "Reports"
+        ]
+      }
     }
   },
   "info": {
     "title": "IAMS API",
     "description": "Enterprise Inventory & Asset Management System — REST API.\n\nAuthenticate with a Supabase access token: `Authorization: Bearer <token>`. Errors are `{ statusCode, code, message, details?, requestId }`; `message` follows `Accept-Language` (th default, en).",
-    "version": "0.8.0",
+    "version": "0.9.0",
     "contact": {}
   },
   "tags": [],
@@ -7809,6 +9066,8 @@
               "COUNT_INVALID_STATUS",
               "COUNT_INCOMPLETE",
               "COUNT_ITEM_NOT_IN_SCOPE",
+              "REPORT_TOO_LARGE",
+              "REPORT_JOB_NOT_READY",
               "SELF_SERVICE_ONLY",
               "SELF_SERVICE_DISABLED",
               "CANNOT_MODIFY_SELF",
@@ -15035,6 +16294,859 @@
         },
         "required": [
           "reason"
+        ]
+      },
+      "DashboardSummaryDto": {
+        "type": "object",
+        "properties": {
+          "warehouseId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid"
+          },
+          "activeProducts": {
+            "type": "number"
+          },
+          "newProductsThisMonth": {
+            "type": "number"
+          },
+          "productsInStock": {
+            "type": "number",
+            "description": "Products with stock > 0 in scope"
+          },
+          "totalStockQty": {
+            "type": "string",
+            "description": "Σ on-hand quantity (all units)"
+          },
+          "stockValue": {
+            "type": "string",
+            "description": "Σ stock value = Σ ledger value_change"
+          },
+          "stockValueMonthStart": {
+            "type": "string",
+            "description": "Stock value at the start of this month (Bangkok)"
+          },
+          "totalAssets": {
+            "type": "number"
+          },
+          "assetsInStock": {
+            "type": "number"
+          },
+          "assignedAssets": {
+            "type": "number"
+          },
+          "assetsInRepair": {
+            "type": "number"
+          },
+          "totalWarehouses": {
+            "type": "number"
+          },
+          "branchCount": {
+            "type": "number"
+          },
+          "lowStockCount": {
+            "type": "number"
+          },
+          "outOfStockCount": {
+            "type": "number"
+          },
+          "documentsThisMonth": {
+            "type": "number"
+          },
+          "warrantyExpiring": {
+            "type": "number"
+          },
+          "asOf": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "warehouseId",
+          "activeProducts",
+          "newProductsThisMonth",
+          "productsInStock",
+          "totalStockQty",
+          "stockValue",
+          "stockValueMonthStart",
+          "totalAssets",
+          "assetsInStock",
+          "assignedAssets",
+          "assetsInRepair",
+          "totalWarehouses",
+          "branchCount",
+          "lowStockCount",
+          "outOfStockCount",
+          "documentsThisMonth",
+          "warrantyExpiring",
+          "asOf"
+        ]
+      },
+      "MonthlyMovementDto": {
+        "type": "object",
+        "properties": {
+          "month": {
+            "type": "string",
+            "example": "2026-01"
+          },
+          "receivedQty": {
+            "type": "string"
+          },
+          "receivedValue": {
+            "type": "string"
+          },
+          "issuedQty": {
+            "type": "string"
+          },
+          "issuedValue": {
+            "type": "string"
+          },
+          "returnedQty": {
+            "type": "string"
+          },
+          "returnedValue": {
+            "type": "string"
+          },
+          "otherValue": {
+            "type": "string",
+            "description": "Net value of transfers, adjustments, counts and reversals"
+          },
+          "netValue": {
+            "type": "string",
+            "description": "Σ value_change in the month"
+          }
+        },
+        "required": [
+          "month",
+          "receivedQty",
+          "receivedValue",
+          "issuedQty",
+          "issuedValue",
+          "returnedQty",
+          "returnedValue",
+          "otherValue",
+          "netValue"
+        ]
+      },
+      "TopIssuedDto": {
+        "type": "object",
+        "properties": {
+          "productId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "sku": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "nameTh": {
+            "type": "string",
+            "nullable": true
+          },
+          "unit": {
+            "type": "string"
+          },
+          "quantity": {
+            "type": "string"
+          },
+          "value": {
+            "type": "string"
+          },
+          "documents": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "productId",
+          "sku",
+          "name",
+          "nameTh",
+          "unit",
+          "quantity",
+          "value",
+          "documents"
+        ]
+      },
+      "AssetStatusCountDto": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "IN_STOCK",
+              "ASSIGNED",
+              "IN_REPAIR",
+              "DAMAGED",
+              "LOST",
+              "DISPOSED"
+            ]
+          },
+          "count": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "status",
+          "count"
+        ]
+      },
+      "LowStockItemDto": {
+        "type": "object",
+        "properties": {
+          "productId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "sku": {
+            "type": "string"
+          },
+          "productName": {
+            "type": "string"
+          },
+          "unit": {
+            "type": "string"
+          },
+          "onHand": {
+            "type": "string"
+          },
+          "minStock": {
+            "type": "string"
+          },
+          "suggestedQty": {
+            "type": "string"
+          },
+          "stockStatus": {
+            "type": "string",
+            "enum": [
+              "LOW_STOCK",
+              "OUT_OF_STOCK"
+            ]
+          }
+        },
+        "required": [
+          "productId",
+          "sku",
+          "productName",
+          "unit",
+          "onHand",
+          "minStock",
+          "suggestedQty",
+          "stockStatus"
+        ]
+      },
+      "LowStockListDto": {
+        "type": "object",
+        "properties": {
+          "total": {
+            "type": "number"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LowStockItemDto"
+            }
+          }
+        },
+        "required": [
+          "total",
+          "items"
+        ]
+      },
+      "RecentActivityDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "transactionNo": {
+            "type": "string"
+          },
+          "transactionType": {
+            "type": "string",
+            "enum": [
+              "STOCK_IN",
+              "STOCK_OUT",
+              "TRANSFER",
+              "RETURN",
+              "ADJUSTMENT",
+              "COUNT_ADJUSTMENT",
+              "REVERSAL"
+            ]
+          },
+          "status": {
+            "type": "string"
+          },
+          "postedAt": {
+            "type": "string"
+          },
+          "warehouseCode": {
+            "type": "string"
+          },
+          "toWarehouseCode": {
+            "type": "string",
+            "nullable": true
+          },
+          "totalQuantity": {
+            "type": "string"
+          },
+          "totalValue": {
+            "type": "string"
+          },
+          "postedBy": {
+            "type": "string",
+            "nullable": true
+          },
+          "requester": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "transactionNo",
+          "transactionType",
+          "status",
+          "postedAt",
+          "warehouseCode",
+          "toWarehouseCode",
+          "totalQuantity",
+          "totalValue",
+          "postedBy",
+          "requester"
+        ]
+      },
+      "WarrantyItemDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "assetCode": {
+            "type": "string"
+          },
+          "serialNumber": {
+            "type": "string",
+            "nullable": true
+          },
+          "productName": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "warrantyEnd": {
+            "type": "string"
+          },
+          "daysLeft": {
+            "type": "number"
+          },
+          "warehouseCode": {
+            "type": "string"
+          },
+          "holder": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "assetCode",
+          "serialNumber",
+          "productName",
+          "status",
+          "warrantyEnd",
+          "daysLeft",
+          "warehouseCode",
+          "holder"
+        ]
+      },
+      "WarrantyListDto": {
+        "type": "object",
+        "properties": {
+          "days": {
+            "type": "number"
+          },
+          "expiringCount": {
+            "type": "number"
+          },
+          "expiredCount": {
+            "type": "number"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WarrantyItemDto"
+            }
+          }
+        },
+        "required": [
+          "days",
+          "expiringCount",
+          "expiredCount",
+          "items"
+        ]
+      },
+      "ReportColumnDto": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "text",
+              "code",
+              "int",
+              "qty",
+              "money",
+              "cost",
+              "percent",
+              "date",
+              "datetime"
+            ]
+          },
+          "width": {
+            "type": "number"
+          },
+          "total": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "key",
+          "label",
+          "type",
+          "width",
+          "total"
+        ]
+      },
+      "ReportInfoDto": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string",
+            "enum": [
+              "stock-balance",
+              "stock-movement",
+              "stock-in",
+              "stock-out",
+              "assets",
+              "employee-issues",
+              "warehouses",
+              "slots",
+              "low-stock",
+              "stock-valuation"
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "filters": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "warehouseId",
+                "productId",
+                "categoryId",
+                "itemType",
+                "supplierId",
+                "employeeId",
+                "departmentId",
+                "transactionType",
+                "assetStatus",
+                "warrantyState",
+                "stockStatus",
+                "slotState",
+                "groupBy",
+                "dateFrom",
+                "dateTo",
+                "asOfDate",
+                "search",
+                "outstandingOnly"
+              ]
+            }
+          },
+          "columns": {
+            "description": "Columns for the default filters (stock-valuation changes with groupBy)",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReportColumnDto"
+            }
+          },
+          "canExport": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "key",
+          "title",
+          "description",
+          "filters",
+          "columns",
+          "canExport"
+        ]
+      },
+      "ReportLimitsDto": {
+        "type": "object",
+        "properties": {
+          "syncRows": {
+            "type": "number",
+            "description": "Largest export served directly by GET /reports/:key/export"
+          },
+          "pdfRows": {
+            "type": "number"
+          },
+          "xlsxRows": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "syncRows",
+          "pdfRows",
+          "xlsxRows"
+        ]
+      },
+      "ReportCatalogueDto": {
+        "type": "object",
+        "properties": {
+          "reports": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReportInfoDto"
+            }
+          },
+          "limits": {
+            "$ref": "#/components/schemas/ReportLimitsDto"
+          }
+        },
+        "required": [
+          "reports",
+          "limits"
+        ]
+      },
+      "ReportJobDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "reportKey": {
+            "type": "string",
+            "enum": [
+              "stock-balance",
+              "stock-movement",
+              "stock-in",
+              "stock-out",
+              "assets",
+              "employee-issues",
+              "warehouses",
+              "slots",
+              "low-stock",
+              "stock-valuation"
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "format": {
+            "type": "string",
+            "enum": [
+              "xlsx",
+              "pdf"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "QUEUED",
+              "RUNNING",
+              "DONE",
+              "FAILED"
+            ]
+          },
+          "filters": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "rowCount": {
+            "type": "number",
+            "nullable": true
+          },
+          "fileName": {
+            "type": "string",
+            "nullable": true
+          },
+          "fileSize": {
+            "type": "number",
+            "nullable": true
+          },
+          "errorCode": {
+            "type": "string",
+            "nullable": true
+          },
+          "errorMessage": {
+            "type": "string",
+            "nullable": true
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "startedAt": {
+            "type": "string",
+            "nullable": true
+          },
+          "finishedAt": {
+            "type": "string",
+            "nullable": true
+          },
+          "expiresAt": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "reportKey",
+          "title",
+          "format",
+          "status",
+          "filters",
+          "rowCount",
+          "fileName",
+          "fileSize",
+          "errorCode",
+          "errorMessage",
+          "createdAt",
+          "startedAt",
+          "finishedAt",
+          "expiresAt"
+        ]
+      },
+      "ReportFiltersDto": {
+        "type": "object",
+        "properties": {
+          "warehouseId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "productId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "categoryId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Includes sub-categories"
+          },
+          "itemType": {
+            "type": "string",
+            "enum": [
+              "IT_EQUIPMENT",
+              "SPARE_PART",
+              "OFFICE_SUPPLY",
+              "CONSUMABLE",
+              "TOOL_EQUIPMENT"
+            ]
+          },
+          "supplierId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "employeeId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Requester (stock-out / employee-issues) or holder (assets)"
+          },
+          "departmentId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "transactionType": {
+            "type": "string",
+            "enum": [
+              "STOCK_IN",
+              "STOCK_OUT",
+              "TRANSFER",
+              "RETURN",
+              "ADJUSTMENT",
+              "COUNT_ADJUSTMENT",
+              "REVERSAL"
+            ]
+          },
+          "assetStatus": {
+            "type": "string",
+            "enum": [
+              "IN_STOCK",
+              "ASSIGNED",
+              "IN_REPAIR",
+              "DAMAGED",
+              "LOST",
+              "DISPOSED"
+            ]
+          },
+          "warrantyState": {
+            "type": "string",
+            "enum": [
+              "NONE",
+              "ACTIVE",
+              "EXPIRING",
+              "EXPIRED"
+            ]
+          },
+          "stockStatus": {
+            "type": "string",
+            "enum": [
+              "LOW_STOCK",
+              "OUT_OF_STOCK"
+            ]
+          },
+          "slotState": {
+            "type": "string",
+            "enum": [
+              "EMPTY",
+              "IN_USE",
+              "FULL"
+            ]
+          },
+          "groupBy": {
+            "type": "string",
+            "enum": [
+              "PRODUCT",
+              "WAREHOUSE",
+              "CATEGORY"
+            ],
+            "default": "PRODUCT"
+          },
+          "dateFrom": {
+            "type": "string",
+            "example": "2026-01-01",
+            "description": "Document date (document reports) or Bangkok posting day (ledger reports), inclusive"
+          },
+          "dateTo": {
+            "type": "string",
+            "example": "2026-01-31",
+            "description": "Inclusive"
+          },
+          "asOfDate": {
+            "type": "string",
+            "example": "2026-01-31",
+            "description": "Balance at the end of this Bangkok day (from the ledger); omit for now"
+          },
+          "search": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "outstandingOnly": {
+            "type": "boolean",
+            "description": "employee-issues: only lines not fully returned"
+          }
+        }
+      },
+      "CreateReportJobDto": {
+        "type": "object",
+        "properties": {
+          "reportKey": {
+            "type": "string",
+            "enum": [
+              "stock-balance",
+              "stock-movement",
+              "stock-in",
+              "stock-out",
+              "assets",
+              "employee-issues",
+              "warehouses",
+              "slots",
+              "low-stock",
+              "stock-valuation"
+            ]
+          },
+          "format": {
+            "type": "string",
+            "enum": [
+              "xlsx",
+              "pdf"
+            ]
+          },
+          "filters": {
+            "$ref": "#/components/schemas/ReportFiltersDto"
+          }
+        },
+        "required": [
+          "reportKey",
+          "format"
+        ]
+      },
+      "ReportResultDto": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string",
+            "enum": [
+              "stock-balance",
+              "stock-movement",
+              "stock-in",
+              "stock-out",
+              "assets",
+              "employee-issues",
+              "warehouses",
+              "slots",
+              "low-stock",
+              "stock-valuation"
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "columns": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReportColumnDto"
+            }
+          },
+          "data": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": true
+            },
+            "description": "Rows keyed by column key (decimals as strings)"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/PageMetaDto"
+          },
+          "totals": {
+            "type": "object",
+            "additionalProperties": true,
+            "nullable": true,
+            "description": "Sums of the total columns over every matching row"
+          },
+          "filterLines": {
+            "description": "Human-readable filters in effect",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "key",
+          "title",
+          "columns",
+          "data",
+          "meta",
+          "totals",
+          "filterLines"
         ]
       }
     }

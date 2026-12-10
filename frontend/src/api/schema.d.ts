@@ -1426,6 +1426,228 @@ export interface paths {
         patch: operations["RepairsController_cancel"];
         trace?: never;
     };
+    "/api/v1/dashboard/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** KPI cards: products, stock quantity / value (now and at month start), assets, warehouses, low stock */
+        get: operations["DashboardController_summary"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/dashboard/monthly-movement": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Received / issued / returned / other / net per Bangkok month from the ledger (oldest first) */
+        get: operations["DashboardController_monthly"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/dashboard/top-issued": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Most issued products over the last N days (ledger OUT rows of STOCK_OUT) */
+        get: operations["DashboardController_topIssued"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/dashboard/asset-status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Asset count per status (every status, zeros included) */
+        get: operations["DashboardController_assetStatus"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/dashboard/low-stock": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Products at or below minimum stock / out of stock (same rule as the low-stock report) */
+        get: operations["DashboardController_lowStock"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/dashboard/recent-activities": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Latest posted stock documents */
+        get: operations["DashboardController_recent"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/dashboard/warranty-expiring": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Assets whose warranty ends within N days (default asset.warranty_alert_days) */
+        get: operations["DashboardController_warranty"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/reports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Reports I can run, with their filters, columns and export limits */
+        get: operations["ReportsController_catalogue"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/reports/jobs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** My background exports (latest 30, not expired) */
+        get: operations["ReportsController_listJobs"];
+        put?: never;
+        /** Start a background export (any size up to the format limit); poll GET /reports/jobs/:id */
+        post: operations["ReportsController_createJob"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/reports/jobs/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One of my background exports */
+        get: operations["ReportsController_getJob"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/reports/jobs/{id}/download": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Download the file of a finished export (409 REPORT_JOB_NOT_READY before that) */
+        get: operations["ReportsController_downloadJob"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/reports/{key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Run a report: one page of rows, totals over every matching row, and the filters in effect */
+        get: operations["ReportsController_preview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/reports/{key}/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Download the report as xlsx or pdf (Thai font). More rows than limits.syncRows: 422 REPORT_TOO_LARGE — use POST /reports/jobs */
+        get: operations["ReportsController_export"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1437,7 +1659,7 @@ export interface components {
              * @example DUPLICATE_EMAIL
              * @enum {string}
              */
-            code: "VALIDATION_ERROR" | "MALFORMED_REQUEST" | "UNAUTHENTICATED" | "TOKEN_EXPIRED" | "USER_NOT_PROVISIONED" | "USER_INACTIVE" | "FORBIDDEN" | "WAREHOUSE_ACCESS_DENIED" | "NOT_FOUND" | "ROUTE_NOT_FOUND" | "DUPLICATE_VALUE" | "DUPLICATE_EMAIL" | "DUPLICATE_EMPLOYEE_CODE" | "DUPLICATE_CODE" | "DUPLICATE_SKU" | "DUPLICATE_BARCODE" | "CATEGORY_CYCLE" | "CATEGORY_ITEM_TYPE_MISMATCH" | "DEPARTMENT_CYCLE" | "IN_USE" | "PRODUCT_FIELD_LOCKED" | "PRODUCT_HAS_STOCK" | "WAREHOUSE_HAS_STOCK" | "LOCATION_HAS_STOCK" | "WAREHOUSE_INACTIVE" | "LOCATION_INACTIVE" | "LOCATION_PARENT_INACTIVE" | "LOCATION_STRUCTURE_LOCKED" | "LOCATION_LEVEL_FULL" | "WAREHOUSE_CODE_LOCKED" | "LOCATION_BULK_TOO_LARGE" | "INACTIVE_REFERENCE" | "IMPORT_INVALID" | "INVALID_FILE" | "STORAGE_ERROR" | "REFERENCE_CONSTRAINT" | "INVALID_STATE" | "BUSINESS_RULE_VIOLATION" | "INSUFFICIENT_STOCK" | "IDEMPOTENCY_KEY_REUSED" | "ASSET_NOT_AVAILABLE" | "DUPLICATE_SERIAL" | "SLOT_CAPACITY_EXCEEDED" | "DOCUMENT_DATE_OUT_OF_RANGE" | "INVALID_ASSET_TRANSITION" | "REPAIR_NOT_OPEN" | "ALREADY_REVERSED" | "REVERSAL_NOT_ALLOWED" | "RETURN_EXCEEDS_ISSUED" | "ASSET_NOT_RETURNABLE" | "BALANCE_CHANGED" | "COUNT_SCOPE_BUSY" | "COUNT_INVALID_STATUS" | "COUNT_INCOMPLETE" | "COUNT_ITEM_NOT_IN_SCOPE" | "SELF_SERVICE_ONLY" | "SELF_SERVICE_DISABLED" | "CANNOT_MODIFY_SELF" | "LAST_SUPER_ADMIN" | "SUPER_ADMIN_PERMISSIONS_LOCKED" | "SYSTEM_ROLE_NAME_LOCKED" | "EMAIL_LINKED" | "ALREADY_LINKED" | "EMAIL_REQUIRED" | "PRECONDITION_FAILED" | "PAYLOAD_TOO_LARGE" | "TOO_MANY_REQUESTS" | "INVITE_FAILED" | "SUPABASE_NOT_CONFIGURED" | "SERVICE_BUSY" | "INTERNAL_ERROR";
+            code: "VALIDATION_ERROR" | "MALFORMED_REQUEST" | "UNAUTHENTICATED" | "TOKEN_EXPIRED" | "USER_NOT_PROVISIONED" | "USER_INACTIVE" | "FORBIDDEN" | "WAREHOUSE_ACCESS_DENIED" | "NOT_FOUND" | "ROUTE_NOT_FOUND" | "DUPLICATE_VALUE" | "DUPLICATE_EMAIL" | "DUPLICATE_EMPLOYEE_CODE" | "DUPLICATE_CODE" | "DUPLICATE_SKU" | "DUPLICATE_BARCODE" | "CATEGORY_CYCLE" | "CATEGORY_ITEM_TYPE_MISMATCH" | "DEPARTMENT_CYCLE" | "IN_USE" | "PRODUCT_FIELD_LOCKED" | "PRODUCT_HAS_STOCK" | "WAREHOUSE_HAS_STOCK" | "LOCATION_HAS_STOCK" | "WAREHOUSE_INACTIVE" | "LOCATION_INACTIVE" | "LOCATION_PARENT_INACTIVE" | "LOCATION_STRUCTURE_LOCKED" | "LOCATION_LEVEL_FULL" | "WAREHOUSE_CODE_LOCKED" | "LOCATION_BULK_TOO_LARGE" | "INACTIVE_REFERENCE" | "IMPORT_INVALID" | "INVALID_FILE" | "STORAGE_ERROR" | "REFERENCE_CONSTRAINT" | "INVALID_STATE" | "BUSINESS_RULE_VIOLATION" | "INSUFFICIENT_STOCK" | "IDEMPOTENCY_KEY_REUSED" | "ASSET_NOT_AVAILABLE" | "DUPLICATE_SERIAL" | "SLOT_CAPACITY_EXCEEDED" | "DOCUMENT_DATE_OUT_OF_RANGE" | "INVALID_ASSET_TRANSITION" | "REPAIR_NOT_OPEN" | "ALREADY_REVERSED" | "REVERSAL_NOT_ALLOWED" | "RETURN_EXCEEDS_ISSUED" | "ASSET_NOT_RETURNABLE" | "BALANCE_CHANGED" | "COUNT_SCOPE_BUSY" | "COUNT_INVALID_STATUS" | "COUNT_INCOMPLETE" | "COUNT_ITEM_NOT_IN_SCOPE" | "REPORT_TOO_LARGE" | "REPORT_JOB_NOT_READY" | "SELF_SERVICE_ONLY" | "SELF_SERVICE_DISABLED" | "CANNOT_MODIFY_SELF" | "LAST_SUPER_ADMIN" | "SUPER_ADMIN_PERMISSIONS_LOCKED" | "SYSTEM_ROLE_NAME_LOCKED" | "EMAIL_LINKED" | "ALREADY_LINKED" | "EMAIL_REQUIRED" | "PRECONDITION_FAILED" | "PAYLOAD_TOO_LARGE" | "TOO_MANY_REQUESTS" | "INVITE_FAILED" | "SUPABASE_NOT_CONFIGURED" | "SERVICE_BUSY" | "INTERNAL_ERROR";
             /** @example อีเมลนี้ถูกใช้แล้ว */
             message: string;
             /**
@@ -3808,6 +4030,240 @@ export interface components {
         };
         CancelRepairDto: {
             reason: string;
+        };
+        DashboardSummaryDto: {
+            /** Format: uuid */
+            warehouseId: string | null;
+            activeProducts: number;
+            newProductsThisMonth: number;
+            /** @description Products with stock > 0 in scope */
+            productsInStock: number;
+            /** @description Σ on-hand quantity (all units) */
+            totalStockQty: string;
+            /** @description Σ stock value = Σ ledger value_change */
+            stockValue: string;
+            /** @description Stock value at the start of this month (Bangkok) */
+            stockValueMonthStart: string;
+            totalAssets: number;
+            assetsInStock: number;
+            assignedAssets: number;
+            assetsInRepair: number;
+            totalWarehouses: number;
+            branchCount: number;
+            lowStockCount: number;
+            outOfStockCount: number;
+            documentsThisMonth: number;
+            warrantyExpiring: number;
+            asOf: string;
+        };
+        MonthlyMovementDto: {
+            /** @example 2026-01 */
+            month: string;
+            receivedQty: string;
+            receivedValue: string;
+            issuedQty: string;
+            issuedValue: string;
+            returnedQty: string;
+            returnedValue: string;
+            /** @description Net value of transfers, adjustments, counts and reversals */
+            otherValue: string;
+            /** @description Σ value_change in the month */
+            netValue: string;
+        };
+        TopIssuedDto: {
+            /** Format: uuid */
+            productId: string;
+            sku: string;
+            name: string;
+            nameTh: string | null;
+            unit: string;
+            quantity: string;
+            value: string;
+            documents: number;
+        };
+        AssetStatusCountDto: {
+            /** @enum {string} */
+            status: "IN_STOCK" | "ASSIGNED" | "IN_REPAIR" | "DAMAGED" | "LOST" | "DISPOSED";
+            count: number;
+        };
+        LowStockItemDto: {
+            /** Format: uuid */
+            productId: string;
+            sku: string;
+            productName: string;
+            unit: string;
+            onHand: string;
+            minStock: string;
+            suggestedQty: string;
+            /** @enum {string} */
+            stockStatus: "LOW_STOCK" | "OUT_OF_STOCK";
+        };
+        LowStockListDto: {
+            total: number;
+            items: components["schemas"]["LowStockItemDto"][];
+        };
+        RecentActivityDto: {
+            /** Format: uuid */
+            id: string;
+            transactionNo: string;
+            /** @enum {string} */
+            transactionType: "STOCK_IN" | "STOCK_OUT" | "TRANSFER" | "RETURN" | "ADJUSTMENT" | "COUNT_ADJUSTMENT" | "REVERSAL";
+            status: string;
+            postedAt: string;
+            warehouseCode: string;
+            toWarehouseCode: string | null;
+            totalQuantity: string;
+            totalValue: string;
+            postedBy: string | null;
+            requester: string | null;
+        };
+        WarrantyItemDto: {
+            /** Format: uuid */
+            id: string;
+            assetCode: string;
+            serialNumber: string | null;
+            productName: string;
+            status: string;
+            warrantyEnd: string;
+            daysLeft: number;
+            warehouseCode: string;
+            holder: string | null;
+        };
+        WarrantyListDto: {
+            days: number;
+            expiringCount: number;
+            expiredCount: number;
+            items: components["schemas"]["WarrantyItemDto"][];
+        };
+        ReportColumnDto: {
+            key: string;
+            label: string;
+            /** @enum {string} */
+            type: "text" | "code" | "int" | "qty" | "money" | "cost" | "percent" | "date" | "datetime";
+            width: number;
+            total: boolean;
+        };
+        ReportInfoDto: {
+            /** @enum {string} */
+            key: "stock-balance" | "stock-movement" | "stock-in" | "stock-out" | "assets" | "employee-issues" | "warehouses" | "slots" | "low-stock" | "stock-valuation";
+            title: string;
+            description: string;
+            filters: ("warehouseId" | "productId" | "categoryId" | "itemType" | "supplierId" | "employeeId" | "departmentId" | "transactionType" | "assetStatus" | "warrantyState" | "stockStatus" | "slotState" | "groupBy" | "dateFrom" | "dateTo" | "asOfDate" | "search" | "outstandingOnly")[];
+            /** @description Columns for the default filters (stock-valuation changes with groupBy) */
+            columns: components["schemas"]["ReportColumnDto"][];
+            canExport: boolean;
+        };
+        ReportLimitsDto: {
+            /** @description Largest export served directly by GET /reports/:key/export */
+            syncRows: number;
+            pdfRows: number;
+            xlsxRows: number;
+        };
+        ReportCatalogueDto: {
+            reports: components["schemas"]["ReportInfoDto"][];
+            limits: components["schemas"]["ReportLimitsDto"];
+        };
+        ReportJobDto: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            reportKey: "stock-balance" | "stock-movement" | "stock-in" | "stock-out" | "assets" | "employee-issues" | "warehouses" | "slots" | "low-stock" | "stock-valuation";
+            title: string;
+            /** @enum {string} */
+            format: "xlsx" | "pdf";
+            /** @enum {string} */
+            status: "QUEUED" | "RUNNING" | "DONE" | "FAILED";
+            filters: {
+                [key: string]: unknown;
+            };
+            rowCount: number | null;
+            fileName: string | null;
+            fileSize: number | null;
+            errorCode: string | null;
+            errorMessage: string | null;
+            createdAt: string;
+            startedAt: string | null;
+            finishedAt: string | null;
+            expiresAt: string;
+        };
+        ReportFiltersDto: {
+            /** Format: uuid */
+            warehouseId?: string;
+            /** Format: uuid */
+            productId?: string;
+            /**
+             * Format: uuid
+             * @description Includes sub-categories
+             */
+            categoryId?: string;
+            /** @enum {string} */
+            itemType?: "IT_EQUIPMENT" | "SPARE_PART" | "OFFICE_SUPPLY" | "CONSUMABLE" | "TOOL_EQUIPMENT";
+            /** Format: uuid */
+            supplierId?: string;
+            /**
+             * Format: uuid
+             * @description Requester (stock-out / employee-issues) or holder (assets)
+             */
+            employeeId?: string;
+            /** Format: uuid */
+            departmentId?: string;
+            /** @enum {string} */
+            transactionType?: "STOCK_IN" | "STOCK_OUT" | "TRANSFER" | "RETURN" | "ADJUSTMENT" | "COUNT_ADJUSTMENT" | "REVERSAL";
+            /** @enum {string} */
+            assetStatus?: "IN_STOCK" | "ASSIGNED" | "IN_REPAIR" | "DAMAGED" | "LOST" | "DISPOSED";
+            /** @enum {string} */
+            warrantyState?: "NONE" | "ACTIVE" | "EXPIRING" | "EXPIRED";
+            /** @enum {string} */
+            stockStatus?: "LOW_STOCK" | "OUT_OF_STOCK";
+            /** @enum {string} */
+            slotState?: "EMPTY" | "IN_USE" | "FULL";
+            /**
+             * @default PRODUCT
+             * @enum {string}
+             */
+            groupBy: "PRODUCT" | "WAREHOUSE" | "CATEGORY";
+            /**
+             * @description Document date (document reports) or Bangkok posting day (ledger reports), inclusive
+             * @example 2026-01-01
+             */
+            dateFrom?: string;
+            /**
+             * @description Inclusive
+             * @example 2026-01-31
+             */
+            dateTo?: string;
+            /**
+             * @description Balance at the end of this Bangkok day (from the ledger); omit for now
+             * @example 2026-01-31
+             */
+            asOfDate?: string;
+            search?: string;
+            /** @description employee-issues: only lines not fully returned */
+            outstandingOnly?: boolean;
+        };
+        CreateReportJobDto: {
+            /** @enum {string} */
+            reportKey: "stock-balance" | "stock-movement" | "stock-in" | "stock-out" | "assets" | "employee-issues" | "warehouses" | "slots" | "low-stock" | "stock-valuation";
+            /** @enum {string} */
+            format: "xlsx" | "pdf";
+            filters?: components["schemas"]["ReportFiltersDto"];
+        };
+        ReportResultDto: {
+            /** @enum {string} */
+            key: "stock-balance" | "stock-movement" | "stock-in" | "stock-out" | "assets" | "employee-issues" | "warehouses" | "slots" | "low-stock" | "stock-valuation";
+            title: string;
+            columns: components["schemas"]["ReportColumnDto"][];
+            /** @description Rows keyed by column key (decimals as strings) */
+            data: {
+                [key: string]: unknown;
+            }[];
+            meta: components["schemas"]["PageMetaDto"];
+            /** @description Sums of the total columns over every matching row */
+            totals: {
+                [key: string]: unknown;
+            } | null;
+            /** @description Human-readable filters in effect */
+            filterLines: string[];
         };
     };
     responses: never;
@@ -8164,6 +8620,529 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    DashboardController_summary: {
+        parameters: {
+            query?: {
+                /** @description One warehouse (must be in your scope); omit for every warehouse you can view */
+                warehouseId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DashboardSummaryDto"];
+                };
+            };
+            /** @description FORBIDDEN / WAREHOUSE_ACCESS_DENIED */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    DashboardController_monthly: {
+        parameters: {
+            query?: {
+                /** @description One warehouse (must be in your scope); omit for every warehouse you can view */
+                warehouseId?: string;
+                months?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MonthlyMovementDto"][];
+                };
+            };
+            /** @description FORBIDDEN / WAREHOUSE_ACCESS_DENIED */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    DashboardController_topIssued: {
+        parameters: {
+            query?: {
+                /** @description One warehouse (must be in your scope); omit for every warehouse you can view */
+                warehouseId?: string;
+                days?: number;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TopIssuedDto"][];
+                };
+            };
+            /** @description FORBIDDEN / WAREHOUSE_ACCESS_DENIED */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    DashboardController_assetStatus: {
+        parameters: {
+            query?: {
+                /** @description One warehouse (must be in your scope); omit for every warehouse you can view */
+                warehouseId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssetStatusCountDto"][];
+                };
+            };
+            /** @description FORBIDDEN / WAREHOUSE_ACCESS_DENIED */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    DashboardController_lowStock: {
+        parameters: {
+            query?: {
+                /** @description One warehouse (must be in your scope); omit for every warehouse you can view */
+                warehouseId?: string;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LowStockListDto"];
+                };
+            };
+            /** @description FORBIDDEN / WAREHOUSE_ACCESS_DENIED */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    DashboardController_recent: {
+        parameters: {
+            query?: {
+                /** @description One warehouse (must be in your scope); omit for every warehouse you can view */
+                warehouseId?: string;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecentActivityDto"][];
+                };
+            };
+            /** @description FORBIDDEN / WAREHOUSE_ACCESS_DENIED */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    DashboardController_warranty: {
+        parameters: {
+            query?: {
+                /** @description One warehouse (must be in your scope); omit for every warehouse you can view */
+                warehouseId?: string;
+                limit?: number;
+                /** @description Default: asset.warranty_alert_days */
+                days?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WarrantyListDto"];
+                };
+            };
+            /** @description FORBIDDEN / WAREHOUSE_ACCESS_DENIED */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    ReportsController_catalogue: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReportCatalogueDto"];
+                };
+            };
+            /** @description FORBIDDEN / WAREHOUSE_ACCESS_DENIED */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    ReportsController_listJobs: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReportJobDto"][];
+                };
+            };
+            /** @description FORBIDDEN / WAREHOUSE_ACCESS_DENIED */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    ReportsController_createJob: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateReportJobDto"];
+            };
+        };
+        responses: {
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReportJobDto"];
+                };
+            };
+            /** @description FORBIDDEN / WAREHOUSE_ACCESS_DENIED */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            /** @description REPORT_TOO_LARGE (more rows than the format allows) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    ReportsController_getJob: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReportJobDto"];
+                };
+            };
+            /** @description FORBIDDEN / WAREHOUSE_ACCESS_DENIED */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    ReportsController_downloadJob: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/pdf": string;
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": string;
+                };
+            };
+            /** @description FORBIDDEN / WAREHOUSE_ACCESS_DENIED */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    ReportsController_preview: {
+        parameters: {
+            query?: {
+                warehouseId?: string;
+                productId?: string;
+                /** @description Includes sub-categories */
+                categoryId?: string;
+                itemType?: "IT_EQUIPMENT" | "SPARE_PART" | "OFFICE_SUPPLY" | "CONSUMABLE" | "TOOL_EQUIPMENT";
+                supplierId?: string;
+                /** @description Requester (stock-out / employee-issues) or holder (assets) */
+                employeeId?: string;
+                departmentId?: string;
+                transactionType?: "STOCK_IN" | "STOCK_OUT" | "TRANSFER" | "RETURN" | "ADJUSTMENT" | "COUNT_ADJUSTMENT" | "REVERSAL";
+                assetStatus?: "IN_STOCK" | "ASSIGNED" | "IN_REPAIR" | "DAMAGED" | "LOST" | "DISPOSED";
+                warrantyState?: "NONE" | "ACTIVE" | "EXPIRING" | "EXPIRED";
+                stockStatus?: "LOW_STOCK" | "OUT_OF_STOCK";
+                slotState?: "EMPTY" | "IN_USE" | "FULL";
+                groupBy?: "PRODUCT" | "WAREHOUSE" | "CATEGORY";
+                /** @description Document date (document reports) or Bangkok posting day (ledger reports), inclusive */
+                dateFrom?: string;
+                /** @description Inclusive */
+                dateTo?: string;
+                /** @description Balance at the end of this Bangkok day (from the ledger); omit for now */
+                asOfDate?: string;
+                search?: string;
+                /** @description employee-issues: only lines not fully returned */
+                outstandingOnly?: boolean;
+                page?: number;
+                pageSize?: number;
+            };
+            header?: never;
+            path: {
+                key: "stock-balance" | "stock-movement" | "stock-in" | "stock-out" | "assets" | "employee-issues" | "warehouses" | "slots" | "low-stock" | "stock-valuation";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReportResultDto"];
+                };
+            };
+            /** @description FORBIDDEN / WAREHOUSE_ACCESS_DENIED */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    ReportsController_export: {
+        parameters: {
+            query: {
+                warehouseId?: string;
+                productId?: string;
+                /** @description Includes sub-categories */
+                categoryId?: string;
+                itemType?: "IT_EQUIPMENT" | "SPARE_PART" | "OFFICE_SUPPLY" | "CONSUMABLE" | "TOOL_EQUIPMENT";
+                supplierId?: string;
+                /** @description Requester (stock-out / employee-issues) or holder (assets) */
+                employeeId?: string;
+                departmentId?: string;
+                transactionType?: "STOCK_IN" | "STOCK_OUT" | "TRANSFER" | "RETURN" | "ADJUSTMENT" | "COUNT_ADJUSTMENT" | "REVERSAL";
+                assetStatus?: "IN_STOCK" | "ASSIGNED" | "IN_REPAIR" | "DAMAGED" | "LOST" | "DISPOSED";
+                warrantyState?: "NONE" | "ACTIVE" | "EXPIRING" | "EXPIRED";
+                stockStatus?: "LOW_STOCK" | "OUT_OF_STOCK";
+                slotState?: "EMPTY" | "IN_USE" | "FULL";
+                groupBy?: "PRODUCT" | "WAREHOUSE" | "CATEGORY";
+                /** @description Document date (document reports) or Bangkok posting day (ledger reports), inclusive */
+                dateFrom?: string;
+                /** @description Inclusive */
+                dateTo?: string;
+                /** @description Balance at the end of this Bangkok day (from the ledger); omit for now */
+                asOfDate?: string;
+                search?: string;
+                /** @description employee-issues: only lines not fully returned */
+                outstandingOnly?: boolean;
+                format: "xlsx" | "pdf";
+            };
+            header?: never;
+            path: {
+                key: "stock-balance" | "stock-movement" | "stock-in" | "stock-out" | "assets" | "employee-issues" | "warehouses" | "slots" | "low-stock" | "stock-valuation";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/pdf": string;
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": string;
+                };
+            };
+            /** @description FORBIDDEN / WAREHOUSE_ACCESS_DENIED */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            /** @description REPORT_TOO_LARGE (details.async = true: a background job can export it) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/pdf": components["schemas"]["ApiErrorDto"];
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": components["schemas"]["ApiErrorDto"];
                 };
             };
         };

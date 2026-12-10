@@ -15,6 +15,7 @@ import { DepartmentsModule } from './modules/departments/departments.controller'
 import { HealthModule } from './modules/health/health.module';
 import { LocationsModule } from './modules/locations/locations.controller';
 import { ProductsModule } from './modules/products/products.controller';
+import { ReportsModule } from './modules/reports/reports.controller';
 import { RolesModule } from './modules/roles/roles.module';
 import { StockModule } from './modules/stock/stock.controller';
 import { AssetsModule } from './modules/assets/assets.controller';
@@ -54,6 +55,7 @@ import { WarehousesModule } from './modules/warehouses/warehouses.controller';
     ProductsModule,
     StockModule,
     AssetsModule,
+    ReportsModule,
   ],
   providers: [
     // Global guards run in this order: rate limit -> authentication -> permissions -> warehouse scope.

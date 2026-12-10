@@ -66,7 +66,7 @@ export const NAV: NavSection[] = [
       { to: '/assets', label: 'nav.assets', icon: Laptop, permissions: ['asset.read', 'asset.read.own'] },
       { to: '/repairs', label: 'nav.repairs', icon: Wrench, permissions: ['asset.read'] },
       { to: '/stock-counts', label: 'nav.stockCounts', icon: ClipboardCheck, permissions: ['stock.count.manage', 'stock.count.post'] },
-      { to: '/reports', label: 'nav.reports', icon: BarChart3, permissions: ['report.read'], phase: 9 },
+      { to: '/reports', label: 'nav.reports', icon: BarChart3, permissions: ['report.read', 'stock.out.self'] },
     ],
   },
   {

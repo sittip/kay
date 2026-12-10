@@ -15,7 +15,9 @@ import { ProductFormPage } from '@/pages/products/ProductFormPage';
 import { ProductsPage } from '@/pages/products/ProductsPage';
 import { ProfilePage } from '@/pages/ProfilePage';
 import { RolesPage } from '@/pages/roles/RolesPage';
-import { ComingSoonPage, DashboardPage, NotFoundPage } from '@/pages/SimplePages';
+import { DashboardPage } from '@/pages/dashboard/DashboardPage';
+import { ReportsPage } from '@/pages/reports/ReportsPage';
+import { ComingSoonPage, NotFoundPage } from '@/pages/SimplePages';
 import { AdjustmentPage } from '@/pages/stock/AdjustmentPage';
 import { InventoryPage } from '@/pages/stock/InventoryPage';
 import { ReturnPage } from '@/pages/stock/ReturnPage';
@@ -248,6 +250,14 @@ export function App() {
             element={
               <RequirePermission any={['user.read', 'role.manage']}>
                 <RolesPage />
+              </RequirePermission>
+            }
+          />
+          <Route
+            path="reports"
+            element={
+              <RequirePermission any={['report.read', 'stock.out.self']}>
+                <ReportsPage />
               </RequirePermission>
             }
           />

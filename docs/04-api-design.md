@@ -407,34 +407,49 @@ Idempotency-Key: 5f0c2c1e-8a4b-4b7e-9d1e-2f6a7c3b9e10
 | GET | `/attachments/:id/download-url` | signed URL 60 วินาที ตามสิทธิ์ entity |
 | DELETE | `/attachments/:id` | soft delete (เอกสาร POSTED ลบไม่ได้) |
 
-### 2.10 Dashboard
+### 2.10 Dashboard ✅ (Phase 9)
+
+ต้องมี `dashboard.read` · ทุก endpoint รับ `?warehouseId=` (ไม่ส่ง = ทุกคลังที่ผู้ใช้ **ดู** ได้; คลังนอกสิทธิ์ = 403 `WAREHOUSE_ACCESS_DENIED`)
+ตัวเลขทุกตัวคำนวณจาก `stock_balances` / `stock_ledger` (ไม่มีตารางสรุปแยก) — ทดสอบด้วย golden dataset ว่าตรงกับผลรวม ledger ทุก role
 
 | GET | Response |
 |---|---|
-| `/dashboard/summary?warehouseId=` | totalProducts, totalStockQty, totalAssets, totalWarehouses, lowStockCount, outOfStockCount, stockValue |
-| `/dashboard/monthly-movement?months=12` | `[{month, stockIn, stockOut, stockInValue, stockOutValue}]` |
-| `/dashboard/top-issued?limit=10&days=90` | `[{productId, sku, name, quantity, value}]` |
-| `/dashboard/asset-status` | `[{status, count}]` (assignment + repair) |
-| `/dashboard/low-stock?limit=10` | |
-| `/dashboard/recent-activities?limit=20` | จาก audit_logs + transactions |
-| `/dashboard/warranty-expiring?days=60` | |
+| `/dashboard/summary` | activeProducts, newProductsThisMonth, productsInStock, totalStockQty, stockValue, stockValueMonthStart (Σ ledger `value_change` ก่อนต้นเดือน), totalAssets / assetsInStock / assignedAssets / assetsInRepair, warrantyExpiring, totalWarehouses, branchCount, documentsThisMonth, lowStockCount, outOfStockCount |
+| `/dashboard/monthly-movement?months=12` (1–24) | `[{month:'YYYY-MM', receivedQty, receivedValue, issuedQty, issuedValue, returnedQty, returnedValue, otherValue, netValue}]` เดือนตามเวลา Bangkok, เดือนที่ไม่มีรายการ = 0 |
+| `/dashboard/top-issued?days=30&limit=10` | `[{productId, sku, name, nameTh, unit, quantity, value, documents}]` จาก ledger STOCK_OUT |
+| `/dashboard/asset-status` | `[{status, count}]` ครบ 6 สถานะ |
+| `/dashboard/low-stock?limit=10` | `{total, items:[{productId, sku, productName, unit, onHand, minStock, suggestedQty, stockStatus}]}` (กฎเดียวกับรายงาน low-stock) |
+| `/dashboard/recent-activities?limit=10` | เอกสาร POSTED ล่าสุดที่มีคลังต้นทาง/ปลายทางอยู่ในสิทธิ์ |
+| `/dashboard/warranty-expiring?days=&limit=` | `{days, expiringCount, expiredCount, items}` (days ค่าเริ่มต้น `asset.warranty_alert_days`) |
 
-### 2.11 Reports (ทุกตัวมี `?format=json|xlsx|pdf`)
+### 2.11 Reports ✅ (Phase 9)
 
-| GET | Filters |
-|---|---|
-| `/reports/stock-balance` | warehouseId, locationId, categoryId, itemType, asOfDate |
-| `/reports/stock-movement` | dateFrom, dateTo, productId, warehouseId, type |
-| `/reports/stock-in` | dateFrom, dateTo, supplierId, warehouseId |
-| `/reports/stock-out` | dateFrom, dateTo, requesterId, departmentId, warehouseId |
-| `/reports/assets` | status, productId, holderId, departmentId, warrantyStatus |
-| `/reports/employee-issues` | employeeId, departmentId, dateFrom, dateTo |
-| `/reports/warehouses` | สรุปมูลค่า/จำนวน/สินค้าต่อคลัง |
-| `/reports/slots` | warehouseId, utilisation (ใช้ capacity กี่ %) , empty slots |
-| `/reports/low-stock` | warehouseId, itemType |
-| `/reports/stock-valuation` | asOfDate (คำนวณจาก ledger `balance_value_after` ณ วันที่) |
+| Method | Path | สิทธิ์ | หมายเหตุ |
+|---|---|---|---|
+| GET | `/reports` | `report.read` หรือ `stock.out.self` | catalogue: รายงานที่ผู้ใช้เปิดได้ + filters + columns + `limits {syncRows, pdfRows, xlsxRows}` + `canExport` |
+| GET | `/reports/:key?…filters&page&pageSize` | เหมือนข้างบน (พนักงานเปิดได้เฉพาะ `employee-issues` ของตนเอง) | preview แบบแบ่งหน้า (≤ 200/หน้า) + `totals` ของทุกแถวที่ตรงเงื่อนไข; อ่านใน REPEATABLE READ เดียวกัน |
+| GET | `/reports/:key/export?format=xlsx\|pdf&…filters` | `report.export` | ดาวน์โหลดทันทีถ้า ≤ `REPORT_SYNC_MAX_ROWS` (5,000) — header `X-Report-Rows`; เกิน → 422 `REPORT_TOO_LARGE` `details {count, limit, format, async, formatLimit}` |
+| POST | `/reports/jobs` | `report.export` | `{reportKey, format, filters}` → 201 job `QUEUED` (ขอบเขตคลังของผู้สั่งถูก "แช่แข็ง" ไว้ในงาน) |
+| GET | `/reports/jobs` · `/reports/jobs/:id` | `report.export` | งานของตนเองเท่านั้น (คนอื่น = 404) · สถานะ QUEUED → RUNNING → DONE/FAILED |
+| GET | `/reports/jobs/:id/download` | `report.export` | ไฟล์ (ยังไม่เสร็จ = 409 `REPORT_JOB_NOT_READY`); เก็บ `REPORT_JOB_TTL_HOURS` (24 ชม.) แล้วลบ |
 
-Export ขนาดใหญ่ (> 10,000 แถว) → `202 Accepted` + `GET /reports/jobs/:id` (ดาวน์โหลด signed URL)
+| key | Filters | ที่มาของข้อมูล |
+|---|---|---|
+| `stock-balance` | warehouseId, categoryId (รวมหมวดย่อย), itemType, asOfDate, search | `stock_balances`; ถ้ามี asOfDate = แถว ledger ล่าสุดของแต่ละ (slot, สินค้า) ก่อนสิ้นวันนั้น (เวลา Bangkok) |
+| `stock-movement` | warehouseId, productId, transactionType, dateFrom/dateTo (วันที่ post, Bangkok), search | `stock_ledger` (ยอดก่อน/หลัง, มูลค่า) |
+| `stock-in` | warehouseId, supplierId, dateFrom/dateTo (วันที่เอกสาร), search | เอกสาร STOCK_IN ที่ POSTED |
+| `stock-out` | warehouseId, employeeId, departmentId, dateFrom/dateTo, search | เอกสาร STOCK_OUT ที่ POSTED |
+| `assets` | warehouseId, assetStatus, warrantyState, departmentId, employeeId, search | `assets` + ผู้ถือครองปัจจุบัน |
+| `employee-issues` | employeeId, departmentId, dateFrom/dateTo, outstandingOnly | บรรทัดเบิก − คืน (พนักงาน: ของตนเองเท่านั้น) |
+| `warehouses` | warehouseId | สรุปต่อคลัง: slot ใช้/ว่าง, สินค้า, จำนวน, มูลค่า |
+| `slots` | warehouseId, slotState (EMPTY/IN_USE/FULL), search | ความจุ vs ยอดใน slot |
+| `low-stock` | warehouseId, categoryId, itemType, stockStatus | ยอดรวม ≤ `min_stock` (0 = หมด) + จำนวนแนะนำสั่ง |
+| `stock-valuation` | warehouseId, categoryId, itemType, groupBy (PRODUCT/WAREHOUSE/CATEGORY), asOfDate | ต้นทุนถัวเฉลี่ย × คงเหลือ + สัดส่วน % |
+
+- ไฟล์: หัวรายงาน = ชื่อบริษัท (`company.name_th`/`company.name`), ชื่อรายงาน, เงื่อนไขที่เลือก (แสดงเป็นรหัส+ชื่อ), เวลาที่สร้าง + ผู้สร้าง; แถวรวมท้าย; วันที่ภาษาไทยเป็น พ.ศ. (`Accept-Language: th`)
+- PDF: A4 (รายงานกว้างเป็นแนวนอน), ฟอนต์ **Sarabun** ฝังในไฟล์ (`backend/assets/fonts`, SIL OFL), หัวตารางซ้ำทุกหน้า, "หน้า x / y"; จำกัด `REPORT_PDF_MAX_ROWS` (10,000) · XLSX จำกัด `REPORT_XLSX_MAX_ROWS` (200,000)
+- ทุกการ export (ตรง/งาน) บันทึก audit `REPORT.EXPORT`
+- Performance (ทดสอบ 100,000 แถว ledger): ทุกรายงาน + dashboard < 2 วินาที (วัดได้ ≤ ~155 ms), export xlsx 5,000 แถว < 2 วินาที, งาน xlsx 100k แถว ~11 วินาที
 
 ### 2.12 Audit, Settings, Health
 

@@ -14,7 +14,14 @@ describe('sidebar navigation', () => {
       '/stock-out',
       '/stock-transactions',
       '/assets',
+      '/reports',
     ]);
+  });
+
+  it('shows reports to report readers and to employees (their own issue history)', () => {
+    expect(paths(['report.read'])).toEqual(['/', '/reports']);
+    expect(paths(['stock.out.self'])).toContain('/reports');
+    expect(paths(['dashboard.read'])).toEqual(['/']);
   });
 
   it('shows the administration section only with user/role permissions', () => {
@@ -48,7 +55,8 @@ describe('sidebar navigation', () => {
   });
 
   it('marks unbuilt features with their delivery phase', () => {
-    expect(COMING_SOON.every((i) => typeof i.phase === 'number' && i.phase > 8)).toBe(true);
+    expect(COMING_SOON.every((i) => typeof i.phase === 'number' && i.phase > 9)).toBe(true);
+    expect(COMING_SOON.map((i) => i.to)).not.toContain('/reports');
     expect(COMING_SOON.map((i) => i.to)).not.toEqual(expect.arrayContaining(['/transfers', '/stock-counts']));
     expect(COMING_SOON.map((i) => i.to)).not.toContain('/warehouses');
     expect(COMING_SOON.map((i) => i.to)).not.toEqual(expect.arrayContaining(['/inventory', '/stock-in', '/stock-out', '/stock-transactions', '/assets', '/repairs']));

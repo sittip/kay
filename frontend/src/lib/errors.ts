@@ -2,6 +2,7 @@
 import type { FieldValues, Path, UseFormSetError } from 'react-hook-form';
 import { toast } from 'sonner';
 import { ApiError } from '@/api/client';
+import type { MessageKey } from '@/i18n/messages';
 
 /** Shows an API error as a toast (localized message from the API + request id for support). */
 export function toastError(err: unknown, referenceLabel?: (id: string) => string): void {
@@ -52,3 +53,10 @@ export function applyFieldErrors<T extends FieldValues>(err: unknown, setError: 
 export const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 export const PHONE_PATTERN = /^[0-9+\-() ]*$/;
 export const CODE_PATTERN = /^[A-Za-z0-9._-]*$/;
+
+/** One-line text for an inline alert: the API's localized message, or a generic fallback. */
+export function describeError(err: unknown, t: (key: MessageKey) => string): string {
+  if (err instanceof ApiError) return err.message;
+  if (err instanceof Error && err.message) return err.message;
+  return t('common.error');
+}

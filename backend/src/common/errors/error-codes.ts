@@ -181,6 +181,12 @@ export const ERROR_DEFINITIONS = {
     th: 'รายการนี้ไม่อยู่ในขอบเขตของรอบตรวจนับ',
     en: 'This item is outside the scope of the stock count',
   },
+  REPORT_TOO_LARGE: {
+    status: 422,
+    th: 'รายงานมี {count} แถว เกินขีดจำกัด {limit} แถวสำหรับรูปแบบนี้ กรุณากรองข้อมูลเพิ่มหรือใช้การส่งออกแบบเบื้องหลัง/Excel',
+    en: 'The report has {count} rows, more than the {limit}-row limit for this format. Narrow the filters or use a background export / Excel',
+  },
+  REPORT_JOB_NOT_READY: { status: 409, th: 'ไฟล์รายงานยังไม่พร้อมดาวน์โหลด', en: 'The report file is not ready for download' },
   SELF_SERVICE_ONLY: {
     status: 403,
     th: 'คุณเบิกได้เฉพาะในนามของตนเองเท่านั้น',

@@ -1,0 +1,262 @@
+// File: backend/src/modules/reports/dto/report.dto.ts
+import { applyDecorators } from '@nestjs/common';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { Type } from 'class-transformer';
+import { IsBoolean, IsIn, IsInt, IsISO8601, IsObject, IsOptional, IsString, IsUUID, Matches, Max, MaxLength, Min, ValidateNested } from 'class-validator';
+import { PageMetaDto } from '../../../common/dto/pagination.dto';
+import { QueryBoolean } from '../../../common/dto/transforms';
+import { ASSET_STATUSES } from '../../assets/asset-rules';
+import { ITEM_TYPES } from '../../categories/dto/category.dto';
+import { TRANSACTION_TYPES } from '../../products/dto/product.dto';
+import { FILTER_KEYS, REPORT_KEYS, type ReportFilters } from '../report-definitions';
+
+const DateOnly = () => applyDecorators(IsISO8601({ strict: true }), Matches(/^\d{4}-\d{2}-\d{2}$/, { message: '$property must be YYYY-MM-DD' }));
+
+export const EXPORT_FORMATS = ['xlsx', 'pdf'] as const;
+export type ExportFormat = (typeof EXPORT_FORMATS)[number];
+
+/** Every report filter; each report uses the subset it declares (GET /reports) and ignores the rest. */
+export class ReportFiltersDto implements ReportFilters {
+  @ApiPropertyOptional({ format: 'uuid' }) @IsOptional() @IsUUID() warehouseId?: string;
+  @ApiPropertyOptional({ format: 'uuid' }) @IsOptional() @IsUUID() productId?: string;
+  @ApiPropertyOptional({ format: 'uuid', description: 'Includes sub-categories' }) @IsOptional() @IsUUID() categoryId?: string;
+  @ApiPropertyOptional({ enum: ITEM_TYPES }) @IsOptional() @IsIn(ITEM_TYPES) itemType?: string;
+  @ApiPropertyOptional({ format: 'uuid' }) @IsOptional() @IsUUID() supplierId?: string;
+  @ApiPropertyOptional({ format: 'uuid', description: 'Requester (stock-out / employee-issues) or holder (assets)' })
+  @IsOptional()
+  @IsUUID()
+  employeeId?: string;
+  @ApiPropertyOptional({ format: 'uuid' }) @IsOptional() @IsUUID() departmentId?: string;
+  @ApiPropertyOptional({ enum: TRANSACTION_TYPES }) @IsOptional() @IsIn(TRANSACTION_TYPES) transactionType?: string;
+  @ApiPropertyOptional({ enum: ASSET_STATUSES }) @IsOptional() @IsIn(ASSET_STATUSES) assetStatus?: string;
+  @ApiPropertyOptional({ enum: ['NONE', 'ACTIVE', 'EXPIRING', 'EXPIRED'] })
+  @IsOptional()
+  @IsIn(['NONE', 'ACTIVE', 'EXPIRING', 'EXPIRED'])
+  warrantyState?: 'NONE' | 'ACTIVE' | 'EXPIRING' | 'EXPIRED';
+  @ApiPropertyOptional({ enum: ['LOW_STOCK', 'OUT_OF_STOCK'] }) @IsOptional() @IsIn(['LOW_STOCK', 'OUT_OF_STOCK']) stockStatus?: 'LOW_STOCK' | 'OUT_OF_STOCK';
+  @ApiPropertyOptional({ enum: ['EMPTY', 'IN_USE', 'FULL'] }) @IsOptional() @IsIn(['EMPTY', 'IN_USE', 'FULL']) slotState?: 'EMPTY' | 'IN_USE' | 'FULL';
+  @ApiPropertyOptional({ enum: ['PRODUCT', 'WAREHOUSE', 'CATEGORY'], default: 'PRODUCT' })
+  @IsOptional()
+  @IsIn(['PRODUCT', 'WAREHOUSE', 'CATEGORY'])
+  groupBy?: 'PRODUCT' | 'WAREHOUSE' | 'CATEGORY';
+  @ApiPropertyOptional({ example: '2026-01-01', description: 'Document date (document reports) or Bangkok posting day (ledger reports), inclusive' })
+  @IsOptional()
+  @DateOnly()
+  dateFrom?: string;
+  @ApiPropertyOptional({ example: '2026-01-31', description: 'Inclusive' }) @IsOptional() @DateOnly() dateTo?: string;
+  @ApiPropertyOptional({ example: '2026-01-31', description: 'Balance at the end of this Bangkok day (from the ledger); omit for now' })
+  @IsOptional()
+  @DateOnly()
+  asOfDate?: string;
+  @ApiPropertyOptional({ maxLength: 100 }) @IsOptional() @IsString() @MaxLength(100) search?: string;
+  @ApiPropertyOptional({ description: 'employee-issues: only lines not fully returned' }) @IsOptional() @QueryBoolean() @IsBoolean() outstandingOnly?: boolean;
+}
+
+export class ReportQueryDto extends ReportFiltersDto {
+  @ApiPropertyOptional({ minimum: 1, default: 1 }) @IsOptional() @Type(() => Number) @IsInt() @Min(1) page: number = 1;
+  @ApiPropertyOptional({ minimum: 1, maximum: 200, default: 50 }) @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(200) pageSize: number = 50;
+}
+
+export class ExportQueryDto extends ReportFiltersDto {
+  @ApiProperty({ enum: EXPORT_FORMATS }) @IsIn(EXPORT_FORMATS) format!: ExportFormat;
+}
+
+export class CreateReportJobDto {
+  @ApiProperty({ enum: REPORT_KEYS }) @IsIn(REPORT_KEYS) reportKey!: string;
+  @ApiProperty({ enum: EXPORT_FORMATS }) @IsIn(EXPORT_FORMATS) format!: ExportFormat;
+  @ApiPropertyOptional({ type: ReportFiltersDto })
+  @IsOptional()
+  @IsObject()
+  @ValidateNested()
+  @Type(() => ReportFiltersDto)
+  filters?: ReportFiltersDto;
+}
+
+export class ReportColumnDto {
+  @ApiProperty() key!: string;
+  @ApiProperty() label!: string;
+  @ApiProperty({ enum: ['text', 'code', 'int', 'qty', 'money', 'cost', 'percent', 'date', 'datetime'] }) type!: string;
+  @ApiProperty() width!: number;
+  @ApiProperty() total!: boolean;
+}
+
+export class ReportLimitsDto {
+  @ApiProperty({ description: 'Largest export served directly by GET /reports/:key/export' }) syncRows!: number;
+  @ApiProperty() pdfRows!: number;
+  @ApiProperty() xlsxRows!: number;
+}
+
+export class ReportInfoDto {
+  @ApiProperty({ enum: REPORT_KEYS }) key!: string;
+  @ApiProperty() title!: string;
+  @ApiProperty() description!: string;
+  @ApiProperty({ enum: FILTER_KEYS, isArray: true }) filters!: string[];
+  @ApiProperty({ type: ReportColumnDto, isArray: true, description: 'Columns for the default filters (stock-valuation changes with groupBy)' })
+  columns!: ReportColumnDto[];
+  @ApiProperty() canExport!: boolean;
+}
+
+export class ReportCatalogueDto {
+  @ApiProperty({ type: ReportInfoDto, isArray: true }) reports!: ReportInfoDto[];
+  @ApiProperty({ type: ReportLimitsDto }) limits!: ReportLimitsDto;
+}
+
+export class ReportResultDto {
+  @ApiProperty({ enum: REPORT_KEYS }) key!: string;
+  @ApiProperty() title!: string;
+  @ApiProperty({ type: ReportColumnDto, isArray: true }) columns!: ReportColumnDto[];
+  @ApiProperty({ type: 'array', items: { type: 'object', additionalProperties: true }, description: 'Rows keyed by column key (decimals as strings)' })
+  data!: Record<string, unknown>[];
+  @ApiProperty({ type: PageMetaDto }) meta!: PageMetaDto;
+  @ApiProperty({ type: 'object', additionalProperties: true, nullable: true, description: 'Sums of the total columns over every matching row' })
+  totals!: Record<string, unknown> | null;
+  @ApiProperty({ type: [String], description: 'Human-readable filters in effect' }) filterLines!: string[];
+}
+
+export class ReportJobDto {
+  @ApiProperty({ format: 'uuid' }) id!: string;
+  @ApiProperty({ enum: REPORT_KEYS }) reportKey!: string;
+  @ApiProperty() title!: string;
+  @ApiProperty({ enum: EXPORT_FORMATS }) format!: string;
+  @ApiProperty({ enum: ['QUEUED', 'RUNNING', 'DONE', 'FAILED'] }) status!: string;
+  @ApiProperty({ type: 'object', additionalProperties: true }) filters!: Record<string, unknown>;
+  @ApiProperty({ nullable: true, type: Number }) rowCount!: number | null;
+  @ApiProperty({ nullable: true, type: String }) fileName!: string | null;
+  @ApiProperty({ nullable: true, type: Number }) fileSize!: number | null;
+  @ApiProperty({ nullable: true, type: String }) errorCode!: string | null;
+  @ApiProperty({ nullable: true, type: String }) errorMessage!: string | null;
+  @ApiProperty() createdAt!: string;
+  @ApiProperty({ nullable: true, type: String }) startedAt!: string | null;
+  @ApiProperty({ nullable: true, type: String }) finishedAt!: string | null;
+  @ApiProperty() expiresAt!: string;
+}
+
+// ------------------------------------------------------------------------------------------ dashboard
+
+export class DashboardQueryDto {
+  @ApiPropertyOptional({ format: 'uuid', description: 'One warehouse (must be in your scope); omit for every warehouse you can view' })
+  @IsOptional()
+  @IsUUID()
+  warehouseId?: string;
+}
+
+export class MonthlyQueryDto extends DashboardQueryDto {
+  @ApiPropertyOptional({ minimum: 1, maximum: 24, default: 12 }) @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(24) months: number = 12;
+}
+
+export class TopQueryDto extends DashboardQueryDto {
+  @ApiPropertyOptional({ minimum: 1, maximum: 365, default: 30 }) @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(365) days: number = 30;
+  @ApiPropertyOptional({ minimum: 1, maximum: 50, default: 10 }) @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(50) limit: number = 10;
+}
+
+export class LimitQueryDto extends DashboardQueryDto {
+  @ApiPropertyOptional({ minimum: 1, maximum: 50, default: 10 }) @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(50) limit: number = 10;
+}
+
+export class WarrantyQueryDto extends LimitQueryDto {
+  @ApiPropertyOptional({ minimum: 1, maximum: 365, description: 'Default: asset.warranty_alert_days' })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(365)
+  days?: number;
+}
+
+export class DashboardSummaryDto {
+  @ApiProperty({ nullable: true, type: String, format: 'uuid' }) warehouseId!: string | null;
+  @ApiProperty() activeProducts!: number;
+  @ApiProperty() newProductsThisMonth!: number;
+  @ApiProperty({ description: 'Products with stock > 0 in scope' }) productsInStock!: number;
+  @ApiProperty({ description: 'Σ on-hand quantity (all units)' }) totalStockQty!: string;
+  @ApiProperty({ description: 'Σ stock value = Σ ledger value_change' }) stockValue!: string;
+  @ApiProperty({ description: 'Stock value at the start of this month (Bangkok)' }) stockValueMonthStart!: string;
+  @ApiProperty() totalAssets!: number;
+  @ApiProperty() assetsInStock!: number;
+  @ApiProperty() assignedAssets!: number;
+  @ApiProperty() assetsInRepair!: number;
+  @ApiProperty() totalWarehouses!: number;
+  @ApiProperty() branchCount!: number;
+  @ApiProperty() lowStockCount!: number;
+  @ApiProperty() outOfStockCount!: number;
+  @ApiProperty() documentsThisMonth!: number;
+  @ApiProperty() warrantyExpiring!: number;
+  @ApiProperty() asOf!: string;
+}
+
+export class MonthlyMovementDto {
+  @ApiProperty({ example: '2026-01' }) month!: string;
+  @ApiProperty() receivedQty!: string;
+  @ApiProperty() receivedValue!: string;
+  @ApiProperty() issuedQty!: string;
+  @ApiProperty() issuedValue!: string;
+  @ApiProperty() returnedQty!: string;
+  @ApiProperty() returnedValue!: string;
+  @ApiProperty({ description: 'Net value of transfers, adjustments, counts and reversals' }) otherValue!: string;
+  @ApiProperty({ description: 'Σ value_change in the month' }) netValue!: string;
+}
+
+export class TopIssuedDto {
+  @ApiProperty({ format: 'uuid' }) productId!: string;
+  @ApiProperty() sku!: string;
+  @ApiProperty() name!: string;
+  @ApiProperty({ nullable: true, type: String }) nameTh!: string | null;
+  @ApiProperty() unit!: string;
+  @ApiProperty() quantity!: string;
+  @ApiProperty() value!: string;
+  @ApiProperty() documents!: number;
+}
+
+export class AssetStatusCountDto {
+  @ApiProperty({ enum: ASSET_STATUSES }) status!: string;
+  @ApiProperty() count!: number;
+}
+
+export class LowStockItemDto {
+  @ApiProperty({ format: 'uuid' }) productId!: string;
+  @ApiProperty() sku!: string;
+  @ApiProperty() productName!: string;
+  @ApiProperty() unit!: string;
+  @ApiProperty() onHand!: string;
+  @ApiProperty() minStock!: string;
+  @ApiProperty() suggestedQty!: string;
+  @ApiProperty({ enum: ['LOW_STOCK', 'OUT_OF_STOCK'] }) stockStatus!: string;
+}
+
+export class LowStockListDto {
+  @ApiProperty() total!: number;
+  @ApiProperty({ type: LowStockItemDto, isArray: true }) items!: LowStockItemDto[];
+}
+
+export class RecentActivityDto {
+  @ApiProperty({ format: 'uuid' }) id!: string;
+  @ApiProperty() transactionNo!: string;
+  @ApiProperty({ enum: TRANSACTION_TYPES }) transactionType!: string;
+  @ApiProperty() status!: string;
+  @ApiProperty() postedAt!: string;
+  @ApiProperty() warehouseCode!: string;
+  @ApiProperty({ nullable: true, type: String }) toWarehouseCode!: string | null;
+  @ApiProperty() totalQuantity!: string;
+  @ApiProperty() totalValue!: string;
+  @ApiProperty({ nullable: true, type: String }) postedBy!: string | null;
+  @ApiProperty({ nullable: true, type: String }) requester!: string | null;
+}
+
+export class WarrantyItemDto {
+  @ApiProperty({ format: 'uuid' }) id!: string;
+  @ApiProperty() assetCode!: string;
+  @ApiProperty({ nullable: true, type: String }) serialNumber!: string | null;
+  @ApiProperty() productName!: string;
+  @ApiProperty() status!: string;
+  @ApiProperty() warrantyEnd!: string;
+  @ApiProperty() daysLeft!: number;
+  @ApiProperty() warehouseCode!: string;
+  @ApiProperty({ nullable: true, type: String }) holder!: string | null;
+}
+
+export class WarrantyListDto {
+  @ApiProperty() days!: number;
+  @ApiProperty() expiringCount!: number;
+  @ApiProperty() expiredCount!: number;
+  @ApiProperty({ type: WarrantyItemDto, isArray: true }) items!: WarrantyItemDto[];
+}
