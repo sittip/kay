@@ -1,9 +1,20 @@
 // File: backend/src/app.module.ts
 import { Module } from '@nestjs/common';
-import { ConfigModule } from '@nestjs/config';
-import { validateEnv } from './config/env.validation';
+import { ConfigModule, ConfigService } from '@nestjs/config';
+import { APP_GUARD } from '@nestjs/core';
+import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
+import { AuditModule } from './common/audit/audit.module';
+import { PermissionsGuard } from './common/guards/permissions.guard';
+import { WarehouseAccessGuard } from './common/guards/warehouse-access.guard';
+import { EnvironmentVariables, validateEnv } from './config/env.validation';
 import { DatabaseModule } from './database/database.module';
+import { AuthModule } from './modules/auth/auth.module';
+import { JwtAuthGuard } from './modules/auth/jwt-auth.guard';
+import { DepartmentsModule } from './modules/departments/departments.controller';
 import { HealthModule } from './modules/health/health.module';
+import { RolesModule } from './modules/roles/roles.module';
+import { UsersModule } from './modules/users/users.module';
+import { WarehousesModule } from './modules/warehouses/warehouses.controller';
 
 @Module({
   imports: [
@@ -13,8 +24,27 @@ import { HealthModule } from './modules/health/health.module';
       envFilePath: ['.env'],
       validate: validateEnv,
     }),
+    ThrottlerModule.forRootAsync({
+      inject: [ConfigService],
+      useFactory: (config: ConfigService<EnvironmentVariables, true>) => [
+        { ttl: config.get('THROTTLE_TTL_MS', { infer: true }), limit: config.get('THROTTLE_LIMIT', { infer: true }) },
+      ],
+    }),
     DatabaseModule,
+    AuditModule,
+    AuthModule,
     HealthModule,
+    UsersModule,
+    RolesModule,
+    DepartmentsModule,
+    WarehousesModule,
+  ],
+  providers: [
+    // Global guards run in this order: rate limit -> authentication -> permissions -> warehouse scope.
+    { provide: APP_GUARD, useClass: ThrottlerGuard },
+    { provide: APP_GUARD, useExisting: JwtAuthGuard },
+    { provide: APP_GUARD, useClass: PermissionsGuard },
+    { provide: APP_GUARD, useClass: WarehouseAccessGuard },
   ],
 })
 export class AppModule {}

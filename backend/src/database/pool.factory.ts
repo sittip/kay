@@ -1,5 +1,6 @@
 // File: backend/src/database/pool.factory.ts
 // Creates the pg Pool. Shared by the Nest app, CLI scripts (seed/verify) and tests.
+import { Logger } from '@nestjs/common';
 import { Pool, PoolConfig, types } from 'pg';
 import { PG_TYPE_OID } from './database.constants';
 
@@ -25,6 +26,8 @@ export function installTypeParsers(): void {
   typeParsersInstalled = true;
 }
 
+const poolLogger = new Logger('DatabasePool');
+
 export function createPool(options: PoolOptions): Pool {
   installTypeParsers();
   const config: PoolConfig = {
@@ -36,5 +39,11 @@ export function createPool(options: PoolOptions): Pool {
     statement_timeout: options.statementTimeoutMs ?? 30_000,
     ssl: options.ssl ? { rejectUnauthorized: true } : undefined,
   };
-  return new Pool(config);
+  const pool = new Pool(config);
+  // An idle client can be terminated by the server (restart, failover, admin command). Without a
+  // listener, pg emits an unhandled 'error' and the whole process exits; the pool replaces the client.
+  pool.on('error', (err: Error & { code?: string }) => {
+    poolLogger.error(`Idle PostgreSQL client error (${err.code ?? 'unknown'}): ${err.message}`);
+  });
+  return pool;
 }

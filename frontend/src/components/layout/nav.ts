@@ -1,0 +1,62 @@
+// File: frontend/src/components/layout/nav.ts
+// Sidebar entries. `permissions`: shown when the user holds ANY of them. `phase`: not built yet.
+import {
+  ArrowDownToLine,
+  ArrowLeftRight,
+  ArrowUpFromLine,
+  BarChart3,
+  Boxes,
+  ClipboardCheck,
+  LayoutDashboard,
+  Laptop,
+  Package,
+  ShieldCheck,
+  Users,
+  type LucideIcon,
+} from 'lucide-react';
+import type { MessageKey } from '@/i18n/messages';
+
+export interface NavItem {
+  to: string;
+  label: MessageKey;
+  icon: LucideIcon;
+  permissions: string[];
+  /** Phase in which the page is delivered; undefined = available now. */
+  phase?: number;
+}
+
+export interface NavSection {
+  label?: MessageKey;
+  items: NavItem[];
+}
+
+export const NAV: NavSection[] = [
+  { items: [{ to: '/', label: 'nav.dashboard', icon: LayoutDashboard, permissions: [] }] },
+  {
+    label: 'nav.section.inventory',
+    items: [
+      { to: '/products', label: 'nav.products', icon: Package, permissions: ['product.read'], phase: 4 },
+      { to: '/inventory', label: 'nav.inventory', icon: Boxes, permissions: ['inventory.read'], phase: 5 },
+      { to: '/stock-in', label: 'nav.stockIn', icon: ArrowDownToLine, permissions: ['stock.in.create'], phase: 5 },
+      { to: '/stock-out', label: 'nav.stockOut', icon: ArrowUpFromLine, permissions: ['stock.out.create', 'stock.out.self'], phase: 5 },
+      { to: '/transfers', label: 'nav.transfers', icon: ArrowLeftRight, permissions: ['stock.transfer.create'], phase: 6 },
+      { to: '/assets', label: 'nav.assets', icon: Laptop, permissions: ['asset.read', 'asset.read.own'], phase: 7 },
+      { to: '/stock-counts', label: 'nav.stockCounts', icon: ClipboardCheck, permissions: ['stock.count.manage'], phase: 8 },
+      { to: '/reports', label: 'nav.reports', icon: BarChart3, permissions: ['report.read'], phase: 9 },
+    ],
+  },
+  {
+    label: 'nav.section.admin',
+    items: [
+      { to: '/users', label: 'nav.users', icon: Users, permissions: ['user.read'] },
+      { to: '/roles', label: 'nav.roles', icon: ShieldCheck, permissions: ['user.read', 'role.manage'] },
+    ],
+  },
+];
+
+/** Sections and items visible to a user with the given permission check. */
+export function visibleNav(can: (...permissions: string[]) => boolean): NavSection[] {
+  return NAV.map((s) => ({ ...s, items: s.items.filter((i) => can(...i.permissions)) })).filter((s) => s.items.length > 0);
+}
+
+export const COMING_SOON: NavItem[] = NAV.flatMap((s) => s.items).filter((i) => i.phase !== undefined);

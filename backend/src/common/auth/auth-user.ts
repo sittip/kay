@@ -1,0 +1,82 @@
+// File: backend/src/common/auth/auth-user.ts
+// The authenticated principal attached to every request by JwtAuthGuard.
+import type { RoleCode, WarehouseScope } from '../authz/permissions';
+import type { Locale } from '../i18n/locale';
+
+export interface WarehouseAccessFlags {
+  canView: boolean;
+  canOperate: boolean;
+  canAdjust: boolean;
+  isCustodian: boolean;
+}
+
+export type WarehouseAccessLevel = 'view' | 'operate' | 'adjust';
+
+export interface AuthUser {
+  id: string; // users.id
+  authUserId: string; // Supabase auth.users.id (JWT sub)
+  email: string;
+  fullName: string;
+  fullNameTh: string | null;
+  locale: Locale;
+  roleId: string;
+  roleCode: RoleCode;
+  departmentId: string | null;
+  permissions: ReadonlySet<string>;
+  warehouseScope: WarehouseScope;
+  /** Explicit grants from user_warehouse_access, keyed by warehouse id. */
+  warehouseAccess: ReadonlyMap<string, WarehouseAccessFlags>;
+}
+
+export function hasPermission(user: AuthUser, permission: string): boolean {
+  return user.permissions.has(permission);
+}
+
+export function hasAllPermissions(user: AuthUser, permissions: readonly string[]): boolean {
+  return permissions.every((p) => user.permissions.has(p));
+}
+
+export function hasAnyPermission(user: AuthUser, permissions: readonly string[]): boolean {
+  return permissions.some((p) => user.permissions.has(p));
+}
+
+/** Effective flags for one warehouse after applying the role's warehouse scope. */
+export function effectiveWarehouseFlags(user: AuthUser, warehouseId: string): WarehouseAccessFlags {
+  const granted = user.warehouseAccess.get(warehouseId);
+  switch (user.warehouseScope) {
+    case 'ALL':
+      return { canView: true, canOperate: true, canAdjust: true, isCustodian: granted?.isCustodian ?? false };
+    case 'VIEW_ALL':
+      return {
+        canView: true,
+        canOperate: granted?.canOperate ?? false,
+        canAdjust: granted?.canAdjust ?? false,
+        isCustodian: granted?.isCustodian ?? false,
+      };
+    case 'ASSIGNED':
+    default:
+      return granted ?? { canView: false, canOperate: false, canAdjust: false, isCustodian: false };
+  }
+}
+
+export function canAccessWarehouse(user: AuthUser, warehouseId: string, level: WarehouseAccessLevel): boolean {
+  const flags = effectiveWarehouseFlags(user, warehouseId);
+  switch (level) {
+    case 'view':
+      return flags.canView;
+    case 'operate':
+      return flags.canView && flags.canOperate;
+    case 'adjust':
+      return flags.canView && flags.canAdjust;
+  }
+}
+
+/**
+ * Warehouse ids the user may access at `level`, or 'ALL' when unrestricted.
+ * Used to filter list queries: WHERE warehouse_id = ANY($ids).
+ */
+export function accessibleWarehouseIds(user: AuthUser, level: WarehouseAccessLevel): 'ALL' | string[] {
+  if (user.warehouseScope === 'ALL') return 'ALL';
+  if (user.warehouseScope === 'VIEW_ALL' && level === 'view') return 'ALL';
+  return [...user.warehouseAccess.keys()].filter((id) => canAccessWarehouse(user, id, level));
+}

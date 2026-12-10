@@ -1,4 +1,5 @@
 // File: backend/src/database/database.service.spec.ts
+import { Logger } from '@nestjs/common';
 import type { Pool, PoolClient } from 'pg';
 import { DatabaseService } from './database.service';
 
@@ -117,5 +118,18 @@ describe('DatabaseService.ping / onModuleDestroy', () => {
     await expect(service.ping()).resolves.toBe(true);
     await service.onModuleDestroy();
     expect(pool.end).toHaveBeenCalled();
+  });
+});
+
+describe('createPool', () => {
+  it('handles idle client errors instead of crashing the process', async () => {
+    const { createPool } = await import('./pool.factory');
+    const pool = createPool({ connectionString: 'postgres://u:p@127.0.0.1:1/db' });
+    expect(pool.listenerCount('error')).toBe(1);
+    const log = jest.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+    expect(() => pool.emit('error', Object.assign(new Error('terminating connection'), { code: '57P01' }))).not.toThrow();
+    expect(log).toHaveBeenCalledWith(expect.stringContaining('57P01'));
+    log.mockRestore();
+    await pool.end();
   });
 });

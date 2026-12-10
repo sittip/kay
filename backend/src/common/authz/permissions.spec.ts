@@ -1,5 +1,5 @@
 // File: backend/src/common/authz/permissions.spec.ts
-import { isPermission, PERMISSIONS, ROLE_CODES, ROLE_PERMISSIONS } from './permissions';
+import { isPermission, isRoleCode, PERMISSIONS, ROLE_CODES, ROLE_PERMISSIONS, ROLE_WAREHOUSE_SCOPE } from './permissions';
 
 describe('role permission matrix', () => {
   const has = (role: (typeof ROLE_CODES)[number], p: string) => (ROLE_PERMISSIONS[role] as readonly string[]).includes(p);
@@ -22,8 +22,8 @@ describe('role permission matrix', () => {
     }
   });
 
-  it('restricts reversal and disposal to administrators', () => {
-    for (const p of ['stock.reverse', 'asset.dispose']) {
+  it('restricts reversal, disposal and reading the user directory to administrators', () => {
+    for (const p of ['stock.reverse', 'asset.dispose', 'user.read']) {
       expect(ROLE_CODES.filter((r) => has(r, p))).toEqual(['SUPER_ADMIN', 'INVENTORY_ADMIN']);
     }
   });
@@ -44,5 +44,17 @@ describe('role permission matrix', () => {
   it('rejects unknown permission codes', () => {
     expect(isPermission('stock.in.create')).toBe(true);
     expect(isPermission('stock.delete')).toBe(false);
+  });
+
+  it('scopes warehouses per role', () => {
+    expect(ROLE_WAREHOUSE_SCOPE).toEqual({
+      SUPER_ADMIN: 'ALL',
+      INVENTORY_ADMIN: 'ALL',
+      WAREHOUSE_STAFF: 'ASSIGNED',
+      EMPLOYEE: 'ASSIGNED',
+      VIEWER: 'VIEW_ALL',
+    });
+    expect(isRoleCode('VIEWER')).toBe(true);
+    expect(isRoleCode('ROOT')).toBe(false);
   });
 });

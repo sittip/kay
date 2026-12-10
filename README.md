@@ -12,8 +12,9 @@
 |---|---|
 | 1. System Analysis & Architecture | ✅ เอกสารใน `docs/` |
 | 2. Database Design & Migration | ✅ `backend/` — migrations, seed, DB layer, tests |
-| 3. Authentication & User Management | ⏳ ถัดไป |
-| 4–10 | ดู [Roadmap](docs/07-development-roadmap.md) |
+| 3. Authentication & User Management | ✅ Supabase Auth, RBAC + สิทธิ์ระดับคลัง, จัดการผู้ใช้/บทบาท, frontend (`frontend/`) |
+| 4. Master Data & Products | ⏳ ถัดไป |
+| 5–10 | ดู [Roadmap](docs/07-development-roadmap.md) |
 
 ## โครงสร้าง Repository
 
@@ -22,16 +23,24 @@ kay/
 ├── docs/                         # Phase 1 design + canonical schema
 │   └── database/schema.sql       # = ผลลัพธ์ของ migrations ทั้งหมด (CI ตรวจ drift)
 ├── backend/                      # NestJS API
-│   ├── migrations/               # 0001–0011 SQL migrations (node-pg-migrate)
-│   ├── scripts/                  # db-reset, db-verify, migration runner
+│   ├── migrations/               # 0001–0012 SQL migrations (node-pg-migrate)
+│   ├── openapi.json              # OpenAPI ที่ export จากโค้ด (frontend สร้าง type จากไฟล์นี้)
+│   ├── scripts/                  # db-reset, db-verify, migration runner, export-openapi
 │   ├── src/
 │   │   ├── config/               # env validation (Joi), .env loader
-│   │   ├── common/authz/         # permission catalogue + role matrix
-│   │   ├── database/             # pg Pool, DatabaseService.withTransaction, integrity checks, seeds
-│   │   └── modules/health/       # GET /api/v1/health
-│   └── test/integration/         # migrations, drift, business rules, seed, concurrency, HTTP
-├── docker-compose.yml            # postgres + migrate + api
-└── .github/workflows/ci.yml
+│   │   ├── common/               # authz (permissions), auth user, guards, decorators, errors (th/en),
+│   │   │                         # audit, request context, pagination, ETag
+│   │   ├── database/             # pg Pool, withTransaction, integrity checks, bootstrap, seeds
+│   │   └── modules/              # health, auth, users, roles, departments (read), warehouses (read)
+│   └── test/integration/         # migrations, drift, business rules, seed, concurrency, HTTP/auth/users
+├── frontend/                     # React 19 + Vite + Tailwind v4 + shadcn-style components
+│   ├── src/api/                  # typed client (openapi-fetch) + React Query hooks + schema.d.ts (generated)
+│   ├── src/auth/                 # Supabase session + /auth/me, route guards
+│   ├── src/i18n/                 # th (default) / en, permission labels, พ.ศ. dates
+│   ├── src/pages/                # login, set-password, dashboard, users, roles, profile
+│   └── e2e/                      # Playwright (API + DB จริง, จำลอง Supabase Auth)
+├── docker-compose.yml            # postgres → migrate → bootstrap → api → web
+└── .github/workflows/ci.yml      # backend, frontend, e2e, docker
 ```
 
 ## เริ่มต้นใช้งาน
@@ -39,10 +48,13 @@ kay/
 ### ทางเลือก A — Docker Compose (แนะนำ)
 
 ```bash
-docker compose up -d --build                                      # PostgreSQL 16 → migrations → API
-docker compose run --rm api node dist/database/seeds/run-seed.js  # ข้อมูลตัวอย่าง (ครั้งเดียว, รันซ้ำได้)
+cp backend/.env.example .env      # ตั้ง SUPABASE_URL, SUPABASE_JWT_SECRET, SUPABASE_SERVICE_ROLE_KEY,
+                                  # SUPABASE_ANON_KEY (สำหรับ web), BOOTSTRAP_ADMIN_EMAIL
+docker compose up -d --build                                      # PostgreSQL 16 → migrations → bootstrap → API → web
+docker compose run --rm api node dist/database/seeds/run-seed.js  # ข้อมูลตัวอย่าง (dev เท่านั้น, รันซ้ำได้)
 curl http://localhost:3000/api/v1/health
 open http://localhost:3000/api/docs                               # Swagger UI
+open http://localhost:8080                                        # Web app
 ```
 
 ### ทางเลือก B — รัน Node บนเครื่อง
@@ -54,9 +66,26 @@ cd backend
 cp .env.example .env          # แก้ DATABASE_URL ถ้าจำเป็น
 npm ci
 npm run migrate:up            # สร้าง schema
-npm run seed                  # ข้อมูลตัวอย่าง (idempotent)
+npm run bootstrap             # system roles + settings + Super Admin คนแรก (BOOTSTRAP_ADMIN_EMAIL)
+npm run seed                  # ข้อมูลตัวอย่าง (idempotent, dev เท่านั้น)
 npm run start:dev             # http://localhost:3000/api/docs
+
+cd ../frontend
+cp .env.example .env.local    # VITE_SUPABASE_URL + VITE_SUPABASE_ANON_KEY (public key เท่านั้น)
+npm ci
+npm run dev                   # http://localhost:5173 (proxy /api → :3000)
 ```
+
+### ตั้งค่า Supabase Auth (Phase 3)
+
+1. สร้าง project → **Authentication → Providers → Email**: เปิด *Confirm email*; ปิด *Allow new users to sign up* ถ้าต้องการให้เข้าได้เฉพาะผู้ที่ถูกเชิญ
+2. **Authentication → URL Configuration**: Site URL = URL ของ web, เพิ่ม `<web>/auth/set-password` ใน Redirect URLs (ลิงก์เชิญ/รีเซ็ตรหัสผ่าน)
+3. Backend `.env`: `SUPABASE_URL`, `SUPABASE_JWT_SECRET` (project แบบ legacy HS256; project ที่ใช้ signing keys ตรวจผ่าน JWKS อัตโนมัติ),
+   `SUPABASE_SERVICE_ROLE_KEY` (ใช้ส่งคำเชิญ — อยู่ฝั่ง server เท่านั้น), `SUPABASE_INVITE_REDIRECT_URL`
+4. ตั้ง `BOOTSTRAP_ADMIN_EMAIL` แล้วรัน `npm run bootstrap` (docker compose รันให้ทุกครั้งที่ deploy) → ผู้ดูแลคนแรก sign up / ถูกเชิญด้วยอีเมลนี้
+   ระบบผูกบัญชีกับผู้ใช้ IAMS ด้วยอีเมลตอนล็อกอินครั้งแรก จากนั้นเพิ่มผู้ใช้อื่นได้ที่หน้า **ผู้ใช้งาน** (ส่งอีเมลเชิญได้ทันที)
+
+ผู้ที่ล็อกอิน Supabase ได้แต่ไม่มีบัญชีใน IAMS จะเห็นข้อความ "ยังไม่มีสิทธิ์เข้าใช้งาน" (API ตอบ `403 USER_NOT_PROVISIONED`)
 
 ### คำสั่งที่ใช้บ่อย (`backend/`)
 
@@ -69,7 +98,18 @@ npm run start:dev             # http://localhost:3000/api/docs
 | `npm run db:verify` | ตรวจ balance = ledger, asset = balance, ไม่มียอดติดลบ (exit 1 ถ้าผิด) |
 | `npm test` | unit tests |
 | `npm run test:int` | integration tests — ต้องตั้ง `TEST_DATABASE_URL` (แต่ละไฟล์สร้าง/ลบฐานข้อมูลของตัวเอง) |
+| `npm run bootstrap` | ข้อมูลระบบ (roles/settings) + Super Admin คนแรก — ปลอดภัยใน production, รันซ้ำได้ |
+| `npm run openapi:export` | เขียน `openapi.json` (หลังแก้ API แล้วรัน `npm run api:types` ใน `frontend/`) |
 | `npm run build` / `npm start` | production build / run |
+
+### คำสั่งที่ใช้บ่อย (`frontend/`)
+
+| คำสั่ง | ทำอะไร |
+|---|---|
+| `npm run dev` / `npm run build` | dev server / production build |
+| `npm run api:types` | สร้าง `src/api/schema.d.ts` จาก `../backend/openapi.json` |
+| `npm test` | Vitest (components, i18n, API client, guards) |
+| `E2E_DATABASE_URL=postgres://…/iams_e2e npm run e2e` | Playwright: build+start API จริง, **reset ฐานข้อมูล `iams_e2e*`**, เปิด web, จำลอง Supabase Auth |
 
 ### ข้อมูลตัวอย่าง (seed)
 
@@ -77,7 +117,7 @@ npm run start:dev             # http://localhost:3000/api/docs
 - 3 คลัง (WH-BKK-HQ, WH-BKK-IT, WH-CNX) · 138 locations (96 slots) พร้อม QR payload `LOC:<คลัง>:<รหัส>`
 - 30 สินค้า (QUANTITY + SERIALIZED ทุกกลุ่ม), 31 assets, ยอดรับเข้า 7 ใบ + เบิก 3 ใบ (มี asset ถูกจ่าย 3 ชิ้น)
 - ผู้ใช้ทดสอบทุก role: `admin@example.com`, `inventory.admin@example.com`, `staff.bkk@example.com`, `staff.cnx@example.com`, `viewer@example.com`, พนักงาน 5 คน
-  (ยังไม่มีรหัสผ่าน — Phase 3 จะผูกกับ Supabase Auth ด้วยอีเมล)
+  (รหัสผ่านอยู่ที่ Supabase: สร้างผู้ใช้อีเมลเดียวกันใน Supabase แล้วล็อกอิน — ระบบผูกบัญชีให้อัตโนมัติ)
 
 ## Phase 1 Documents
 

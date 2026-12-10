@@ -31,7 +31,19 @@ GET /api/v1/products?page=1&pageSize=20&sort=name:asc,createdAt:desc
 - key เดิม body ต่าง → `422 IDEMPOTENCY_KEY_REUSED`
 
 ### 1.4 Optimistic concurrency (master data)
-`PATCH` ส่ง `If-Match: <updatedAt หรือ version>` → ไม่ตรง `412 PRECONDITION_FAILED`
+`GET /x/:id` ส่ง header `ETag: "<version>"` และ field `version` (microseconds ของ `updated_at`)
+`PATCH`/`PUT` ส่ง `If-Match: "<version>"` (ไม่บังคับ) → ไม่ตรง `412 PRECONDITION_FAILED` + `details.currentVersion`
+(ใช้แล้วใน Phase 3: `/users/:id`, `/users/:id/warehouse-access`, `/roles/:id`)
+
+### 1.4.1 Authentication (Phase 3)
+- Client ล็อกอินกับ Supabase Auth แล้วส่ง `Authorization: Bearer <access_token>`
+- API ตรวจ JWT เอง: HS256 ด้วย `SUPABASE_JWT_SECRET` (project แบบเดิม) หรือ ES256/RS256 ผ่าน JWKS `<SUPABASE_URL>/auth/v1/.well-known/jwks.json`;
+  ต้องมี `aud=authenticated`, `iss=<SUPABASE_URL>/auth/v1`, `role=authenticated`, `sub` เป็น UUID — token `anon`/`service_role` ใช้ล็อกอินไม่ได้
+- โหลด user + role + warehouse access ใหม่ทุก request → ปิดใช้งาน/เปลี่ยน role มีผลทันที
+- ล็อกอินครั้งแรก: ผูก `users.auth_user_id` กับแถวที่อีเมลตรงกันและยังไม่ถูกผูก (`AUTH_LINK_BY_EMAIL`) + audit `AUTH.LINK`
+- Guard ทำงานตามลำดับ: Throttler (429) → JWT (401/403) → Permission (403 `FORBIDDEN`) → Warehouse (403 `WAREHOUSE_ACCESS_DENIED`); การถูกปฏิเสธ 403 ถูกบันทึก `AUTH.ACCESS_DENIED`
+- ทุก response มี `X-Request-Id` (รับค่าจาก load balancer ได้ถ้ารูปแบบถูกต้อง) และ audit log บันทึก request id เดียวกัน
+- `message` ใน error เป็นภาษาตาม `Accept-Language` (th ค่าเริ่มต้น, en)
 
 ### 1.5 Error format
 
@@ -47,14 +59,20 @@ GET /api/v1/products?page=1&pageSize=20&sort=name:asc,createdAt:desc
 
 | HTTP | code | เมื่อไร |
 |---|---|---|
-| 400 | `VALIDATION_ERROR` | DTO ไม่ผ่าน |
-| 401 | `UNAUTHENTICATED` | token ไม่มี/หมดอายุ |
+| 400 | `VALIDATION_ERROR` | DTO ไม่ผ่าน — `details: [{ field: "items.0.canAdjust", messages: [...] }]` |
+| 400 | `MALFORMED_REQUEST`, `EMAIL_REQUIRED` | JSON เสีย / ส่งคำเชิญโดยไม่มีอีเมล |
+| 401 | `UNAUTHENTICATED`, `TOKEN_EXPIRED` | token ไม่มี/ไม่ถูกต้อง/หมดอายุ |
+| 403 | `USER_NOT_PROVISIONED`, `USER_INACTIVE` | ล็อกอิน Supabase ได้แต่ไม่มี/ถูกปิดใน IAMS |
 | 403 | `FORBIDDEN` / `WAREHOUSE_ACCESS_DENIED` | role / คลังไม่มีสิทธิ์ |
-| 404 | `NOT_FOUND` | |
+| 404 | `NOT_FOUND`, `ROUTE_NOT_FOUND` | |
+| 409 | `DUPLICATE_EMAIL`, `DUPLICATE_EMPLOYEE_CODE`, `CANNOT_MODIFY_SELF`, `LAST_SUPER_ADMIN`, `EMAIL_LINKED`, `ALREADY_LINKED`, `SUPER_ADMIN_PERMISSIONS_LOCKED`, `SYSTEM_ROLE_NAME_LOCKED` | กฎผู้ใช้/บทบาท (Phase 3) |
 | 409 | `INSUFFICIENT_STOCK`, `ASSET_NOT_AVAILABLE`, `DUPLICATE_SERIAL`, `DUPLICATE_CODE`, `ALREADY_REVERSED`, `COUNT_IN_PROGRESS`, `LOCATION_CAPACITY_EXCEEDED`, `LOCATION_HAS_STOCK` | กฎธุรกิจ / unique |
 | 412 | `PRECONDITION_FAILED` | If-Match ไม่ตรง |
 | 422 | `IDEMPOTENCY_KEY_REUSED`, `INVALID_STATE` | |
-| 500 | `INTERNAL_ERROR` | ไม่เปิดเผยรายละเอียดภายใน |
+| 429 | `TOO_MANY_REQUESTS` | rate limit (`THROTTLE_LIMIT` ต่อ `THROTTLE_TTL_MS`) |
+| 500 | `INTERNAL_ERROR` | ไม่เปิดเผยรายละเอียดภายใน (log พร้อม requestId) |
+| 502 | `INVITE_FAILED` | Supabase ปฏิเสธคำเชิญ |
+| 503 | `SUPABASE_NOT_CONFIGURED`, `SERVICE_BUSY` | ไม่ได้ตั้งค่า service-role key / deadlock, lock timeout |
 
 PostgreSQL error → API code ถูก map ใน `AllExceptionsFilter` (เช่น `23505` บน `uq_asset_product_serial` → `DUPLICATE_SERIAL`, `23514` + HINT `INSUFFICIENT_STOCK` → `INSUFFICIENT_STOCK`)
 
@@ -62,21 +80,30 @@ PostgreSQL error → API code ถูก map ใน `AllExceptionsFilter` (เช
 
 สัญลักษณ์สิทธิ์: **SA** Super Admin · **IA** Inventory Admin · **WS** Warehouse Staff · **EM** Employee · **VW** Viewer · 🏭 = ตรวจสิทธิ์ระดับคลังด้วย
 
-### 2.1 Auth & Users
+### 2.1 Auth & Users ✅ (Phase 3)
 
 | Method | Path | Permission | หมายเหตุ |
 |---|---|---|---|
-| GET | `/auth/me` | ทุก role | profile + role + permissions + warehouses ที่เข้าถึง |
-| PATCH | `/auth/me` | ทุก role | locale, phone, avatar |
-| GET | `/users` | SA, IA | filter: roleId, departmentId, isActive, search |
-| POST | `/users` | SA | สร้าง + เชิญผ่าน Supabase (option `sendInvite`) |
-| GET | `/users/:id` | SA, IA | |
-| PATCH | `/users/:id` | SA | role, department, isActive |
-| PUT | `/users/:id/warehouse-access` | SA | แทนที่ทั้งชุด `[{warehouseId, canView, canOperate, canAdjust, isCustodian}]` |
-| GET | `/users/:id/issue-history` | SA, IA, WS, EM(ตนเอง) | ประวัติเบิก/คืน |
-| GET | `/users/:id/assets` | SA, IA, WS, EM(ตนเอง) | asset ที่ถืออยู่ |
-| GET | `/roles` | SA | |
-| PATCH | `/roles/:id` | SA | permissions (system role แก้ชื่อไม่ได้) |
+| GET | `/auth/me` | ทุก role | profile + role + permissions + `warehouseScope` + warehouses (สิทธิ์ที่มีผลจริง) |
+| GET | `/auth/me/warehouses` | ทุก role | คลังที่มองเห็น + `canOperate/canAdjust/isCustodian` |
+| PATCH | `/auth/me` | ทุก role | `locale`, `phone` เท่านั้น (audit `USER.SELF_UPDATE`) |
+| GET | `/users` | `user.read` (SA, IA) | page/pageSize/sort (`fullName`, `fullNameTh`, `email`, `employeeCode`, `role`, `department`, `lastLoginAt`, `createdAt`), `search` (ชื่อไทย/อังกฤษ, อีเมล, รหัส), `roleId`, `departmentId`, `isActive`, `isLinked` |
+| POST | `/users` | `user.manage` (SA) | `sendInvite: true` → เชิญผ่าน Supabase หลัง commit; เชิญไม่สำเร็จยังได้ `201` พร้อม `invite.status = FAILED` |
+| GET | `/users/:id` | `user.read` | + `warehouseAccess`, `ETag` |
+| PATCH | `/users/:id` | `user.manage` | If-Match; ห้ามแก้ role/isActive ของตนเอง, ห้ามเปลี่ยนอีเมลที่ผูก login แล้ว, Super Admin คนสุดท้ายถูกปิด/ลดสิทธิ์ไม่ได้ (advisory lock กันสอง admin ปิดกันพร้อมกัน), เฉพาะ SA ให้/แก้ role SA ได้ |
+| GET | `/users/:id/warehouse-access` | `user.read` | |
+| PUT | `/users/:id/warehouse-access` | `user.manage` | แทนที่ทั้งชุด `{ items: [{ warehouseId, canOperate, canAdjust, isCustodian }] }` (`canAdjust` ต้องมี `canOperate`), audit `USER.WAREHOUSE_ACCESS` |
+| POST | `/users/:id/invite` | `user.manage` | ส่ง/ส่งซ้ำคำเชิญ + ผูก `auth_user_id` |
+| GET | `/roles` | `user.read` หรือ `role.manage` | + `userCount`, `warehouseScope` |
+| GET | `/roles/permissions` | `user.read` หรือ `role.manage` | permission catalogue ของ API version นี้ |
+| GET | `/roles/:id` | `user.read` หรือ `role.manage` | `ETag` |
+| PATCH | `/roles/:id` | `role.manage` (SA) | `nameTh`, `description`, `permissions` (เฉพาะรหัสที่รู้จัก); SA permissions ล็อก; ชื่อ system role ล็อก; audit added/removed |
+| GET | `/departments` | `master.read` | read-only ใน Phase 3 (CRUD ใน Phase 4) |
+| GET | `/warehouses` | `warehouse.read` หรือ `user.manage` | กรองตามสิทธิ์คลังของผู้เรียก (CRUD ใน Phase 4) |
+| GET | `/users/:id/issue-history` | SA, IA, WS, EM(ตนเอง) | Phase 5 |
+| GET | `/users/:id/assets` | SA, IA, WS, EM(ตนเอง) | Phase 7 |
+
+ขอบเขตคลังตาม role: SA/IA = `ALL` (ทุกคลังทุกสิทธิ์) · VW = `VIEW_ALL` (ดูทุกคลัง) · WS/EM = `ASSIGNED` (เฉพาะที่ได้รับใน `user_warehouse_access`)
 
 ### 2.2 Master Data
 
@@ -339,7 +366,7 @@ Export ขนาดใหญ่ (> 10,000 แถว) → `202 Accepted` + `GET /
 ## 3. Permission Codes (roles.permissions)
 
 ```
-user.manage  role.manage  settings.manage  audit.read
+user.read  user.manage  role.manage  settings.manage  audit.read
 master.read  master.manage
 product.read product.manage product.import
 warehouse.read warehouse.manage location.manage
@@ -357,4 +384,5 @@ dashboard.read  report.read  report.export
 - `@nestjs/swagger` + `@ApiTags` ต่อโมดูล, `@ApiBearerAuth()`, `@ApiHeader({ name: 'Idempotency-Key' })`
 - DTO ทุกตัวมี `@ApiProperty({ example })` เพื่อให้ Swagger พร้อมทดสอบ
 - Error schema `ApiErrorDto` แนบทุก endpoint (`@ApiConflictResponse` ฯลฯ)
-- CI สร้าง `openapi.json` → `frontend/src/types/api.ts` (openapi-typescript) และ fail ถ้า diff ไม่ถูก commit
+- `npm run openapi:export` (backend) → `backend/openapi.json` → `npm run api:types` (frontend) → `frontend/src/api/schema.d.ts` (openapi-typescript); CI fail ถ้าไฟล์ทั้งสองไม่ตรงกับโค้ด
+- `user.read` เพิ่มใน Phase 3 ผ่าน data migration `0012` (role ที่มีอยู่แล้วอาจถูกปรับสิทธิ์โดยผู้ดูแล จึงไม่เขียนทับทั้งชุด)

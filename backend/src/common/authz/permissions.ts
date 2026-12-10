@@ -1,12 +1,15 @@
 // File: backend/src/common/authz/permissions.ts
 // Single source of truth for permission codes and the default permissions of the 5 system roles.
-// Seeded into roles.permissions; enforced by PermissionsGuard (Phase 3).
+// Inserted into roles.permissions by the bootstrap (system data); enforced by PermissionsGuard.
+// Adding a permission to an existing role later requires a data migration (see 0012_*),
+// because administrators may have customised role permissions via PATCH /roles/:id.
 // Warehouse-scoped actions additionally require user_warehouse_access flags:
 //   can_view    -> read data of that warehouse
 //   can_operate -> stock in / out / transfer / return / count
 //   can_adjust  -> stock.adjust.create, stock.count.post
 
 export const PERMISSIONS = [
+  'user.read',
   'user.manage',
   'role.manage',
   'settings.manage',
@@ -82,4 +85,24 @@ export const ROLE_PERMISSIONS: Readonly<Record<RoleCode, readonly Permission[]>>
 
 export function isPermission(value: string): value is Permission {
   return (PERMISSIONS as readonly string[]).includes(value);
+}
+
+/**
+ * Warehouse scope of each role:
+ *   ALL      -> every warehouse with every flag (view/operate/adjust)
+ *   VIEW_ALL -> view every warehouse; operate/adjust only where user_warehouse_access allows
+ *   ASSIGNED -> only warehouses listed in user_warehouse_access
+ */
+export type WarehouseScope = 'ALL' | 'VIEW_ALL' | 'ASSIGNED';
+
+export const ROLE_WAREHOUSE_SCOPE: Readonly<Record<RoleCode, WarehouseScope>> = {
+  SUPER_ADMIN: 'ALL',
+  INVENTORY_ADMIN: 'ALL',
+  WAREHOUSE_STAFF: 'ASSIGNED',
+  EMPLOYEE: 'ASSIGNED',
+  VIEWER: 'VIEW_ALL',
+};
+
+export function isRoleCode(value: string): value is RoleCode {
+  return (ROLE_CODES as readonly string[]).includes(value);
 }

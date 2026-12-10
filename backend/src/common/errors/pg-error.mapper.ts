@@ -1,0 +1,48 @@
+// File: backend/src/common/errors/pg-error.mapper.ts
+// Translates PostgreSQL errors (constraints, triggers, locks) into API error codes.
+import { isPgError, PgErrorCode } from '../../database/pg-error';
+import type { ErrorCode } from './error-codes';
+
+export interface MappedError {
+  code: ErrorCode;
+  details?: Record<string, unknown>;
+}
+
+/** Unique constraints with a dedicated, user-friendly error code. */
+const UNIQUE_CONSTRAINT_CODES: Record<string, ErrorCode> = {
+  users_email_key: 'DUPLICATE_EMAIL',
+  users_employee_code_key: 'DUPLICATE_EMPLOYEE_CODE',
+};
+
+const TRANSIENT_CODES: string[] = [
+  PgErrorCode.DEADLOCK_DETECTED,
+  PgErrorCode.SERIALIZATION_FAILURE,
+  PgErrorCode.LOCK_NOT_AVAILABLE,
+  PgErrorCode.QUERY_CANCELED,
+];
+
+export function mapPgError(err: unknown): MappedError | null {
+  if (!isPgError(err)) return null;
+  const constraint = err.constraint;
+  switch (err.code) {
+    case PgErrorCode.UNIQUE_VIOLATION:
+      return { code: (constraint && UNIQUE_CONSTRAINT_CODES[constraint]) || 'DUPLICATE_VALUE', details: { constraint } };
+    case PgErrorCode.FOREIGN_KEY_VIOLATION:
+      return { code: 'REFERENCE_CONSTRAINT', details: { constraint } };
+    case PgErrorCode.CHECK_VIOLATION:
+      if (err.hint === 'INSUFFICIENT_STOCK') return { code: 'INSUFFICIENT_STOCK' };
+      return { code: 'BUSINESS_RULE_VIOLATION', details: { constraint: constraint ?? null } };
+    case PgErrorCode.NOT_NULL_VIOLATION:
+      return { code: 'VALIDATION_ERROR', details: { column: (err as { column?: string }).column ?? null } };
+    case PgErrorCode.RESTRICT_VIOLATION:
+      return { code: 'INVALID_STATE' };
+    case '22P02': // invalid_text_representation (e.g. malformed uuid)
+    case '22003': // numeric_value_out_of_range
+    case '22007': // invalid_datetime_format
+    case '22008': // datetime_field_overflow
+      return { code: 'VALIDATION_ERROR' };
+    default:
+      if (TRANSIENT_CODES.includes(err.code)) return { code: 'SERVICE_BUSY' };
+      return null;
+  }
+}

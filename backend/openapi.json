@@ -1,0 +1,2090 @@
+{
+  "openapi": "3.0.0",
+  "paths": {
+    "/api/v1/auth/me": {
+      "get": {
+        "operationId": "AuthController_getMe",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MeDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid or expired token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Login not provisioned in IAMS, or user inactive",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Current user: profile, role, permissions and accessible warehouses",
+        "tags": [
+          "Auth"
+        ]
+      },
+      "patch": {
+        "operationId": "AuthController_updateMe",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateMeDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MeDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid or expired token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Login not provisioned in IAMS, or user inactive",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Update own preferences (locale, phone)",
+        "tags": [
+          "Auth"
+        ]
+      }
+    },
+    "/api/v1/auth/me/warehouses": {
+      "get": {
+        "operationId": "AuthController_getMyWarehouses",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/MyWarehouseDto"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid or expired token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Login not provisioned in IAMS, or user inactive",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Warehouses the current user can see, with effective operate/adjust flags",
+        "tags": [
+          "Auth"
+        ]
+      }
+    },
+    "/api/v1/health": {
+      "get": {
+        "operationId": "HealthController_check",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthResponseDto"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Database unreachable"
+          }
+        },
+        "tags": [
+          "Health"
+        ]
+      }
+    },
+    "/api/v1/users": {
+      "get": {
+        "operationId": "UsersController_list",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "sort",
+            "required": false,
+            "in": "query",
+            "description": "field:dir[,field:dir] e.g. fullName:asc,createdAt:desc",
+            "schema": {
+              "example": "fullName:asc",
+              "type": "string"
+            }
+          },
+          {
+            "name": "search",
+            "required": false,
+            "in": "query",
+            "description": "Free-text search",
+            "schema": {
+              "maxLength": 100,
+              "type": "string"
+            }
+          },
+          {
+            "name": "roleId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "departmentId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "isActive",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "isLinked",
+            "required": false,
+            "in": "query",
+            "description": "Has a Supabase login",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/UserDto"
+                      }
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/PageMetaDto"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List users (search: name, Thai name, e-mail, employee code)",
+        "tags": [
+          "Users"
+        ]
+      },
+      "post": {
+        "operationId": "UsersController_create",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateUserDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreateUserResultDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "DUPLICATE_EMAIL / DUPLICATE_EMPLOYEE_CODE",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Create a user; optionally send a Supabase invitation (a failed invitation does not roll back the user)",
+        "tags": [
+          "Users"
+        ]
+      }
+    },
+    "/api/v1/users/{id}": {
+      "get": {
+        "operationId": "UsersController_findOne",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserDetailDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "User with warehouse access; returns ETag",
+        "tags": [
+          "Users"
+        ]
+      },
+      "patch": {
+        "operationId": "UsersController_update",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "description": "ETag from GET /users/:id; 412 if the user changed since",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateUserDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserDetailDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "CANNOT_MODIFY_SELF / LAST_SUPER_ADMIN / EMAIL_LINKED / DUPLICATE_*",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Update profile, role, department or active state",
+        "tags": [
+          "Users"
+        ]
+      }
+    },
+    "/api/v1/users/{id}/warehouse-access": {
+      "get": {
+        "operationId": "UsersController_getWarehouseAccess",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/WarehouseAccessDto"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Warehouses explicitly granted to the user",
+        "tags": [
+          "Users"
+        ]
+      },
+      "put": {
+        "operationId": "UsersController_replaceWarehouseAccess",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "description": "ETag from GET /users/:id; 412 if the user changed since",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReplaceWarehouseAccessDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/WarehouseAccessDto"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Replace the warehouse access of a user (canAdjust requires canOperate)",
+        "tags": [
+          "Users"
+        ]
+      }
+    },
+    "/api/v1/users/{id}/invite": {
+      "post": {
+        "operationId": "UsersController_invite",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserDetailDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "ALREADY_LINKED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Send the Supabase invitation e-mail and link the login",
+        "tags": [
+          "Users"
+        ]
+      }
+    },
+    "/api/v1/roles": {
+      "get": {
+        "operationId": "RolesController_list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/RoleDto"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List roles with their permissions",
+        "tags": [
+          "Roles"
+        ]
+      }
+    },
+    "/api/v1/roles/permissions": {
+      "get": {
+        "operationId": "RolesController_permissions",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PermissionInfoDto"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "All permission codes known to this API version",
+        "tags": [
+          "Roles"
+        ]
+      }
+    },
+    "/api/v1/roles/{id}": {
+      "get": {
+        "operationId": "RolesController_findOne",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoleDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "One role; returns ETag",
+        "tags": [
+          "Roles"
+        ]
+      },
+      "patch": {
+        "operationId": "RolesController_update",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateRoleDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoleDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "SUPER_ADMIN_PERMISSIONS_LOCKED / SYSTEM_ROLE_NAME_LOCKED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Edit a role. SUPER_ADMIN permissions and system role names are locked.",
+        "tags": [
+          "Roles"
+        ]
+      }
+    },
+    "/api/v1/departments": {
+      "get": {
+        "operationId": "DepartmentsController_list",
+        "parameters": [
+          {
+            "name": "includeInactive",
+            "required": false,
+            "in": "query",
+            "description": "Default: only active departments",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "search",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "maxLength": 100,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/DepartmentDto"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List departments",
+        "tags": [
+          "Departments"
+        ]
+      }
+    },
+    "/api/v1/warehouses": {
+      "get": {
+        "operationId": "WarehousesController_list",
+        "parameters": [
+          {
+            "name": "includeInactive",
+            "required": false,
+            "in": "query",
+            "description": "Default: only active warehouses",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/WarehouseDto"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Warehouses the caller can see",
+        "tags": [
+          "Warehouses"
+        ]
+      }
+    }
+  },
+  "info": {
+    "title": "IAMS API",
+    "description": "Enterprise Inventory & Asset Management System — REST API.\n\nAuthenticate with a Supabase access token: `Authorization: Bearer <token>`. Errors are `{ statusCode, code, message, details?, requestId }`; `message` follows `Accept-Language` (th default, en).",
+    "version": "0.3.0",
+    "contact": {}
+  },
+  "tags": [],
+  "servers": [],
+  "components": {
+    "securitySchemes": {
+      "bearer": {
+        "scheme": "bearer",
+        "bearerFormat": "JWT",
+        "type": "http"
+      }
+    },
+    "schemas": {
+      "ApiErrorDto": {
+        "type": "object",
+        "properties": {
+          "statusCode": {
+            "type": "number",
+            "example": 409
+          },
+          "code": {
+            "type": "string",
+            "enum": [
+              "VALIDATION_ERROR",
+              "MALFORMED_REQUEST",
+              "UNAUTHENTICATED",
+              "TOKEN_EXPIRED",
+              "USER_NOT_PROVISIONED",
+              "USER_INACTIVE",
+              "FORBIDDEN",
+              "WAREHOUSE_ACCESS_DENIED",
+              "NOT_FOUND",
+              "ROUTE_NOT_FOUND",
+              "DUPLICATE_VALUE",
+              "DUPLICATE_EMAIL",
+              "DUPLICATE_EMPLOYEE_CODE",
+              "REFERENCE_CONSTRAINT",
+              "INVALID_STATE",
+              "BUSINESS_RULE_VIOLATION",
+              "INSUFFICIENT_STOCK",
+              "CANNOT_MODIFY_SELF",
+              "LAST_SUPER_ADMIN",
+              "SUPER_ADMIN_PERMISSIONS_LOCKED",
+              "SYSTEM_ROLE_NAME_LOCKED",
+              "EMAIL_LINKED",
+              "ALREADY_LINKED",
+              "EMAIL_REQUIRED",
+              "PRECONDITION_FAILED",
+              "PAYLOAD_TOO_LARGE",
+              "TOO_MANY_REQUESTS",
+              "INVITE_FAILED",
+              "SUPABASE_NOT_CONFIGURED",
+              "SERVICE_BUSY",
+              "INTERNAL_ERROR"
+            ],
+            "example": "DUPLICATE_EMAIL"
+          },
+          "message": {
+            "type": "string",
+            "example": "อีเมลนี้ถูกใช้แล้ว"
+          },
+          "details": {
+            "type": "object",
+            "description": "Structured details, e.g. field errors for VALIDATION_ERROR",
+            "example": [
+              {
+                "field": "email",
+                "messages": [
+                  "email must be an email"
+                ]
+              }
+            ]
+          },
+          "requestId": {
+            "type": "string",
+            "example": "0b9c8a3e-6f1d-4c55-9d38-0c0d2c1f6a11"
+          }
+        },
+        "required": [
+          "statusCode",
+          "code",
+          "message",
+          "requestId"
+        ]
+      },
+      "RoleRefDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "code": {
+            "type": "string",
+            "example": "WAREHOUSE_STAFF"
+          },
+          "name": {
+            "type": "string",
+            "example": "Warehouse Staff"
+          },
+          "nameTh": {
+            "type": "string",
+            "nullable": true,
+            "example": "เจ้าหน้าที่คลัง"
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "name",
+          "nameTh"
+        ]
+      },
+      "DepartmentRefDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "code": {
+            "type": "string",
+            "example": "IT"
+          },
+          "name": {
+            "type": "string",
+            "example": "Information Technology"
+          },
+          "nameTh": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "name",
+          "nameTh"
+        ]
+      },
+      "MyWarehouseDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "code": {
+            "type": "string",
+            "example": "WH-BKK-HQ"
+          },
+          "name": {
+            "type": "string"
+          },
+          "nameTh": {
+            "type": "string",
+            "nullable": true
+          },
+          "branchCode": {
+            "type": "string",
+            "example": "BKK"
+          },
+          "isActive": {
+            "type": "boolean"
+          },
+          "canView": {
+            "type": "boolean"
+          },
+          "canOperate": {
+            "type": "boolean"
+          },
+          "canAdjust": {
+            "type": "boolean"
+          },
+          "isCustodian": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "name",
+          "nameTh",
+          "branchCode",
+          "isActive",
+          "canView",
+          "canOperate",
+          "canAdjust",
+          "isCustodian"
+        ]
+      },
+      "MeDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "email": {
+            "type": "string",
+            "example": "somchai@example.com"
+          },
+          "employeeCode": {
+            "type": "string",
+            "nullable": true,
+            "example": "EMP-0101"
+          },
+          "fullName": {
+            "type": "string",
+            "example": "Somchai Jaidee"
+          },
+          "fullNameTh": {
+            "type": "string",
+            "nullable": true,
+            "example": "สมชาย ใจดี"
+          },
+          "phone": {
+            "type": "string",
+            "nullable": true
+          },
+          "position": {
+            "type": "string",
+            "nullable": true
+          },
+          "locale": {
+            "type": "string",
+            "enum": [
+              "th",
+              "en"
+            ]
+          },
+          "role": {
+            "$ref": "#/components/schemas/RoleRefDto"
+          },
+          "department": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DepartmentRefDto"
+              }
+            ]
+          },
+          "permissions": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "user.read",
+                "user.manage",
+                "role.manage",
+                "settings.manage",
+                "audit.read",
+                "master.read",
+                "master.manage",
+                "product.read",
+                "product.manage",
+                "product.import",
+                "warehouse.read",
+                "warehouse.manage",
+                "location.manage",
+                "inventory.read",
+                "stock.in.create",
+                "stock.out.create",
+                "stock.out.self",
+                "stock.transfer.create",
+                "stock.return.create",
+                "stock.adjust.create",
+                "stock.reverse",
+                "stock.count.manage",
+                "stock.count.post",
+                "asset.read",
+                "asset.read.own",
+                "asset.manage",
+                "asset.repair",
+                "asset.dispose",
+                "dashboard.read",
+                "report.read",
+                "report.export"
+              ]
+            }
+          },
+          "warehouseScope": {
+            "type": "string",
+            "enum": [
+              "ALL",
+              "VIEW_ALL",
+              "ASSIGNED"
+            ]
+          },
+          "warehouses": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MyWarehouseDto"
+            }
+          },
+          "lastLoginAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "email",
+          "employeeCode",
+          "fullName",
+          "fullNameTh",
+          "phone",
+          "position",
+          "locale",
+          "role",
+          "department",
+          "permissions",
+          "warehouseScope",
+          "warehouses",
+          "lastLoginAt"
+        ]
+      },
+      "UpdateMeDto": {
+        "type": "object",
+        "properties": {
+          "locale": {
+            "type": "string",
+            "enum": [
+              "th",
+              "en"
+            ]
+          },
+          "phone": {
+            "type": "string",
+            "example": "081-234-5678",
+            "nullable": true
+          }
+        }
+      },
+      "HealthResponseDto": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "example": "ok"
+          },
+          "database": {
+            "type": "string",
+            "example": "up"
+          },
+          "time": {
+            "type": "string",
+            "example": "2026-12-10T03:00:00.000Z"
+          }
+        },
+        "required": [
+          "status",
+          "database",
+          "time"
+        ]
+      },
+      "PageMetaDto": {
+        "type": "object",
+        "properties": {
+          "page": {
+            "type": "number",
+            "example": 1
+          },
+          "pageSize": {
+            "type": "number",
+            "example": 20
+          },
+          "total": {
+            "type": "number",
+            "example": 134
+          },
+          "totalPages": {
+            "type": "number",
+            "example": 7
+          }
+        },
+        "required": [
+          "page",
+          "pageSize",
+          "total",
+          "totalPages"
+        ]
+      },
+      "UserDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "employeeCode": {
+            "type": "string",
+            "nullable": true,
+            "example": "EMP-0101"
+          },
+          "email": {
+            "type": "string",
+            "nullable": true,
+            "example": "somchai@example.com"
+          },
+          "fullName": {
+            "type": "string",
+            "example": "Somchai Jaidee"
+          },
+          "fullNameTh": {
+            "type": "string",
+            "nullable": true
+          },
+          "phone": {
+            "type": "string",
+            "nullable": true
+          },
+          "position": {
+            "type": "string",
+            "nullable": true
+          },
+          "locale": {
+            "type": "string",
+            "enum": [
+              "th",
+              "en"
+            ]
+          },
+          "isActive": {
+            "type": "boolean"
+          },
+          "isLinked": {
+            "type": "boolean",
+            "description": "Linked to a Supabase login"
+          },
+          "lastLoginAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          },
+          "role": {
+            "$ref": "#/components/schemas/RoleRefDto"
+          },
+          "department": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DepartmentRefDto"
+              }
+            ]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "version": {
+            "type": "string",
+            "description": "Opaque version for If-Match (also sent as ETag)",
+            "example": "1765335600123456"
+          }
+        },
+        "required": [
+          "id",
+          "employeeCode",
+          "email",
+          "fullName",
+          "fullNameTh",
+          "phone",
+          "position",
+          "locale",
+          "isActive",
+          "isLinked",
+          "lastLoginAt",
+          "role",
+          "department",
+          "createdAt",
+          "updatedAt",
+          "version"
+        ]
+      },
+      "CreateUserDto": {
+        "type": "object",
+        "properties": {
+          "employeeCode": {
+            "type": "string",
+            "example": "EMP-0201",
+            "nullable": true
+          },
+          "email": {
+            "type": "string",
+            "example": "new.user@example.com",
+            "nullable": true,
+            "description": "Required to log in or to send an invitation"
+          },
+          "fullName": {
+            "type": "string",
+            "example": "Wanna Suksai"
+          },
+          "fullNameTh": {
+            "type": "string",
+            "example": "วรรณา สุขใส",
+            "nullable": true
+          },
+          "phone": {
+            "type": "string",
+            "nullable": true
+          },
+          "position": {
+            "type": "string",
+            "nullable": true
+          },
+          "roleId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "departmentId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "locale": {
+            "type": "string",
+            "enum": [
+              "th",
+              "en"
+            ],
+            "default": "th"
+          },
+          "sendInvite": {
+            "type": "boolean",
+            "default": false,
+            "description": "Send a Supabase invitation e-mail after creating the user"
+          }
+        },
+        "required": [
+          "fullName",
+          "roleId"
+        ]
+      },
+      "WarehouseAccessDto": {
+        "type": "object",
+        "properties": {
+          "warehouseId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "warehouseCode": {
+            "type": "string",
+            "example": "WH-BKK-HQ"
+          },
+          "warehouseName": {
+            "type": "string"
+          },
+          "canView": {
+            "type": "boolean"
+          },
+          "canOperate": {
+            "type": "boolean"
+          },
+          "canAdjust": {
+            "type": "boolean"
+          },
+          "isCustodian": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "warehouseId",
+          "warehouseCode",
+          "warehouseName",
+          "canView",
+          "canOperate",
+          "canAdjust",
+          "isCustodian"
+        ]
+      },
+      "UserDetailDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "employeeCode": {
+            "type": "string",
+            "nullable": true,
+            "example": "EMP-0101"
+          },
+          "email": {
+            "type": "string",
+            "nullable": true,
+            "example": "somchai@example.com"
+          },
+          "fullName": {
+            "type": "string",
+            "example": "Somchai Jaidee"
+          },
+          "fullNameTh": {
+            "type": "string",
+            "nullable": true
+          },
+          "phone": {
+            "type": "string",
+            "nullable": true
+          },
+          "position": {
+            "type": "string",
+            "nullable": true
+          },
+          "locale": {
+            "type": "string",
+            "enum": [
+              "th",
+              "en"
+            ]
+          },
+          "isActive": {
+            "type": "boolean"
+          },
+          "isLinked": {
+            "type": "boolean",
+            "description": "Linked to a Supabase login"
+          },
+          "lastLoginAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          },
+          "role": {
+            "$ref": "#/components/schemas/RoleRefDto"
+          },
+          "department": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DepartmentRefDto"
+              }
+            ]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "version": {
+            "type": "string",
+            "description": "Opaque version for If-Match (also sent as ETag)",
+            "example": "1765335600123456"
+          },
+          "warehouseAccess": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WarehouseAccessDto"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "employeeCode",
+          "email",
+          "fullName",
+          "fullNameTh",
+          "phone",
+          "position",
+          "locale",
+          "isActive",
+          "isLinked",
+          "lastLoginAt",
+          "role",
+          "department",
+          "createdAt",
+          "updatedAt",
+          "version",
+          "warehouseAccess"
+        ]
+      },
+      "InviteResultDto": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "NOT_REQUESTED",
+              "SENT",
+              "FAILED"
+            ]
+          },
+          "errorCode": {
+            "type": "string",
+            "example": "SUPABASE_NOT_CONFIGURED"
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
+      "CreateUserResultDto": {
+        "type": "object",
+        "properties": {
+          "user": {
+            "$ref": "#/components/schemas/UserDetailDto"
+          },
+          "invite": {
+            "$ref": "#/components/schemas/InviteResultDto"
+          }
+        },
+        "required": [
+          "user",
+          "invite"
+        ]
+      },
+      "UpdateUserDto": {
+        "type": "object",
+        "properties": {
+          "employeeCode": {
+            "type": "string",
+            "nullable": true
+          },
+          "email": {
+            "type": "string",
+            "nullable": true
+          },
+          "fullName": {
+            "type": "string"
+          },
+          "fullNameTh": {
+            "type": "string",
+            "nullable": true
+          },
+          "phone": {
+            "type": "string",
+            "nullable": true
+          },
+          "position": {
+            "type": "string",
+            "nullable": true
+          },
+          "roleId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "departmentId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "locale": {
+            "type": "string",
+            "enum": [
+              "th",
+              "en"
+            ]
+          },
+          "isActive": {
+            "type": "boolean"
+          }
+        }
+      },
+      "WarehouseAccessItemDto": {
+        "type": "object",
+        "properties": {
+          "warehouseId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "canOperate": {
+            "type": "boolean",
+            "default": false,
+            "description": "Stock in / out / transfer / return / count"
+          },
+          "canAdjust": {
+            "type": "boolean",
+            "default": false,
+            "description": "Adjustments and posting stock counts (requires canOperate)"
+          },
+          "isCustodian": {
+            "type": "boolean",
+            "default": false
+          }
+        },
+        "required": [
+          "warehouseId"
+        ]
+      },
+      "ReplaceWarehouseAccessDto": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "description": "Replaces the whole set; [] removes all access",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WarehouseAccessItemDto"
+            }
+          }
+        },
+        "required": [
+          "items"
+        ]
+      },
+      "RoleDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "code": {
+            "type": "string",
+            "example": "WAREHOUSE_STAFF"
+          },
+          "name": {
+            "type": "string"
+          },
+          "nameTh": {
+            "type": "string",
+            "nullable": true
+          },
+          "description": {
+            "type": "string",
+            "nullable": true
+          },
+          "permissions": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "user.read",
+                "user.manage",
+                "role.manage",
+                "settings.manage",
+                "audit.read",
+                "master.read",
+                "master.manage",
+                "product.read",
+                "product.manage",
+                "product.import",
+                "warehouse.read",
+                "warehouse.manage",
+                "location.manage",
+                "inventory.read",
+                "stock.in.create",
+                "stock.out.create",
+                "stock.out.self",
+                "stock.transfer.create",
+                "stock.return.create",
+                "stock.adjust.create",
+                "stock.reverse",
+                "stock.count.manage",
+                "stock.count.post",
+                "asset.read",
+                "asset.read.own",
+                "asset.manage",
+                "asset.repair",
+                "asset.dispose",
+                "dashboard.read",
+                "report.read",
+                "report.export"
+              ]
+            }
+          },
+          "isSystem": {
+            "type": "boolean"
+          },
+          "userCount": {
+            "type": "number",
+            "description": "Number of users (active and inactive) with this role"
+          },
+          "warehouseScope": {
+            "type": "string",
+            "enum": [
+              "ALL",
+              "VIEW_ALL",
+              "ASSIGNED"
+            ],
+            "nullable": true
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "version": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "name",
+          "nameTh",
+          "description",
+          "permissions",
+          "isSystem",
+          "userCount",
+          "warehouseScope",
+          "updatedAt",
+          "version"
+        ]
+      },
+      "PermissionInfoDto": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "enum": [
+              "user.read",
+              "user.manage",
+              "role.manage",
+              "settings.manage",
+              "audit.read",
+              "master.read",
+              "master.manage",
+              "product.read",
+              "product.manage",
+              "product.import",
+              "warehouse.read",
+              "warehouse.manage",
+              "location.manage",
+              "inventory.read",
+              "stock.in.create",
+              "stock.out.create",
+              "stock.out.self",
+              "stock.transfer.create",
+              "stock.return.create",
+              "stock.adjust.create",
+              "stock.reverse",
+              "stock.count.manage",
+              "stock.count.post",
+              "asset.read",
+              "asset.read.own",
+              "asset.manage",
+              "asset.repair",
+              "asset.dispose",
+              "dashboard.read",
+              "report.read",
+              "report.export"
+            ]
+          },
+          "group": {
+            "type": "string",
+            "example": "stock",
+            "description": "Grouping for the permission editor"
+          }
+        },
+        "required": [
+          "code",
+          "group"
+        ]
+      },
+      "UpdateRoleDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Locked for system roles"
+          },
+          "nameTh": {
+            "type": "string",
+            "nullable": true
+          },
+          "description": {
+            "type": "string",
+            "nullable": true
+          },
+          "permissions": {
+            "type": "array",
+            "description": "Replaces the whole permission set. Locked for SUPER_ADMIN.",
+            "items": {
+              "type": "string",
+              "enum": [
+                "user.read",
+                "user.manage",
+                "role.manage",
+                "settings.manage",
+                "audit.read",
+                "master.read",
+                "master.manage",
+                "product.read",
+                "product.manage",
+                "product.import",
+                "warehouse.read",
+                "warehouse.manage",
+                "location.manage",
+                "inventory.read",
+                "stock.in.create",
+                "stock.out.create",
+                "stock.out.self",
+                "stock.transfer.create",
+                "stock.return.create",
+                "stock.adjust.create",
+                "stock.reverse",
+                "stock.count.manage",
+                "stock.count.post",
+                "asset.read",
+                "asset.read.own",
+                "asset.manage",
+                "asset.repair",
+                "asset.dispose",
+                "dashboard.read",
+                "report.read",
+                "report.export"
+              ]
+            }
+          }
+        }
+      },
+      "DepartmentDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "code": {
+            "type": "string",
+            "example": "IT"
+          },
+          "name": {
+            "type": "string"
+          },
+          "nameTh": {
+            "type": "string",
+            "nullable": true
+          },
+          "parentId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid"
+          },
+          "costCenter": {
+            "type": "string",
+            "nullable": true
+          },
+          "isActive": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "name",
+          "nameTh",
+          "parentId",
+          "costCenter",
+          "isActive"
+        ]
+      },
+      "WarehouseDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "code": {
+            "type": "string",
+            "example": "WH-BKK-HQ"
+          },
+          "name": {
+            "type": "string"
+          },
+          "nameTh": {
+            "type": "string",
+            "nullable": true
+          },
+          "branchCode": {
+            "type": "string",
+            "example": "BKK"
+          },
+          "branchName": {
+            "type": "string",
+            "nullable": true
+          },
+          "isActive": {
+            "type": "boolean"
+          },
+          "canOperate": {
+            "type": "boolean",
+            "description": "Effective for the caller"
+          },
+          "canAdjust": {
+            "type": "boolean",
+            "description": "Effective for the caller"
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "name",
+          "nameTh",
+          "branchCode",
+          "branchName",
+          "isActive",
+          "canOperate",
+          "canAdjust"
+        ]
+      }
+    }
+  }
+}

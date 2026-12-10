@@ -5,8 +5,7 @@ import type { TxClient } from '../database.service';
 import { buildLocationTree } from './locations';
 import { CATEGORIES, DEPARTMENTS, SUPPLIERS, UNITS } from './data/master-data';
 import { PRODUCTS } from './data/products';
-import { permissionsOf, ROLES } from './data/roles';
-import { SETTINGS } from './data/settings';
+import { ensureDefaultSettings, ensureSystemRoles } from '../bootstrap/bootstrap';
 import { SEED_ADMIN_EMAIL, USERS } from './data/users';
 import { WAREHOUSES } from './data/warehouses';
 
@@ -41,22 +40,11 @@ function requireId(map: IdMap, key: string, what: string): string {
 export const locationKey = (warehouseCode: string, fullCode: string): string => `${warehouseCode}|${fullCode}`;
 
 export async function seedMasterData(client: TxClient): Promise<MasterDataIds> {
+  // System roles come from the bootstrap (insert-only); here we only need their ids.
+  await ensureSystemRoles(client);
   const roles: IdMap = new Map();
-  for (const r of ROLES) {
-    roles.set(
-      r.code,
-      await upsertReturningId(
-        client,
-        `INSERT INTO roles(code, name, name_th, description, permissions, is_system)
-         VALUES ($1, $2, $3, $4, $5::jsonb, true)
-         ON CONFLICT (code) DO UPDATE
-           SET name = EXCLUDED.name, name_th = EXCLUDED.name_th, description = EXCLUDED.description,
-               permissions = EXCLUDED.permissions, is_system = true
-         RETURNING id`,
-        [r.code, r.name, r.nameTh, r.description, JSON.stringify(permissionsOf(r.code))],
-      ),
-    );
-  }
+  const { rows: roleRows } = await client.query<{ code: string; id: string }>('SELECT code, id FROM roles');
+  for (const r of roleRows) roles.set(r.code, r.id);
 
   const departments: IdMap = new Map();
   for (const d of DEPARTMENTS) {
@@ -257,15 +245,7 @@ export async function seedMasterData(client: TxClient): Promise<MasterDataIds> {
     }
   }
 
-  // Settings: insert only — never overwrite values an administrator has changed.
-  for (const s of SETTINGS) {
-    await client.query(
-      `INSERT INTO system_settings(key, value, value_type, description, is_public, updated_by)
-       VALUES ($1, $2::jsonb, $3, $4, $5, $6)
-       ON CONFLICT (key) DO NOTHING`,
-      [s.key, JSON.stringify(s.value), s.valueType, s.description, s.isPublic, adminId],
-    );
-  }
+  await ensureDefaultSettings(client);
 
   return { roles, departments, units, categories, suppliers, users, products, warehouses, locations, adminId };
 }

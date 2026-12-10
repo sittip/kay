@@ -1,6 +1,7 @@
 # File: docker-compose.yml — local development stack
-#   docker compose up -d --build            # postgres + migrations + api
-#   docker compose run --rm api node dist/database/seeds/run-seed.js   # demo data
+#   docker compose up -d --build            # postgres + migrations + bootstrap + api + web (http://localhost:8080)
+#   docker compose run --rm api node dist/database/seeds/run-seed.js   # demo data (development only)
+# Supabase settings are read from ./.env next to this file (see backend/.env.example).
 services:
   postgres:
     image: postgres:16-alpine
@@ -29,21 +30,46 @@ services:
         condition: service_healthy
     restart: "no"
 
+  bootstrap:
+    build: ./backend
+    command: ["node", "dist/database/bootstrap/run-bootstrap.js"]
+    environment:
+      DATABASE_URL: postgres://iams:${POSTGRES_PASSWORD:-iams_dev_password}@postgres:5432/iams
+      BOOTSTRAP_ADMIN_EMAIL: ${BOOTSTRAP_ADMIN_EMAIL:-}
+      BOOTSTRAP_ADMIN_NAME: ${BOOTSTRAP_ADMIN_NAME:-System Administrator}
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    restart: "no"
+
   api:
     build: ./backend
     environment:
       NODE_ENV: development
       PORT: 3000
       DATABASE_URL: postgres://iams:${POSTGRES_PASSWORD:-iams_dev_password}@postgres:5432/iams
-      CORS_ORIGINS: http://localhost:5173
+      CORS_ORIGINS: http://localhost:5173,http://localhost:8080
+      TRUST_PROXY: "true"
       SUPABASE_URL: ${SUPABASE_URL:-}
       SUPABASE_JWT_SECRET: ${SUPABASE_JWT_SECRET:-}
       SUPABASE_SERVICE_ROLE_KEY: ${SUPABASE_SERVICE_ROLE_KEY:-}
+      SUPABASE_INVITE_REDIRECT_URL: ${SUPABASE_INVITE_REDIRECT_URL:-http://localhost:5173/auth/set-password}
     ports:
       - "${API_PORT:-3000}:3000"
     depends_on:
-      migrate:
+      bootstrap:
         condition: service_completed_successfully
+
+  web:
+    build:
+      context: ./frontend
+      args:
+        VITE_SUPABASE_URL: ${SUPABASE_URL:-}
+        VITE_SUPABASE_ANON_KEY: ${SUPABASE_ANON_KEY:-}
+    ports:
+      - "${WEB_PORT:-8080}:8080"
+    depends_on:
+      - api
 
 volumes:
   pgdata:

@@ -1,6 +1,8 @@
 // File: backend/src/modules/health/health.controller.ts
 import { Controller, Get, ServiceUnavailableException } from '@nestjs/common';
 import { ApiOkResponse, ApiProperty, ApiServiceUnavailableResponse, ApiTags } from '@nestjs/swagger';
+import { SkipThrottle } from '@nestjs/throttler';
+import { Public } from '../../common/decorators/auth.decorators';
 import { DatabaseService } from '../../database/database.service';
 
 export class HealthResponseDto {
@@ -15,6 +17,8 @@ export class HealthResponseDto {
 }
 
 @ApiTags('Health')
+@Public()
+@SkipThrottle()
 @Controller('health')
 export class HealthController {
   constructor(private readonly db: DatabaseService) {}

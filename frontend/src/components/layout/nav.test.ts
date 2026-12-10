@@ -1,0 +1,28 @@
+// File: frontend/src/components/layout/nav.test.ts
+import { describe, expect, it } from 'vitest';
+import { COMING_SOON, visibleNav } from './nav';
+
+const canWith = (permissions: string[]) => (...required: string[]) => required.length === 0 || required.some((p) => permissions.includes(p));
+const paths = (permissions: string[]) => visibleNav(canWith(permissions)).flatMap((s) => s.items.map((i) => i.to));
+
+describe('sidebar navigation', () => {
+  it('shows employees only what they may use', () => {
+    expect(paths(['master.read', 'product.read', 'inventory.read', 'stock.out.self', 'asset.read.own'])).toEqual([
+      '/',
+      '/products',
+      '/inventory',
+      '/stock-out',
+      '/assets',
+    ]);
+  });
+
+  it('shows the administration section only with user/role permissions', () => {
+    expect(paths(['user.read'])).toEqual(['/', '/users', '/roles']);
+    expect(paths(['role.manage'])).toEqual(['/', '/roles']);
+    expect(paths(['report.read'])).not.toContain('/users');
+  });
+
+  it('marks unbuilt features with their delivery phase', () => {
+    expect(COMING_SOON.every((i) => typeof i.phase === 'number' && i.phase > 3)).toBe(true);
+  });
+});

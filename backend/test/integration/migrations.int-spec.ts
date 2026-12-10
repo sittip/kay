@@ -19,6 +19,7 @@ const EXPECTED_MIGRATIONS = [
   '0009_assets',
   '0010_audit_attachments_settings',
   '0011_views',
+  '0012_permission_user_read',
 ];
 const EXPECTED_TABLES = [
   'asset_assignments', 'asset_history', 'asset_repairs', 'assets', 'attachments', 'audit_logs', 'categories',

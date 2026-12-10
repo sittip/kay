@@ -158,5 +158,9 @@ describe('Seed data', () => {
     expect(byCode.SUPER_ADMIN.has_user_manage).toBe(true);
     expect(byCode.INVENTORY_ADMIN.has_user_manage).toBe(false);
     expect(byCode.EMPLOYEE.n).toBe(5);
+    const { rows: readers } = await service.query<{ code: string }>(
+      `SELECT code FROM roles WHERE permissions ? 'user.read' ORDER BY code`,
+    );
+    expect(readers.map((r) => r.code)).toEqual(['INVENTORY_ADMIN', 'SUPER_ADMIN']);
   });
 });

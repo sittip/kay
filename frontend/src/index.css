@@ -1,0 +1,56 @@
+/* File: frontend/src/index.css — Tailwind v4 theme: navy / white / gray, Thai-friendly typography */
+@import 'tailwindcss';
+
+@theme {
+  --font-sans: 'Noto Sans Thai', 'Sarabun', 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+
+  --color-navy-50: #eef3fa;
+  --color-navy-100: #d6e2f2;
+  --color-navy-200: #aec4e4;
+  --color-navy-300: #7c9ed1;
+  --color-navy-400: #4c76b8;
+  --color-navy-500: #2f5899;
+  --color-navy-600: #22457d;
+  --color-navy-700: #1a3662;
+  --color-navy-800: #12284b;
+  --color-navy-900: #0b1f3a;
+  --color-navy-950: #071427;
+
+  --color-background: #f6f7f9;
+  --color-foreground: #111827;
+  --color-card: #ffffff;
+  --color-muted: #f1f3f6;
+  --color-muted-foreground: #6b7280;
+  --color-border: #e2e5ea;
+  --color-input: #d5d9e0;
+  --color-ring: #2f5899;
+  --color-primary: #0b1f3a;
+  --color-primary-foreground: #ffffff;
+  --color-secondary: #eef3fa;
+  --color-secondary-foreground: #12284b;
+  --color-destructive: #b42318;
+  --color-destructive-foreground: #ffffff;
+  --color-success: #067647;
+  --color-warning: #b54708;
+
+  --radius-md: 0.5rem;
+  --radius-lg: 0.75rem;
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+  html,
+  body,
+  #root {
+    @apply h-full;
+  }
+  body {
+    @apply bg-background text-foreground font-sans antialiased;
+    line-height: 1.6; /* Thai vowels and tone marks need extra line height */
+  }
+  :focus-visible {
+    @apply outline-2 outline-offset-2 outline-ring;
+  }
+}

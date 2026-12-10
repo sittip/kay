@@ -13,7 +13,14 @@ export interface EnvironmentVariables {
   CORS_ORIGINS: string;
   SUPABASE_URL?: string;
   SUPABASE_JWT_SECRET?: string;
+  SUPABASE_JWT_AUDIENCE: string;
+  SUPABASE_JWT_ISSUER?: string;
   SUPABASE_SERVICE_ROLE_KEY?: string;
+  SUPABASE_INVITE_REDIRECT_URL?: string;
+  AUTH_LINK_BY_EMAIL: boolean;
+  THROTTLE_TTL_MS: number;
+  THROTTLE_LIMIT: number;
+  TRUST_PROXY: boolean;
 }
 
 export const envValidationSchema = Joi.object<EnvironmentVariables>({
@@ -27,9 +34,22 @@ export const envValidationSchema = Joi.object<EnvironmentVariables>({
   DATABASE_SSL: Joi.boolean().default(false),
   DATABASE_STATEMENT_TIMEOUT_MS: Joi.number().integer().min(1000).default(30000),
   CORS_ORIGINS: Joi.string().allow('').default(''),
-  SUPABASE_URL: Joi.string().uri().allow('').optional(),
-  SUPABASE_JWT_SECRET: Joi.string().allow('').optional(),
+  SUPABASE_URL: Joi.string()
+    .uri({ scheme: ['http', 'https'] })
+    .allow('')
+    .when('NODE_ENV', { is: 'production', then: Joi.required().invalid('') }),
+  // Legacy HS256 projects: the JWT secret. Projects with asymmetric signing keys verify via JWKS (SUPABASE_URL).
+  SUPABASE_JWT_SECRET: Joi.string().allow('').min(32).optional(),
+  SUPABASE_JWT_AUDIENCE: Joi.string().default('authenticated'),
+  SUPABASE_JWT_ISSUER: Joi.string().uri().allow('').optional(),
   SUPABASE_SERVICE_ROLE_KEY: Joi.string().allow('').optional(),
+  SUPABASE_INVITE_REDIRECT_URL: Joi.string().uri().allow('').optional(),
+  // Link a Supabase login to a pre-provisioned users row with the same e-mail on first sign-in.
+  // Requires "Confirm email" enabled in Supabase Auth.
+  AUTH_LINK_BY_EMAIL: Joi.boolean().default(true),
+  THROTTLE_TTL_MS: Joi.number().integer().min(1000).default(60000),
+  THROTTLE_LIMIT: Joi.number().integer().min(1).default(300),
+  TRUST_PROXY: Joi.boolean().default(false),
 });
 
 export function validateEnv(config: Record<string, unknown>): EnvironmentVariables {
