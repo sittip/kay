@@ -1,0 +1,164 @@
+# 02 — Complete Database Schema
+
+ไฟล์ DDL ฉบับสมบูรณ์: [`docs/database/schema.sql`](database/schema.sql)
+ไฟล์ทดสอบกฎธุรกิจระดับ DB: [`docs/database/schema-verification.sql`](database/schema-verification.sql)
+
+> ตรวจสอบแล้วบน PostgreSQL 16: schema โหลดผ่าน, verification ผ่านทั้ง 20 กรณี,
+> และทดสอบ concurrent (เบิก 15 ชิ้นพร้อมกัน 10 session จากยอด 100 → สำเร็จ 6, ถูกปฏิเสธ 4, ยอดคงเหลือ 10, reconciliation = 0 แถว)
+
+## 1. Conventions
+
+| เรื่อง | มาตรฐาน |
+|---|---|
+| Primary key | `uuid DEFAULT gen_random_uuid()` |
+| จำนวน | `NUMERIC(18,4)` |
+| ต้นทุนต่อหน่วย | `NUMERIC(18,4)` |
+| มูลค่ารวม | `NUMERIC(20,4)` |
+| รหัส (code, sku, email) | `citext` — unique แบบไม่สนตัวพิมพ์ |
+| เวลา | `timestamptz`; เอกสารใช้ `transaction_date date` แยกจาก `posted_at` |
+| Soft delete | `is_active` สำหรับ master data; เอกสารที่ POSTED ห้ามลบ |
+| Audit columns | `created_at/by`, `updated_at/by` (`updated_at` ใช้ trigger) |
+| Naming | `snake_case`, FK = `<entity>_id`, constraint = `chk_/uq_/fk_/idx_` |
+
+## 2. Table Catalogue (25 tables + 3 views)
+
+### 2.1 Identity & Organisation
+
+| Table | หน้าที่ | Key constraints |
+|---|---|---|
+| `roles` | 5 system roles + permissions (jsonb array) | `code` unique, `permissions` ต้องเป็น array |
+| `departments` | แผนก (tree ได้), cost center | `code` unique, ห้าม parent ตัวเอง |
+| `users` | ผู้ใช้/พนักงาน ผูกกับ Supabase `auth.users` | `auth_user_id`, `email`, `employee_code` unique; login ต้องมี email |
+| `user_warehouse_access` *(เพิ่ม)* | สิทธิ์ระดับคลัง view/operate/adjust/custodian | unique `(user_id, warehouse_id)` |
+
+### 2.2 Master Data
+
+| Table | หน้าที่ | Key constraints |
+|---|---|---|
+| `categories` | หมวดหมู่ (tree) ผูก `item_type` 1 ใน 5 ประเภท | `code` unique |
+| `units` | หน่วยนับ, `allow_decimal` (เช่น เมตร) | `code` unique |
+| `suppliers` | ผู้ขาย | `code` unique, trigram index ชื่อ |
+| `products` | สินค้า: SKU, barcode, หน่วย, tracking type, min/max stock, ราคา, รูป | `sku` unique, `barcode` unique, `min_stock ≥ 0`, `max ≥ min`, `is_asset ⇒ SERIALIZED` |
+
+### 2.3 Warehouse & Location
+
+| Table | หน้าที่ | Key constraints |
+|---|---|---|
+| `warehouses` | คลัง + สาขา + ผู้ดูแล (`manager_id`) | `code` unique |
+| `warehouse_locations` | Zone/Rack/Shelf/Slot แบบ self-reference + `path` + `qr_code` + capacity | unique `(warehouse_id, full_code)` → **รหัส Slot ไม่ซ้ำภายในคลัง**; unique `(warehouse_id, parent_id, code)`; ZONE เท่านั้นที่ไม่มี parent; trigger ตรวจลำดับชั้นและคลังเดียวกัน; `qr_code` unique |
+
+### 2.4 Stock Core
+
+| Table | หน้าที่ | Key constraints |
+|---|---|---|
+| `document_sequences` *(เพิ่ม)* | ตัวนับเลขเอกสารต่อ prefix ต่อเดือน | unique `(prefix, period)`; `fn_next_document_no()` atomic ด้วย `INSERT … ON CONFLICT DO UPDATE` |
+| `stock_transactions` | หัวเอกสารทุกประเภท (STOCK_IN, STOCK_OUT, TRANSFER, RETURN, ADJUSTMENT, COUNT_ADJUSTMENT, REVERSAL) | `transaction_no` unique, `idempotency_key` unique, `reversal_of_id` unique (ย้อนได้ครั้งเดียว), CHECK ตามประเภท (STOCK_OUT ต้องมีผู้เบิก+วัตถุประสงค์, TRANSFER ต้องมีคลังปลายทาง), trigger ห้ามแก้หลัง POSTED ยกเว้น `POSTED→REVERSED` |
+| `stock_transaction_items` | รายการในเอกสาร: product, asset/serial, from/to location, qty, cost, condition, อ้างอิงรายการเบิกเดิม | `quantity > 0`; serial ⇒ qty = 1; `returned_quantity ≤ quantity`; from ≠ to; serial/asset ไม่ซ้ำในเอกสาร; trigger ห้ามแก้หลัง POSTED (ยกเว้น `returned_quantity`) |
+| `stock_balances` | ยอดคงเหลือต่อ (product, slot) + avg cost + value | unique `(product_id, location_id)`; **`quantity ≥ 0`**; composite FK `(location_id, warehouse_id)` ป้องกัน slot ผิดคลัง; **เขียนได้จาก ledger trigger เท่านั้น** |
+| `stock_ledger` | สมุดรายวันการเคลื่อนไหว (append-only) 1 แถวต่อด้านของรายการ | unique `(transaction_item_id, direction)` → **โพสต์ซ้ำไม่ได้**; `entry_no` identity เรียงลำดับ; trigger ห้าม UPDATE/DELETE/TRUNCATE; trigger `fn_ledger_apply` ล็อก+อัปเดต balance |
+| `stock_adjustments` | รายละเอียดการปรับยอด: ก่อน/หลัง/ผลต่าง/เหตุผล | `qty_after ≠ qty_before`; reason_code ใน list; reason ≥ 3 ตัวอักษร |
+| `stock_counts` | หัวการตรวจนับ ต่อคลังหรือ subtree ของ location | `count_no` unique; **เปิดนับซ้อนใน scope เดียวกันไม่ได้** (partial unique); POSTED ต้องมีผู้โพสต์ |
+| `stock_count_items` | ยอดระบบ (snapshot) vs ยอดนับ + ผลต่าง (generated) | unique ต่อ (count, product, location) หรือ (count, asset) |
+
+### 2.5 Asset
+
+| Table | หน้าที่ | Key constraints |
+|---|---|---|
+| `assets` | ทรัพย์สินรายชิ้น: asset code, serial, QR, สถานะ, สภาพ, ตำแหน่ง/ผู้ถือ, ประกัน, จำหน่าย | `asset_code`, `qr_code`, `barcode` unique; unique `(product_id, serial_number)`; CHECK ความสอดคล้องสถานะ (IN_STOCK ⇒ มี location ไม่มี holder, ASSIGNED ⇒ มี holder ไม่มี location, DISPOSED ⇔ `disposed_at`); trigger: product ต้อง SERIALIZED |
+| `asset_assignments` | การจ่าย/คืนต่อครั้ง ผูกเอกสาร STOCK_OUT/RETURN | **partial unique `(asset_id) WHERE returned_at IS NULL` → 1 asset มีผู้ถือได้คนเดียว** |
+| `asset_repairs` *(เพิ่ม)* | ใบส่งซ่อม ค่าซ่อม ผลซ่อม เคลมประกัน | งานซ่อมเปิดได้ 1 รายการต่อ asset |
+| `asset_history` | timeline ทุกเหตุการณ์ (append-only) | trigger immutable |
+
+### 2.6 Cross-cutting
+
+| Table | หน้าที่ | Key constraints |
+|---|---|---|
+| `audit_logs` | ใคร ทำอะไร กับอะไร เมื่อไร ค่าเดิม/ค่าใหม่ IP request_id | append-only trigger |
+| `attachments` | ไฟล์แนบ polymorphic → Supabase Storage | unique `(bucket, storage_path)`; MIME allowlist; ≤ 20 MB; SHA-256 format |
+| `system_settings` | key/value jsonb | `key` unique |
+
+### 2.7 Views
+
+| View | ใช้ทำ |
+|---|---|
+| `v_stock_reconciliation` | ต้องว่างเสมอ — ยอด balance ≠ ผลรวม ledger (health check + integration test) |
+| `v_asset_balance_mismatch` | ต้องว่างเสมอ — balance ของ SERIALIZED ≠ จำนวน asset ที่อยู่ใน slot (IN_STOCK + IN_REPAIR + DAMAGED) |
+| `v_product_stock_summary` | ยอดรวมทุกคลัง + สถานะ LOW_STOCK / OUT_OF_STOCK |
+
+## 3. Stock Integrity Design (Business Rules → Mechanism)
+
+| Business Rule | Service layer | Database layer |
+|---|---|---|
+| ห้าม Stock ติดลบ | ตรวจยอดหลังล็อกแถว, ตอบ `409 INSUFFICIENT_STOCK` | `chk_balance_non_negative` + `fn_ledger_apply` raise |
+| ทุกการเคลื่อนไหวสร้าง Ledger | StockEngine เป็นทางเดียวที่โพสต์ | balance เขียนได้จาก ledger trigger เท่านั้น (`fn_balance_guard`) |
+| ห้ามแก้ Ledger ที่ POSTED | ไม่มี endpoint แก้ไข | `trg_ledger_immutable` (UPDATE/DELETE/TRUNCATE) |
+| ยกเลิกด้วย Reversal | `POST /transactions/:id/reverse` สร้างเอกสารกลับทิศ | `reversal_of_id UNIQUE`, header guard อนุญาตเฉพาะ `POSTED→REVERSED` |
+| ป้องกัน Duplicate | `Idempotency-Key` header | `idempotency_key UNIQUE`, `uq_ledger_item_side` |
+| Database Transaction | `withTransaction()` ครอบทั้งเอกสาร | ledger trigger อยู่ในธุรกรรมเดียวกัน |
+| Row-Level Locking | `SELECT … FOR UPDATE` เรียงลำดับคงที่ | trigger ล็อกแถว balance อีกชั้น |
+| Balance = Ledger | job ตรวจทุกคืน + health endpoint | `v_stock_reconciliation` |
+| 1 Asset 1 ผู้ถือ | ล็อก asset row + ตรวจสถานะ IN_STOCK | `uq_asset_open_assignment`, `chk_asset_assigned` |
+| Transfer atomic | ledger OUT + IN ในธุรกรรมเดียว | composite FK slot/warehouse |
+| Decimal | `Decimal.js`, API รับ/ส่ง decimal เป็น string | `NUMERIC` ทั้งหมด |
+| Audit Log | `AuditInterceptor` + StockEngine | `audit_logs` append-only |
+
+### Costing (Moving Weighted Average per Slot)
+
+```
+IN  : new_value = old_value + qty × unit_cost
+      avg_cost  = new_value / new_qty
+OUT : value_out = qty × avg_cost   (ถ้าออกหมด: value_out = old_value ทั้งหมด ป้องกันเศษสะสม)
+TRANSFER : OUT ที่ต้นทางด้วย avg ต้นทาง → IN ที่ปลายทางด้วย unit_cost เดียวกัน
+RETURN   : IN ด้วย unit_cost ของรายการเบิกเดิม (ledger OUT ของ reference_item_id)
+REVERSAL : กลับทิศทุกแถว ledger ของเอกสารเดิมด้วย unit_cost เดิม
+```
+
+### Document Numbering
+
+| ประเภท | Prefix | ตัวอย่าง |
+|---|---|---|
+| STOCK_IN | RCV | RCV-202612-00001 |
+| STOCK_OUT | ISS | ISS-202612-00001 |
+| TRANSFER | TRF | TRF-202612-00001 |
+| RETURN | RTN | RTN-202612-00001 |
+| ADJUSTMENT | ADJ | ADJ-202612-00001 |
+| COUNT_ADJUSTMENT | CNA | CNA-202612-00001 |
+| REVERSAL | REV | REV-202612-00001 |
+| Stock count | CNT | CNT-202612-00001 |
+| Asset repair | RPR | RPR-202612-00001 |
+| Asset code | AST | AST-000001 (ไม่รีเซ็ตรายเดือน) |
+
+## 4. Index Strategy
+
+| Query pattern | Index |
+|---|---|
+| ค้นหาสินค้าชื่อไทย/อังกฤษ/SKU แบบ partial | GIN trigram `products.name`, `name_th`, `sku` |
+| ยอดสินค้าในคลัง | `stock_balances(warehouse_id, product_id)` |
+| สินค้าใน Slot | `stock_balances(location_id) WHERE quantity > 0` |
+| Stock card / movement report | `stock_ledger(product_id, posted_at DESC)`, `(location_id, …)`, `(warehouse_id, …)` |
+| รายการเอกสารตามประเภท/วัน | `stock_transactions(transaction_type, transaction_date DESC)` |
+| ประวัติการเบิกของพนักงาน | `stock_transactions(requester_id, transaction_date DESC)`, `asset_assignments(assignee_id, assigned_at DESC)` |
+| Location subtree | `warehouse_locations(path text_pattern_ops)` → `WHERE path LIKE '/zone/rack/%'` |
+| Asset ใกล้หมดประกัน | `assets(warranty_end) WHERE status NOT IN ('DISPOSED','LOST')` |
+| Audit lookup | `audit_logs(entity_type, entity_id, occurred_at DESC)` |
+
+## 5. Migration Plan (Phase 2)
+
+Tool: **node-pg-migrate** (SQL-first, ควบคุม trigger/partial index ได้เต็มที่)
+
+```
+backend/src/database/migrations/
+  0001_extensions_and_enums.sql
+  0002_identity.sql                 roles, departments, users
+  0003_master_data.sql              categories, units, suppliers, products
+  0004_warehouses_locations.sql     warehouses, user_warehouse_access, warehouse_locations + trigger
+  0005_document_sequences.sql
+  0006_stock_transactions.sql       headers, items, guards
+  0007_stock_balances_ledger.sql    balances, ledger, apply/guard triggers
+  0008_stock_counts_adjustments.sql
+  0009_assets.sql                   assets, assignments, repairs, history + deferred FKs
+  0010_audit_attachments_settings.sql
+  0011_views.sql
+```
+
+ทุก migration มี `up`/`down`, รันใน CI กับ PostgreSQL 16 container แล้วรัน `schema-verification.sql` ซ้ำ

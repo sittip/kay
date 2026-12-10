@@ -1,0 +1,64 @@
+# 07 — Development Roadmap
+
+หลักการ: ส่งมอบทีละ Phase — แต่ละ Phase ต้องผ่าน **Definition of Done** ก่อนเริ่ม Phase ถัดไป
+Schema (`docs/database/schema.sql`) → OpenAPI → `frontend/src/types/api.ts` เป็นสายเดียวกันตลอดโครงการ
+การเปลี่ยน schema หลัง Phase 2 ทำผ่าน migration ใหม่เท่านั้น (ไม่แก้ migration เดิม)
+
+| Phase | ขอบเขต | Deliverables | Tests / Definition of Done | ประมาณการ |
+|---|---|---|---|---|
+| **1. Analysis & Architecture** ✅ | Requirement, architecture, schema, ERD, API, workflow, wireframe | `docs/01–07`, `schema.sql`, `schema-verification.sql` | schema โหลดบน PG16, verification 20 กรณีผ่าน, concurrency 10 sessions ผ่าน | — |
+| **2. Database & Migration** | monorepo skeleton, docker-compose, migrations 0001–0011, seed | `backend/` NestJS skeleton + `database.module` (pg Pool + `withTransaction`), seed: 5 roles, แผนก, หน่วย, 5 หมวดหลัก, 2 คลัง + locations, สินค้าตัวอย่าง 30 รายการ, ผู้ใช้ทดสอบทุก role | `migrate up/down/up` สะอาด, verification SQL ผ่านใน CI, seed idempotent | 1 สัปดาห์ |
+| **3. Auth & Users** | Supabase JWT, guards, RBAC, warehouse access, audit interceptor, error filter, Swagger base | `/auth/me`, `/users`, `/roles`, warehouse-access; frontend: Vite+Tailwind+shadcn, AppShell, login, i18n th/en, route guards | unit: guards ทุก role; integration: 401/403/warehouse denied; e2e login | 1.5 สัปดาห์ |
+| **4. Master Data** | departments, categories, units, suppliers, products, image upload, Excel import/export | CRUD API + DataTable component กลาง + ProductForm + import wizard (dry-run) | integration CRUD + unique/validation; import 1,000 แถว rollback ถ้าผิดแถวเดียว | 2 สัปดาห์ |
+| **5. Warehouse & Location** | warehouses, location tree, bulk grid, QR generate/print/scan, slot contents | API + Location tree UI + QR scanner component | hierarchy rules, unique slot code, ปิดใช้งานเมื่อมีของ = 409 | 1.5 สัปดาห์ |
+| **6. Stock In / Out** | **StockEngine** (lock, costing, idempotency, numbering), Stock In (+serial → assets), Stock Out (+asset assign), attachments, inventory queries | `/stock-in`, `/stock-out`, `/inventory/*`, `/stock-transactions`, print PDF | unit: costing (Decimal); integration: เบิกเกิน 409, idempotent replay, **concurrent 50 requests**, `v_stock_reconciliation` = 0 หลังทุก test | 2.5 สัปดาห์ |
+| **7. Asset Management** | asset list/detail/history, repair, status, dispose, warranty alerts, QR labels | `/assets/*`, `/repairs/*`, UI asset detail + timeline | asset ซ้ำผู้ถือพร้อมกัน (concurrent assign) → 1 สำเร็จ; state machine ทุก transition | 1.5 สัปดาห์ |
+| **8. Transfer / Return / Adjustment / Count / Reversal** | ใช้ StockEngine เดิม | `/transfers`, `/returns`, `/adjustments`, `/stock-counts/*`, `/reverse` | transfer atomic (ล้มกลางทาง = ไม่มีอะไรเปลี่ยน), คืนเกิน 409, reverse ซ้ำ 409, deadlock test (โอน A→B และ B→A พร้อมกัน), count + movement ระหว่างนับ | 2.5 สัปดาห์ |
+| **9. Dashboard & Reports** | KPI, charts, 10 รายงาน, export xlsx/pdf (ฟอนต์ไทย), async export job | `/dashboard/*`, `/reports/*`, Dashboard UI | ตัวเลข dashboard = ผลจาก ledger (golden dataset), performance: รายงาน 100k ledger rows < 2s | 2 สัปดาห์ |
+| **10. Testing & Deployment** | hardening, security review, load test, backup/restore drill, CI/CD, docs | Dockerfiles (multi-stage, non-root), GitHub Actions, staging/prod, runbook, user manual (TH) | OWASP checklist, k6 load test, restore จาก backup สำเร็จ, UAT sign-off | 2 สัปดาห์ |
+
+รวมประมาณ **~19 สัปดาห์** สำหรับทีม 2–3 คน (ปรับตามทีมจริง)
+
+## Repository Layout (เป้าหมาย)
+
+```
+kay/
+├── README.md
+├── docs/                      # Phase 1 design (this folder)
+├── backend/                   # NestJS (Phase 2+)
+├── frontend/                  # React + Vite (Phase 3+)
+├── docker-compose.yml
+├── .github/workflows/ci.yml
+└── .env.example
+```
+
+## Testing Strategy
+
+| ระดับ | เครื่องมือ | ครอบคลุม |
+|---|---|---|
+| Unit | Jest | costing, validators, permission matrix, number formatting, DTO mapping |
+| Integration | Jest + Supertest + Testcontainers (PostgreSQL 16 จริง) | ทุก endpoint + ทุก business rule; หลังทุก test assert `v_stock_reconciliation` และ `v_asset_balance_mismatch` ว่าง |
+| Concurrency | Jest (Promise.all หลาย connection) | over-issue, double-assign asset, transfer ไขว้ (deadlock), idempotency race |
+| DB | `schema-verification.sql` | constraint/trigger ทุกตัว |
+| Frontend | Vitest + Testing Library | forms, tables, permission-based rendering |
+| E2E | Playwright | login → stock in → stock out → return → report |
+| Load | k6 | 50 concurrent stock-out, รายงานขนาดใหญ่ |
+
+## Risks & Mitigations
+
+| ความเสี่ยง | ผลกระทบ | การรับมือ |
+|---|---|---|
+| Deadlock เมื่อหลายเอกสารล็อกหลายแถว | request ล้ม | ล็อกเรียงลำดับคงที่ + retry อัตโนมัติ 3 ครั้งเมื่อ `40P01` |
+| ยอดไม่ตรงจาก bug | ความเชื่อมั่นข้อมูล | ledger-only write path + reconciliation view + nightly job แจ้งเตือน |
+| Import Excel ข้อมูลสกปรก | master data เสีย | dry-run + validate ทุกแถว + transaction เดียว |
+| ต้นทุนเฉลี่ยคลาดเคลื่อนจากการปัดเศษ | มูลค่าเพี้ยน | NUMERIC 4 ตำแหน่ง + ออกหมดล้างมูลค่าทั้งหมด |
+| ผู้ใช้กดซ้ำ / เน็ตหลุด | เอกสารซ้ำ | Idempotency-Key + ปุ่ม disabled |
+| ขอบเขตงานขยาย (approval, lot/expiry, PO) | เลื่อนส่งมอบ | บันทึกเป็น backlog หลัง Phase 10; schema เผื่อไว้แล้ว (`status`, `reference_doc_no`) |
+
+## Decisions to Confirm Before Phase 2
+
+1. Costing แบบ **Moving Average ต่อ Slot** — หรือต้องการ FIFO / ต่อคลัง?
+2. Employee **เบิกเองได้ (self-service)** ผ่านเว็บ — หรือให้ Warehouse Staff เป็นผู้บันทึกเท่านั้น?
+3. ต้องการ **Lot / วันหมดอายุ** สำหรับ Consumables หรือไม่?
+4. Supabase เป็น **ฐานข้อมูลหลักด้วย** (Supabase Postgres) หรือใช้ Postgres แยก (Cloud SQL/RDS) และใช้ Supabase เฉพาะ Auth/Storage?
+5. ปีที่แสดงผลเป็น **พ.ศ.** เป็นค่าเริ่มต้น?
