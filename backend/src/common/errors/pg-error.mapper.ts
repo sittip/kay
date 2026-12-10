@@ -22,6 +22,8 @@ const UNIQUE_CONSTRAINT_CODES: Record<string, ErrorCode> = {
   uq_location_full_code: 'DUPLICATE_CODE',
   uq_location_sibling_code: 'DUPLICATE_CODE',
   warehouse_locations_qr_code_key: 'DUPLICATE_CODE',
+  uq_asset_product_serial: 'DUPLICATE_SERIAL',
+  stock_transactions_idempotency_key_key: 'IDEMPOTENCY_KEY_REUSED',
 };
 
 /** HINTs raised by our triggers (check_violation) that carry their own error code. */

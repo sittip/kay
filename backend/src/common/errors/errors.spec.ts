@@ -56,6 +56,8 @@ describe('mapPgError', () => {
     expect(mapPgError(pgError('23514', { hint: 'WAREHOUSE_INACTIVE' }))?.code).toBe('WAREHOUSE_INACTIVE');
     expect(mapPgError(pgError('23505', { constraint: 'uq_location_full_code' }))?.code).toBe('DUPLICATE_CODE');
     expect(mapPgError(pgError('23505', { constraint: 'warehouses_code_key' }))?.code).toBe('DUPLICATE_CODE');
+    expect(mapPgError(pgError('23505', { constraint: 'uq_asset_product_serial' }))?.code).toBe('DUPLICATE_SERIAL');
+    expect(mapPgError(pgError('23505', { constraint: 'stock_transactions_idempotency_key_key' }))?.code).toBe('IDEMPOTENCY_KEY_REUSED');
     expect(mapPgError(pgError('23514', { hint: 'NOT_A_CODE' }))?.code).toBe('BUSINESS_RULE_VIOLATION');
     expect(mapPgError(pgError('23503'))?.code).toBe('REFERENCE_CONSTRAINT');
     expect(mapPgError(pgError('23514', { hint: 'INSUFFICIENT_STOCK' }))?.code).toBe('INSUFFICIENT_STOCK');

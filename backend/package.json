@@ -1,6 +1,6 @@
 {
   "name": "@iams/backend",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "description": "IAMS — Enterprise Inventory & Asset Management API (NestJS)",
   "private": true,
   "license": "UNLICENSED",

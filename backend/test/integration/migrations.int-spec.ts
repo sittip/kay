@@ -22,6 +22,7 @@ const EXPECTED_MIGRATIONS = [
   '0012_permission_user_read',
   '0013_master_data_integrity',
   '0014_location_integrity',
+  '0015_stock_engine',
 ];
 const EXPECTED_TABLES = [
   'asset_assignments', 'asset_history', 'asset_repairs', 'assets', 'attachments', 'audit_logs', 'categories',

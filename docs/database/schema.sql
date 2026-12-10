@@ -1231,4 +1231,13 @@ END $$;
 -- Subtree queries filter by warehouse first.
 CREATE INDEX idx_locations_wh_path ON warehouse_locations(warehouse_id, path text_pattern_ops);
 
+-- =============================================================================
+-- 13. STOCK ENGINE (Phase 6, migration 0015)
+-- =============================================================================
+ALTER TABLE stock_transactions ADD COLUMN request_hash text;
+ALTER TABLE stock_transactions ADD CONSTRAINT chk_tx_request_hash
+  CHECK (request_hash IS NULL OR request_hash ~ '^[a-f0-9]{64}$');
+CREATE INDEX idx_tx_created_by ON stock_transactions(created_by, created_at DESC);
+CREATE INDEX idx_tx_posted_at  ON stock_transactions(posted_at DESC) WHERE posted_at IS NOT NULL;
+
 COMMIT;

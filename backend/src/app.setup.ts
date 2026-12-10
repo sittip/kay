@@ -12,7 +12,7 @@ import { validationExceptionFactory } from './common/errors/validation-exception
 import type { EnvironmentVariables } from './config/env.validation';
 
 export const API_PREFIX = 'api/v1';
-export const API_VERSION = '0.5.0';
+export const API_VERSION = '0.6.0';
 
 export function buildOpenApiDocument(app: INestApplication): OpenAPIObject {
   const swaggerConfig = new DocumentBuilder()
@@ -45,8 +45,8 @@ export function configureApp(app: INestApplication): void {
   app.enableCors({
     origin: origins,
     credentials: true,
-    exposedHeaders: ['ETag', 'X-Request-Id', 'Content-Disposition', 'X-Export-Rows', 'X-Export-Truncated'],
-    allowedHeaders: ['Authorization', 'Content-Type', 'Accept-Language', 'If-Match', 'X-Request-Id'],
+    exposedHeaders: ['ETag', 'X-Request-Id', 'Content-Disposition', 'X-Export-Rows', 'X-Export-Truncated', 'Idempotent-Replay'],
+    allowedHeaders: ['Authorization', 'Content-Type', 'Accept-Language', 'If-Match', 'X-Request-Id', 'Idempotency-Key'],
   });
 
   app.setGlobalPrefix(API_PREFIX);

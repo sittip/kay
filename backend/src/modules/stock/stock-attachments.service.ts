@@ -1,0 +1,186 @@
+// File: backend/src/modules/stock/stock-attachments.service.ts
+// Files attached to stock documents (invoices, delivery notes, signed issue slips) in Supabase Storage.
+// Upload flow: request a signed upload URL -> the browser PUTs the file -> confirm: the server
+// downloads it, checks size, real type (magic bytes) and checksum, then records the attachment.
+import { Injectable, Logger } from '@nestjs/common';
+import { createHash, randomUUID } from 'node:crypto';
+import { AuditService } from '../../common/audit/audit.service';
+import type { AuthUser } from '../../common/auth/auth-user';
+import { AppException } from '../../common/errors/app-exception';
+import { DatabaseService } from '../../database/database.service';
+import { notFound } from '../master-data/shared';
+import { sanitizeFileName, sniffImageMime } from '../products/products.service';
+import { StorageService } from '../storage/storage.service';
+import { AttachmentDto, AttachmentMimeType, AttachmentUploadRequestDto, AttachmentUploadTicketDto, ConfirmAttachmentDto } from './dto/stock-document.dto';
+import { loadStockSettings, type Queryable } from './stock-rules';
+
+export const ATTACHMENT_EXT: Record<AttachmentMimeType, string> = {
+  'application/pdf': 'pdf',
+  'image/jpeg': 'jpg',
+  'image/png': 'png',
+  'image/webp': 'webp',
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': 'xlsx',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document': 'docx',
+};
+const MIME_BY_EXT = Object.fromEntries(Object.entries(ATTACHMENT_EXT).map(([mime, ext]) => [ext, mime])) as Record<string, AttachmentMimeType>;
+const DOWNLOAD_URL_TTL_SECONDS = 600;
+const MAX_ATTACHMENTS_PER_DOCUMENT = 20;
+
+/** Detects the real file type from its first bytes; Office files are ZIP containers, told apart by extension. */
+export function sniffAttachmentMime(data: Uint8Array, ext: string): AttachmentMimeType | null {
+  const image = sniffImageMime(data);
+  if (image) return image;
+  if (data.length >= 5 && Buffer.from(data.subarray(0, 5)).toString('latin1') === '%PDF-') return 'application/pdf';
+  const isZip = data.length >= 4 && data[0] === 0x50 && data[1] === 0x4b && data[2] === 0x03 && data[3] === 0x04;
+  if (isZip && (ext === 'xlsx' || ext === 'docx')) return MIME_BY_EXT[ext];
+  return null;
+}
+
+interface AttachmentRow {
+  id: string;
+  storage_path: string;
+  file_name: string;
+  mime_type: string;
+  size_bytes: string;
+  checksum_sha256: string;
+  description: string | null;
+  uploaded_at: Date;
+  uploaded_by: string;
+  uploaded_by_name: string;
+}
+
+export interface DocumentRef {
+  id: string;
+  warehouseId: string;
+  transactionNo: string;
+}
+
+@Injectable()
+export class StockAttachmentsService {
+  private readonly logger = new Logger(StockAttachmentsService.name);
+
+  constructor(
+    private readonly db: DatabaseService,
+    private readonly storage: StorageService,
+    private readonly audit: AuditService,
+  ) {}
+
+  async listFor(transactionId: string): Promise<AttachmentDto[]> {
+    const { rows } = await this.db.query<AttachmentRow>(
+      `SELECT a.id, a.storage_path, a.file_name, a.mime_type, a.size_bytes::text AS size_bytes, a.checksum_sha256, a.description,
+              a.uploaded_at, a.uploaded_by, u.full_name AS uploaded_by_name
+         FROM attachments a JOIN users u ON u.id = a.uploaded_by
+        WHERE a.entity_type = 'STOCK_TRANSACTION' AND a.entity_id = $1 AND a.deleted_at IS NULL
+        ORDER BY a.uploaded_at, a.id`,
+      [transactionId],
+    );
+    return Promise.all(rows.map(async (r) => ({
+      id: r.id,
+      fileName: r.file_name,
+      mimeType: r.mime_type,
+      sizeBytes: Number(r.size_bytes),
+      checksumSha256: r.checksum_sha256,
+      description: r.description,
+      uploadedAt: r.uploaded_at.toISOString(),
+      uploadedById: r.uploaded_by,
+      uploadedByName: r.uploaded_by_name,
+      downloadUrl: await this.downloadUrl(r.storage_path),
+    })));
+  }
+
+  async requestUpload(doc: DocumentRef, dto: AttachmentUploadRequestDto): Promise<AttachmentUploadTicketDto> {
+    const settings = await loadStockSettings(this.db);
+    if (dto.sizeBytes > settings.attachmentMaxBytes) throw new AppException('PAYLOAD_TOO_LARGE', { details: { maxBytes: settings.attachmentMaxBytes } });
+    await this.assertRoom(doc.id);
+    const storagePath = `STOCK_TRANSACTION/${doc.id}/${randomUUID()}.${ATTACHMENT_EXT[dto.mimeType]}`;
+    const { uploadUrl } = await this.storage.createSignedUploadUrl(storagePath);
+    return { uploadUrl, storagePath, bucket: this.storage.bucket, mimeType: dto.mimeType };
+  }
+
+  async confirm(actor: AuthUser, doc: DocumentRef, dto: ConfirmAttachmentDto): Promise<AttachmentDto> {
+    const match = new RegExp(
+      `^STOCK_TRANSACTION/${doc.id}/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\\.(pdf|jpg|png|webp|xlsx|docx)$`,
+    ).exec(dto.storagePath);
+    if (!match) throw new AppException('INVALID_FILE', { details: { reason: 'INVALID_PATH' } });
+    const settings = await loadStockSettings(this.db);
+    const data = await this.storage.download(dto.storagePath, settings.attachmentMaxBytes);
+    if (!data || data.length === 0) throw new AppException('INVALID_FILE', { details: { reason: 'NOT_UPLOADED' } });
+    const mime = sniffAttachmentMime(data, match[1]);
+    if (!mime || ATTACHMENT_EXT[mime] !== match[1]) {
+      await this.storage.remove([dto.storagePath]);
+      throw new AppException('INVALID_FILE', { details: { reason: 'TYPE_MISMATCH' } });
+    }
+    const checksum = createHash('sha256').update(data).digest('hex');
+
+    const id = await this.db.withTransaction(async (client) => {
+      // Serialise uploads per document so the per-document limit holds.
+      await client.query('SELECT id FROM stock_transactions WHERE id = $1 FOR NO KEY UPDATE', [doc.id]);
+      await this.assertRoom(doc.id, client);
+      const { rows } = await client.query<{ id: string }>(
+        `INSERT INTO attachments (entity_type, entity_id, bucket, storage_path, file_name, mime_type, size_bytes, checksum_sha256, description, uploaded_by)
+         VALUES ('STOCK_TRANSACTION', $1, $2, $3, $4, $5, $6, $7, $8, $9)
+         RETURNING id`,
+        [doc.id, this.storage.bucket, dto.storagePath, sanitizeFileName(dto.fileName), mime, data.length, checksum, dto.description ?? null, actor.id],
+      );
+      await this.audit.record(
+        {
+          action: 'STOCK_TRANSACTION.ATTACH',
+          entityType: 'stock_transactions',
+          entityId: doc.id,
+          warehouseId: doc.warehouseId,
+          newValues: { attachmentId: rows[0].id, transactionNo: doc.transactionNo, fileName: dto.fileName, mimeType: mime, sizeBytes: data.length, checksum },
+          actorId: actor.id,
+        },
+        client,
+      );
+      return rows[0].id;
+    });
+    const attachment = (await this.listFor(doc.id)).find((a) => a.id === id);
+    if (!attachment) throw notFound('attachment', id);
+    return attachment;
+  }
+
+  /** Soft delete: the stored object is kept as evidence; the row disappears from the document. */
+  async remove(actor: AuthUser, doc: DocumentRef, attachmentId: string): Promise<void> {
+    await this.db.withTransaction(async (client) => {
+      const { rows } = await client.query<{ id: string; file_name: string; storage_path: string }>(
+        `UPDATE attachments SET deleted_at = now(), deleted_by = $3
+          WHERE id = $1 AND entity_type = 'STOCK_TRANSACTION' AND entity_id = $2 AND deleted_at IS NULL
+          RETURNING id, file_name, storage_path`,
+        [attachmentId, doc.id, actor.id],
+      );
+      if (!rows[0]) throw notFound('attachment', attachmentId);
+      await this.audit.record(
+        {
+          action: 'STOCK_TRANSACTION.DETACH',
+          entityType: 'stock_transactions',
+          entityId: doc.id,
+          warehouseId: doc.warehouseId,
+          oldValues: { attachmentId, transactionNo: doc.transactionNo, fileName: rows[0].file_name, storagePath: rows[0].storage_path },
+          actorId: actor.id,
+        },
+        client,
+      );
+    });
+  }
+
+  private async assertRoom(transactionId: string, client: Queryable = this.db): Promise<void> {
+    const { rows } = await client.query<{ n: number }>(
+      `SELECT count(*)::int AS n FROM attachments WHERE entity_type = 'STOCK_TRANSACTION' AND entity_id = $1 AND deleted_at IS NULL`,
+      [transactionId],
+    );
+    if (rows[0].n >= MAX_ATTACHMENTS_PER_DOCUMENT) {
+      throw new AppException('BUSINESS_RULE_VIOLATION', { details: { reason: 'TOO_MANY_ATTACHMENTS', max: MAX_ATTACHMENTS_PER_DOCUMENT } });
+    }
+  }
+
+  private async downloadUrl(path: string): Promise<string | null> {
+    if (!this.storage.isConfigured()) return null;
+    try {
+      return await this.storage.createSignedUrl(path, DOWNLOAD_URL_TTL_SECONDS);
+    } catch (err) {
+      this.logger.warn(`Could not sign ${path}: ${(err as Error).message}`);
+      return null;
+    }
+  }
+}

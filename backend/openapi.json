@@ -4400,12 +4400,969 @@
           "Products"
         ]
       }
+    },
+    "/api/v1/stock-in": {
+      "post": {
+        "description": "Creates and posts a STOCK_IN document (RCV-YYYYMM-NNNNN). Serialized products need one serial number per unit and create IN_STOCK assets. Balances use the moving weighted average per product per slot.",
+        "operationId": "StockInController_create",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Client-generated key (UUID recommended, 8-100 chars of A-Z a-z 0-9 . _ : -), new for every document. Re-sending the same request with the same key returns the original document (200, Idempotent-Replay: true) instead of posting twice.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateStockInDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Posted (200 with Idempotent-Replay: true when replayed)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StockTransactionDetailDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN / WAREHOUSE_ACCESS_DENIED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "DUPLICATE_SERIAL / SLOT_CAPACITY_EXCEEDED / IDEMPOTENCY_KEY_REUSED / WAREHOUSE_INACTIVE / LOCATION_INACTIVE",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "DOCUMENT_DATE_OUT_OF_RANGE / INACTIVE_REFERENCE",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Receive goods into slots (posted immediately)",
+        "tags": [
+          "Stock In"
+        ]
+      }
+    },
+    "/api/v1/stock-out": {
+      "post": {
+        "description": "Creates and posts a STOCK_OUT document (ISS-YYYYMM-NNNNN). Quantity lines name the slot to issue from; serialized lines name the asset, which becomes ASSIGNED to the requester. Stock can never go negative (409 INSUFFICIENT_STOCK with the shortages). Employees with stock.out.self may only issue to themselves.",
+        "operationId": "StockOutController_create",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Client-generated key (UUID recommended, 8-100 chars of A-Z a-z 0-9 . _ : -), new for every document. Re-sending the same request with the same key returns the original document (200, Idempotent-Replay: true) instead of posting twice.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateStockOutDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Posted (200 with Idempotent-Replay: true when replayed)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StockTransactionDetailDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN / WAREHOUSE_ACCESS_DENIED / SELF_SERVICE_ONLY / SELF_SERVICE_DISABLED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "INSUFFICIENT_STOCK / ASSET_NOT_AVAILABLE / IDEMPOTENCY_KEY_REUSED / WAREHOUSE_INACTIVE",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "DOCUMENT_DATE_OUT_OF_RANGE / INACTIVE_REFERENCE",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Issue goods to an employee (posted immediately)",
+        "tags": [
+          "Stock Out"
+        ]
+      }
+    },
+    "/api/v1/stock-transactions": {
+      "get": {
+        "operationId": "StockTransactionsController_list",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "sort",
+            "required": false,
+            "in": "query",
+            "description": "field:dir[,field:dir] e.g. fullName:asc,createdAt:desc",
+            "schema": {
+              "example": "fullName:asc",
+              "type": "string"
+            }
+          },
+          {
+            "name": "search",
+            "required": false,
+            "in": "query",
+            "description": "Free-text search",
+            "schema": {
+              "maxLength": 100,
+              "type": "string"
+            }
+          },
+          {
+            "name": "type",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/TransactionType"
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/TransactionStatus"
+            }
+          },
+          {
+            "name": "warehouseId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "requesterId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "productId",
+            "required": false,
+            "in": "query",
+            "description": "Documents with a line for this product",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "dateFrom",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "name": "dateTo",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "name": "mine",
+            "required": false,
+            "in": "query",
+            "description": "Only documents I created or requested",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/StockTransactionDto"
+                      }
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/PageMetaDto"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Stock documents: those of the warehouses I can view, plus the ones I created or requested",
+        "tags": [
+          "Stock Documents"
+        ]
+      }
+    },
+    "/api/v1/stock-transactions/{id}": {
+      "get": {
+        "operationId": "StockTransactionsController_findOne",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StockTransactionDetailDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Document with lines and attachments (also used by the print view)",
+        "tags": [
+          "Stock Documents"
+        ]
+      }
+    },
+    "/api/v1/stock-transactions/{id}/attachments": {
+      "get": {
+        "operationId": "StockTransactionsController_listAttachments",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AttachmentDto"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Attachments with short-lived download URLs",
+        "tags": [
+          "Stock Documents"
+        ]
+      },
+      "post": {
+        "operationId": "StockTransactionsController_confirmAttachment",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfirmAttachmentDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AttachmentDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Confirm an uploaded file (size, real type and checksum are verified)",
+        "tags": [
+          "Stock Documents"
+        ]
+      }
+    },
+    "/api/v1/stock-transactions/{id}/attachments/upload-url": {
+      "post": {
+        "operationId": "StockTransactionsController_requestUpload",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AttachmentUploadRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AttachmentUploadTicketDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Signed upload URL for a new attachment (PDF, image, xlsx, docx; max 20 MB)",
+        "tags": [
+          "Stock Documents"
+        ]
+      }
+    },
+    "/api/v1/stock-transactions/{id}/attachments/{attachmentId}": {
+      "delete": {
+        "operationId": "StockTransactionsController_removeAttachment",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "attachmentId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Remove an attachment (soft delete, kept for audit)",
+        "tags": [
+          "Stock Documents"
+        ]
+      }
+    },
+    "/api/v1/inventory/balances": {
+      "get": {
+        "operationId": "InventoryController_balances",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "sort",
+            "required": false,
+            "in": "query",
+            "description": "field:dir[,field:dir] e.g. fullName:asc,createdAt:desc",
+            "schema": {
+              "example": "fullName:asc",
+              "type": "string"
+            }
+          },
+          {
+            "name": "search",
+            "required": false,
+            "in": "query",
+            "description": "Free-text search",
+            "schema": {
+              "maxLength": 100,
+              "type": "string"
+            }
+          },
+          {
+            "name": "warehouseId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "locationId",
+            "required": false,
+            "in": "query",
+            "description": "A location: balances in it and everything below it",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "productId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "categoryId",
+            "required": false,
+            "in": "query",
+            "description": "Category and its sub-categories",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "itemType",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/ItemType"
+            }
+          },
+          {
+            "name": "includeZero",
+            "required": false,
+            "in": "query",
+            "description": "Include empty balances (quantity 0); default false",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/InventoryBalanceDto"
+                      }
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/PageMetaDto"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN / WAREHOUSE_ACCESS_DENIED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Balances per product per slot in the warehouses I can view",
+        "tags": [
+          "Inventory"
+        ]
+      }
+    },
+    "/api/v1/inventory/availability": {
+      "get": {
+        "operationId": "InventoryController_availability",
+        "parameters": [
+          {
+            "name": "productId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "warehouseId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AvailabilityDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN / WAREHOUSE_ACCESS_DENIED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "What can be issued: slots with stock and IN_STOCK assets of a product in a warehouse",
+        "tags": [
+          "Inventory"
+        ]
+      }
+    },
+    "/api/v1/inventory/ledger": {
+      "get": {
+        "operationId": "InventoryController_ledger",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "sort",
+            "required": false,
+            "in": "query",
+            "description": "field:dir[,field:dir] e.g. fullName:asc,createdAt:desc",
+            "schema": {
+              "example": "fullName:asc",
+              "type": "string"
+            }
+          },
+          {
+            "name": "search",
+            "required": false,
+            "in": "query",
+            "description": "Free-text search",
+            "schema": {
+              "maxLength": 100,
+              "type": "string"
+            }
+          },
+          {
+            "name": "warehouseId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "productId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "locationId",
+            "required": false,
+            "in": "query",
+            "description": "Exact slot",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "transactionId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "transactionType",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/TransactionType"
+            }
+          },
+          {
+            "name": "dateFrom",
+            "required": false,
+            "in": "query",
+            "description": "Posted on or after (Asia/Bangkok)",
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "name": "dateTo",
+            "required": false,
+            "in": "query",
+            "description": "Posted on or before (Asia/Bangkok)",
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/LedgerEntryDto"
+                      }
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/PageMetaDto"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN / WAREHOUSE_ACCESS_DENIED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Stock ledger (append-only), newest first",
+        "tags": [
+          "Inventory"
+        ]
+      }
     }
   },
   "info": {
     "title": "IAMS API",
     "description": "Enterprise Inventory & Asset Management System — REST API.\n\nAuthenticate with a Supabase access token: `Authorization: Bearer <token>`. Errors are `{ statusCode, code, message, details?, requestId }`; `message` follows `Accept-Language` (th default, en).",
-    "version": "0.5.0",
+    "version": "0.6.0",
     "contact": {}
   },
   "tags": [],
@@ -4468,6 +5425,13 @@
               "INVALID_STATE",
               "BUSINESS_RULE_VIOLATION",
               "INSUFFICIENT_STOCK",
+              "IDEMPOTENCY_KEY_REUSED",
+              "ASSET_NOT_AVAILABLE",
+              "DUPLICATE_SERIAL",
+              "SLOT_CAPACITY_EXCEEDED",
+              "DOCUMENT_DATE_OUT_OF_RANGE",
+              "SELF_SERVICE_ONLY",
+              "SELF_SERVICE_DISABLED",
               "CANNOT_MODIFY_SELF",
               "LAST_SUPER_ADMIN",
               "SUPER_ADMIN_PERMISSIONS_LOCKED",
@@ -8137,6 +9101,1186 @@
         "required": [
           "storagePath",
           "fileName"
+        ]
+      },
+      "StockInLineDto": {
+        "type": "object",
+        "properties": {
+          "productId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "toLocationId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Active SLOT in the document warehouse"
+          },
+          "quantity": {
+            "type": "string",
+            "example": "10",
+            "description": "Decimal string > 0; whole numbers unless the unit allows decimals"
+          },
+          "unitCost": {
+            "type": "string",
+            "example": "1250.50",
+            "description": "Cost per unit (decimal string >= 0)"
+          },
+          "serialNumbers": {
+            "description": "SERIALIZED products: exactly `quantity` unique serial numbers",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "warrantyEnd": {
+            "type": "string",
+            "format": "date",
+            "nullable": true,
+            "description": "SERIALIZED: warranty end (default: receipt date + product warranty months)"
+          },
+          "remarks": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "productId",
+          "toLocationId",
+          "quantity",
+          "unitCost"
+        ]
+      },
+      "CreateStockInDto": {
+        "type": "object",
+        "properties": {
+          "warehouseId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "transactionDate": {
+            "type": "string",
+            "format": "date",
+            "description": "Document date (Asia/Bangkok); default today. May be back-dated by stock.allow_backdate_days"
+          },
+          "supplierId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "referenceDocNo": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 100,
+            "description": "PO / invoice / delivery note no."
+          },
+          "remarks": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 1000
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StockInLineDto"
+            }
+          }
+        },
+        "required": [
+          "warehouseId",
+          "lines"
+        ]
+      },
+      "TransactionStatus": {
+        "type": "string",
+        "enum": [
+          "DRAFT",
+          "POSTED",
+          "REVERSED",
+          "CANCELLED"
+        ]
+      },
+      "StockTransactionItemDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "lineNo": {
+            "type": "number"
+          },
+          "productId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "sku": {
+            "type": "string"
+          },
+          "productName": {
+            "type": "string"
+          },
+          "productNameTh": {
+            "type": "string",
+            "nullable": true
+          },
+          "trackingType": {
+            "type": "string",
+            "enum": [
+              "QUANTITY",
+              "SERIALIZED"
+            ]
+          },
+          "unitCode": {
+            "type": "string"
+          },
+          "unitName": {
+            "type": "string",
+            "nullable": true
+          },
+          "assetId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid"
+          },
+          "assetCode": {
+            "type": "string",
+            "nullable": true
+          },
+          "serialNumber": {
+            "type": "string",
+            "nullable": true
+          },
+          "fromLocationId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid"
+          },
+          "fromLocationCode": {
+            "type": "string",
+            "nullable": true
+          },
+          "toLocationId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid"
+          },
+          "toLocationCode": {
+            "type": "string",
+            "nullable": true
+          },
+          "quantity": {
+            "type": "string",
+            "description": "Decimal string"
+          },
+          "unitCost": {
+            "type": "string",
+            "description": "Decimal string"
+          },
+          "totalCost": {
+            "type": "string",
+            "description": "Decimal string"
+          },
+          "expectedReturnAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date"
+          },
+          "remarks": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "lineNo",
+          "productId",
+          "sku",
+          "productName",
+          "productNameTh",
+          "trackingType",
+          "unitCode",
+          "unitName",
+          "assetId",
+          "assetCode",
+          "serialNumber",
+          "fromLocationId",
+          "fromLocationCode",
+          "toLocationId",
+          "toLocationCode",
+          "quantity",
+          "unitCost",
+          "totalCost",
+          "expectedReturnAt",
+          "remarks"
+        ]
+      },
+      "AttachmentDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "fileName": {
+            "type": "string"
+          },
+          "mimeType": {
+            "type": "string",
+            "enum": [
+              "application/pdf",
+              "image/jpeg",
+              "image/png",
+              "image/webp",
+              "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+              "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+            ]
+          },
+          "sizeBytes": {
+            "type": "number"
+          },
+          "checksumSha256": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string",
+            "nullable": true
+          },
+          "uploadedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "uploadedById": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "uploadedByName": {
+            "type": "string"
+          },
+          "downloadUrl": {
+            "type": "string",
+            "nullable": true,
+            "description": "Short-lived download URL (null when storage is not configured)"
+          }
+        },
+        "required": [
+          "id",
+          "fileName",
+          "mimeType",
+          "sizeBytes",
+          "checksumSha256",
+          "description",
+          "uploadedAt",
+          "uploadedById",
+          "uploadedByName",
+          "downloadUrl"
+        ]
+      },
+      "StockWarningDto": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "example": "SLOT_CAPACITY_EXCEEDED"
+          },
+          "lines": {
+            "description": "Request line indexes (0-based)",
+            "type": "array",
+            "items": {
+              "type": "number"
+            }
+          },
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "lines",
+          "message"
+        ]
+      },
+      "StockTransactionDetailDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "transactionNo": {
+            "type": "string",
+            "example": "RCV-202612-00012"
+          },
+          "type": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/TransactionType"
+              }
+            ]
+          },
+          "status": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/TransactionStatus"
+              }
+            ]
+          },
+          "transactionDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "warehouseId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "warehouseCode": {
+            "type": "string"
+          },
+          "warehouseName": {
+            "type": "string"
+          },
+          "warehouseNameTh": {
+            "type": "string",
+            "nullable": true
+          },
+          "supplierId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid"
+          },
+          "supplierCode": {
+            "type": "string",
+            "nullable": true
+          },
+          "supplierName": {
+            "type": "string",
+            "nullable": true
+          },
+          "referenceDocNo": {
+            "type": "string",
+            "nullable": true
+          },
+          "requesterId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid"
+          },
+          "requesterName": {
+            "type": "string",
+            "nullable": true
+          },
+          "requesterEmployeeCode": {
+            "type": "string",
+            "nullable": true
+          },
+          "departmentId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid"
+          },
+          "departmentCode": {
+            "type": "string",
+            "nullable": true
+          },
+          "departmentName": {
+            "type": "string",
+            "nullable": true
+          },
+          "issuedById": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid"
+          },
+          "issuedByName": {
+            "type": "string",
+            "nullable": true
+          },
+          "purpose": {
+            "type": "string",
+            "nullable": true
+          },
+          "remarks": {
+            "type": "string",
+            "nullable": true
+          },
+          "totalQuantity": {
+            "type": "string",
+            "description": "Decimal string"
+          },
+          "totalValue": {
+            "type": "string",
+            "description": "Decimal string (sum of line costs)"
+          },
+          "lineCount": {
+            "type": "number"
+          },
+          "postedAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          },
+          "postedByName": {
+            "type": "string",
+            "nullable": true
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "createdById": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "createdByName": {
+            "type": "string"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StockTransactionItemDto"
+            }
+          },
+          "attachments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AttachmentDto"
+            }
+          },
+          "canManageAttachments": {
+            "type": "boolean",
+            "description": "Caller may add / remove attachments"
+          },
+          "warnings": {
+            "description": "Only on the create response (e.g. capacity exceeded in WARN mode)",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StockWarningDto"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "transactionNo",
+          "type",
+          "status",
+          "transactionDate",
+          "warehouseId",
+          "warehouseCode",
+          "warehouseName",
+          "warehouseNameTh",
+          "supplierId",
+          "supplierCode",
+          "supplierName",
+          "referenceDocNo",
+          "requesterId",
+          "requesterName",
+          "requesterEmployeeCode",
+          "departmentId",
+          "departmentCode",
+          "departmentName",
+          "issuedById",
+          "issuedByName",
+          "purpose",
+          "remarks",
+          "totalQuantity",
+          "totalValue",
+          "lineCount",
+          "postedAt",
+          "postedByName",
+          "createdAt",
+          "createdById",
+          "createdByName",
+          "items",
+          "attachments",
+          "canManageAttachments",
+          "warnings"
+        ]
+      },
+      "StockOutLineDto": {
+        "type": "object",
+        "properties": {
+          "productId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "fromLocationId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "QUANTITY products: the SLOT to issue from"
+          },
+          "quantity": {
+            "type": "string",
+            "example": "2",
+            "description": "QUANTITY products: decimal string > 0 (SERIALIZED lines are always 1)"
+          },
+          "assetId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "SERIALIZED products: the IN_STOCK asset to hand over"
+          },
+          "expectedReturnAt": {
+            "type": "string",
+            "format": "date",
+            "nullable": true,
+            "description": "SERIALIZED: expected return date"
+          },
+          "remarks": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "productId"
+        ]
+      },
+      "CreateStockOutDto": {
+        "type": "object",
+        "properties": {
+          "warehouseId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "transactionDate": {
+            "type": "string",
+            "format": "date",
+            "description": "Document date (Asia/Bangkok); default today"
+          },
+          "requesterId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Employee receiving the items; default: the caller"
+          },
+          "departmentId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true,
+            "description": "Default: the requester's department"
+          },
+          "purpose": {
+            "type": "string",
+            "maxLength": 500,
+            "example": "ใช้งานโครงการ ERP"
+          },
+          "referenceDocNo": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 100
+          },
+          "remarks": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 1000
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StockOutLineDto"
+            }
+          }
+        },
+        "required": [
+          "warehouseId",
+          "purpose",
+          "lines"
+        ]
+      },
+      "StockTransactionDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "transactionNo": {
+            "type": "string",
+            "example": "RCV-202612-00012"
+          },
+          "type": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/TransactionType"
+              }
+            ]
+          },
+          "status": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/TransactionStatus"
+              }
+            ]
+          },
+          "transactionDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "warehouseId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "warehouseCode": {
+            "type": "string"
+          },
+          "warehouseName": {
+            "type": "string"
+          },
+          "warehouseNameTh": {
+            "type": "string",
+            "nullable": true
+          },
+          "supplierId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid"
+          },
+          "supplierCode": {
+            "type": "string",
+            "nullable": true
+          },
+          "supplierName": {
+            "type": "string",
+            "nullable": true
+          },
+          "referenceDocNo": {
+            "type": "string",
+            "nullable": true
+          },
+          "requesterId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid"
+          },
+          "requesterName": {
+            "type": "string",
+            "nullable": true
+          },
+          "requesterEmployeeCode": {
+            "type": "string",
+            "nullable": true
+          },
+          "departmentId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid"
+          },
+          "departmentCode": {
+            "type": "string",
+            "nullable": true
+          },
+          "departmentName": {
+            "type": "string",
+            "nullable": true
+          },
+          "issuedById": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid"
+          },
+          "issuedByName": {
+            "type": "string",
+            "nullable": true
+          },
+          "purpose": {
+            "type": "string",
+            "nullable": true
+          },
+          "remarks": {
+            "type": "string",
+            "nullable": true
+          },
+          "totalQuantity": {
+            "type": "string",
+            "description": "Decimal string"
+          },
+          "totalValue": {
+            "type": "string",
+            "description": "Decimal string (sum of line costs)"
+          },
+          "lineCount": {
+            "type": "number"
+          },
+          "postedAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          },
+          "postedByName": {
+            "type": "string",
+            "nullable": true
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "createdById": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "createdByName": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "transactionNo",
+          "type",
+          "status",
+          "transactionDate",
+          "warehouseId",
+          "warehouseCode",
+          "warehouseName",
+          "warehouseNameTh",
+          "supplierId",
+          "supplierCode",
+          "supplierName",
+          "referenceDocNo",
+          "requesterId",
+          "requesterName",
+          "requesterEmployeeCode",
+          "departmentId",
+          "departmentCode",
+          "departmentName",
+          "issuedById",
+          "issuedByName",
+          "purpose",
+          "remarks",
+          "totalQuantity",
+          "totalValue",
+          "lineCount",
+          "postedAt",
+          "postedByName",
+          "createdAt",
+          "createdById",
+          "createdByName"
+        ]
+      },
+      "AttachmentUploadRequestDto": {
+        "type": "object",
+        "properties": {
+          "fileName": {
+            "type": "string",
+            "maxLength": 200,
+            "example": "invoice-0012.pdf"
+          },
+          "mimeType": {
+            "type": "string",
+            "enum": [
+              "application/pdf",
+              "image/jpeg",
+              "image/png",
+              "image/webp",
+              "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+              "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+            ]
+          },
+          "sizeBytes": {
+            "type": "number",
+            "example": 120000,
+            "description": "Size in bytes (checked again after upload)"
+          }
+        },
+        "required": [
+          "fileName",
+          "mimeType",
+          "sizeBytes"
+        ]
+      },
+      "AttachmentUploadTicketDto": {
+        "type": "object",
+        "properties": {
+          "uploadUrl": {
+            "type": "string"
+          },
+          "storagePath": {
+            "type": "string",
+            "example": "STOCK_TRANSACTION/<id>/<uuid>.pdf"
+          },
+          "bucket": {
+            "type": "string"
+          },
+          "mimeType": {
+            "type": "string",
+            "enum": [
+              "application/pdf",
+              "image/jpeg",
+              "image/png",
+              "image/webp",
+              "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+              "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+            ]
+          }
+        },
+        "required": [
+          "uploadUrl",
+          "storagePath",
+          "bucket",
+          "mimeType"
+        ]
+      },
+      "ConfirmAttachmentDto": {
+        "type": "object",
+        "properties": {
+          "storagePath": {
+            "type": "string"
+          },
+          "fileName": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "description": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 300
+          }
+        },
+        "required": [
+          "storagePath",
+          "fileName"
+        ]
+      },
+      "InventoryBalanceDto": {
+        "type": "object",
+        "properties": {
+          "productId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "sku": {
+            "type": "string"
+          },
+          "productName": {
+            "type": "string"
+          },
+          "productNameTh": {
+            "type": "string",
+            "nullable": true
+          },
+          "itemType": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ItemType"
+              }
+            ]
+          },
+          "trackingType": {
+            "type": "string",
+            "enum": [
+              "QUANTITY",
+              "SERIALIZED"
+            ]
+          },
+          "unitCode": {
+            "type": "string"
+          },
+          "unitAllowsDecimal": {
+            "type": "boolean"
+          },
+          "warehouseId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "warehouseCode": {
+            "type": "string"
+          },
+          "locationId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "locationCode": {
+            "type": "string"
+          },
+          "quantity": {
+            "type": "string",
+            "description": "Decimal string"
+          },
+          "avgCost": {
+            "type": "string",
+            "description": "Decimal string (moving average)"
+          },
+          "totalValue": {
+            "type": "string",
+            "description": "Decimal string"
+          },
+          "lastMovementAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "productId",
+          "sku",
+          "productName",
+          "productNameTh",
+          "itemType",
+          "trackingType",
+          "unitCode",
+          "unitAllowsDecimal",
+          "warehouseId",
+          "warehouseCode",
+          "locationId",
+          "locationCode",
+          "quantity",
+          "avgCost",
+          "totalValue",
+          "lastMovementAt"
+        ]
+      },
+      "AvailableSlotDto": {
+        "type": "object",
+        "properties": {
+          "locationId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "locationCode": {
+            "type": "string"
+          },
+          "locationActive": {
+            "type": "boolean"
+          },
+          "quantity": {
+            "type": "string",
+            "description": "Decimal string"
+          },
+          "avgCost": {
+            "type": "string",
+            "description": "Decimal string"
+          }
+        },
+        "required": [
+          "locationId",
+          "locationCode",
+          "locationActive",
+          "quantity",
+          "avgCost"
+        ]
+      },
+      "AvailableAssetDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "assetCode": {
+            "type": "string"
+          },
+          "serialNumber": {
+            "type": "string"
+          },
+          "condition": {
+            "type": "string"
+          },
+          "locationId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "locationCode": {
+            "type": "string"
+          },
+          "warrantyEnd": {
+            "type": "string",
+            "nullable": true,
+            "format": "date"
+          }
+        },
+        "required": [
+          "id",
+          "assetCode",
+          "serialNumber",
+          "condition",
+          "locationId",
+          "locationCode",
+          "warrantyEnd"
+        ]
+      },
+      "AvailabilityDto": {
+        "type": "object",
+        "properties": {
+          "productId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "sku": {
+            "type": "string"
+          },
+          "productName": {
+            "type": "string"
+          },
+          "productNameTh": {
+            "type": "string",
+            "nullable": true
+          },
+          "trackingType": {
+            "type": "string",
+            "enum": [
+              "QUANTITY",
+              "SERIALIZED"
+            ]
+          },
+          "unitCode": {
+            "type": "string"
+          },
+          "unitAllowsDecimal": {
+            "type": "boolean"
+          },
+          "isActive": {
+            "type": "boolean"
+          },
+          "warehouseId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "totalQuantity": {
+            "type": "string",
+            "description": "Decimal string: total on hand in the warehouse"
+          },
+          "slots": {
+            "description": "Slots with quantity > 0, largest first",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AvailableSlotDto"
+            }
+          },
+          "assets": {
+            "description": "SERIALIZED: IN_STOCK assets in the warehouse",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AvailableAssetDto"
+            }
+          }
+        },
+        "required": [
+          "productId",
+          "sku",
+          "productName",
+          "productNameTh",
+          "trackingType",
+          "unitCode",
+          "unitAllowsDecimal",
+          "isActive",
+          "warehouseId",
+          "totalQuantity",
+          "slots",
+          "assets"
+        ]
+      },
+      "LedgerEntryDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "entryNo": {
+            "type": "number",
+            "description": "Strictly increasing posting order"
+          },
+          "postedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "transactionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "transactionNo": {
+            "type": "string"
+          },
+          "transactionType": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/TransactionType"
+              }
+            ]
+          },
+          "direction": {
+            "type": "string",
+            "enum": [
+              "IN",
+              "OUT"
+            ]
+          },
+          "productId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "sku": {
+            "type": "string"
+          },
+          "productName": {
+            "type": "string"
+          },
+          "warehouseId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "warehouseCode": {
+            "type": "string"
+          },
+          "locationId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "locationCode": {
+            "type": "string"
+          },
+          "assetCode": {
+            "type": "string",
+            "nullable": true
+          },
+          "quantityChange": {
+            "type": "string",
+            "description": "Decimal string, signed"
+          },
+          "unitCost": {
+            "type": "string",
+            "description": "Decimal string"
+          },
+          "valueChange": {
+            "type": "string",
+            "description": "Decimal string, signed"
+          },
+          "balanceQtyAfter": {
+            "type": "string",
+            "description": "Decimal string"
+          },
+          "balanceValueAfter": {
+            "type": "string",
+            "description": "Decimal string"
+          },
+          "avgCostAfter": {
+            "type": "string",
+            "description": "Decimal string"
+          },
+          "createdByName": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "entryNo",
+          "postedAt",
+          "transactionId",
+          "transactionNo",
+          "transactionType",
+          "direction",
+          "productId",
+          "sku",
+          "productName",
+          "warehouseId",
+          "warehouseCode",
+          "locationId",
+          "locationCode",
+          "assetCode",
+          "quantityChange",
+          "unitCost",
+          "valueChange",
+          "balanceQtyAfter",
+          "balanceValueAfter",
+          "avgCostAfter",
+          "createdByName"
         ]
       }
     }

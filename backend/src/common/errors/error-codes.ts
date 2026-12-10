@@ -117,6 +117,37 @@ export const ERROR_DEFINITIONS = {
   INVALID_STATE: { status: 409, th: 'ไม่สามารถทำรายการได้ในสถานะปัจจุบัน', en: 'The operation is not allowed in the current state' },
   BUSINESS_RULE_VIOLATION: { status: 422, th: 'ขัดกับกฎของระบบ', en: 'Business rule violated' },
   INSUFFICIENT_STOCK: { status: 409, th: 'ยอดคงเหลือไม่พอ', en: 'Insufficient stock' },
+  IDEMPOTENCY_KEY_REUSED: {
+    status: 409,
+    th: 'Idempotency-Key นี้ถูกใช้กับคำขออื่นแล้ว กรุณาสร้างเอกสารใหม่',
+    en: 'This Idempotency-Key was already used for a different request',
+  },
+  ASSET_NOT_AVAILABLE: {
+    status: 409,
+    th: 'ทรัพย์สินนี้ไม่พร้อมเบิก (ไม่ได้อยู่ในคลังนี้หรือถูกเบิกไปแล้ว)',
+    en: 'The asset is not available for issue (not in this warehouse or already issued)',
+  },
+  DUPLICATE_SERIAL: { status: 409, th: 'Serial Number นี้มีอยู่ในระบบแล้ว', en: 'This serial number already exists' },
+  SLOT_CAPACITY_EXCEEDED: {
+    status: 409,
+    th: 'ตำแหน่งจัดเก็บมีพื้นที่ไม่พอ (ความจุ {capacity})',
+    en: 'The storage slot does not have enough capacity ({capacity})',
+  },
+  DOCUMENT_DATE_OUT_OF_RANGE: {
+    status: 422,
+    th: 'วันที่เอกสารต้องไม่เกินวันนี้และย้อนหลังได้ไม่เกิน {days} วัน',
+    en: 'The document date cannot be in the future or more than {days} day(s) in the past',
+  },
+  SELF_SERVICE_ONLY: {
+    status: 403,
+    th: 'คุณเบิกได้เฉพาะในนามของตนเองเท่านั้น',
+    en: 'You may only issue items to yourself',
+  },
+  SELF_SERVICE_DISABLED: {
+    status: 403,
+    th: 'ระบบปิดการเบิกด้วยตนเองของพนักงาน',
+    en: 'Employee self-service issuing is disabled',
+  },
   CANNOT_MODIFY_SELF: {
     status: 409,
     th: 'ไม่สามารถเปลี่ยนบทบาทหรือปิดการใช้งานบัญชีของตนเองได้',
