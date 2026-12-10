@@ -27,11 +27,17 @@ stateDiagram-v2
   IN_REPAIR --> DAMAGED : Cannot repair
   IN_STOCK --> IN_STOCK : Transfer (slot / warehouse)
   IN_STOCK --> LOST : Adjustment (LOST)
+  IN_STOCK --> DAMAGED : Mark damaged (no stock movement)
+  DAMAGED --> IN_STOCK : Mark usable (no stock movement)
+  ASSIGNED --> LOST : Reported lost by holder
+  DAMAGED --> LOST : Adjustment (LOST)
   DAMAGED --> DISPOSED : Dispose
   IN_STOCK --> DISPOSED : Dispose
   LOST --> IN_STOCK : Adjustment (FOUND)
   DISPOSED --> [*]
 ```
+
+> บังคับโดยฐานข้อมูล (migration 0016, `fn_asset_transition_allowed` + `trg_asset_status_transition`): การเปลี่ยนสถานะนอกแผนภาพถูกปฏิเสธด้วย `INVALID_ASSET_TRANSITION` แม้เขียน SQL ตรง; `DISPOSED` เป็นสถานะสุดท้าย; เข้า `IN_REPAIR` ได้เฉพาะเมื่อมีใบส่งซ่อมที่เปิดอยู่ และออกได้เมื่อปิดใบซ่อมแล้วเท่านั้น
 
 ## 5.1 Stock In (รับสินค้าจาก Supplier)
 
@@ -201,11 +207,16 @@ flowchart LR
 4. UPDATE เอกสารเดิม `POSTED → REVERSED` (trigger อนุญาตเฉพาะการเปลี่ยนนี้)
 5. audit log → COMMIT
 
-## 5.9 Asset Lifecycle: Repair & Disposal
+## 5.9 Asset Lifecycle: Repair & Disposal ✅ (Phase 7)
 
-- **ส่งซ่อม**: asset ต้องอยู่ในคลัง (IN_STOCK/DAMAGED) → `asset_repairs` OPEN → status IN_REPAIR (ยอดยังอยู่ที่ slot เดิม แต่ไม่ถูกนับเป็นพร้อมจ่าย)
-- **ซ่อมเสร็จ**: ค่าซ่อม, ผล, สภาพหลังซ่อม → IN_STOCK หรือ DAMAGED; history `REPAIR_COMPLETED`
-- **จำหน่าย**: SA/IA → ADJUSTMENT OUT (reason DATA_CORRECTION/EXPIRED…) + asset DISPOSED, `disposal_method/value/reason`, location = NULL
+ทุกการเปลี่ยนแปลงล็อกแถว asset (`FOR UPDATE`) ก่อนเสมอ — ลำดับเดียวกับการเบิก (asset → balance) จึงไม่เกิด deadlock และคำขอที่แข่งกันบน asset เดียวกัน (เบิก / ส่งซ่อม / จำหน่าย) สำเร็จได้เพียงรายการเดียว ที่เหลือได้ 409
+
+- **ส่งซ่อม** (`asset.repair` + operate): asset ต้องอยู่ในคลัง (IN_STOCK/DAMAGED) → `asset_repairs` OPEN (`RPR-YYYYMM-#####`, `status_before`) → status IN_REPAIR (ยอดยังอยู่ที่ slot เดิม แต่ไม่ถูกนับเป็นพร้อมจ่าย); history `REPAIR_SENT`
+- **ซ่อมเสร็จ**: ค่าซ่อม, ผล, สภาพหลังซ่อม → GOOD/FAIR/NEW = IN_STOCK, DAMAGED/BROKEN = DAMAGED; history `REPAIR_COMPLETED`
+- **ยกเลิกการซ่อม**: กลับเป็นสถานะก่อนส่งซ่อม (`status_before`); history `STATUS_CHANGED`
+- **แจ้งชำรุด / กลับมาใช้งานได้** (`asset.manage`): IN_STOCK ↔ DAMAGED พร้อมสภาพที่สอดคล้อง ไม่กระทบยอด
+- **จำหน่าย** (`asset.dispose` + adjust): IN_STOCK/DAMAGED → เอกสาร ADJUSTMENT OUT (`ADJ-YYYYMM-#####`, ผ่าน Stock Engine, ต้องมี `Idempotency-Key`) + `stock_adjustments` (before/after, reason DAMAGED หรือ OTHER) + asset DISPOSED, `disposal_method/value/reason`, location = NULL; history `DISPOSED`
+- **แจ้งเตือนประกัน**: `asset.warranty_alert_days` (ค่าเริ่มต้น 60) — สถานะ EXPIRING / EXPIRED ในรายการ, ตัวกรอง และ `/assets/stats`
 
 ## 5.10 Location Management
 

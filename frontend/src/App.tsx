@@ -3,6 +3,10 @@ import { Navigate, Route, Routes } from 'react-router';
 import { RequireAuth, RequirePermission } from '@/auth/guards';
 import { AppShell } from '@/components/layout/AppShell';
 import { COMING_SOON } from '@/components/layout/nav';
+import { AssetDetailPage } from '@/pages/assets/AssetDetailPage';
+import { AssetLabelsPage } from '@/pages/assets/AssetLabelsPage';
+import { AssetsPage } from '@/pages/assets/AssetsPage';
+import { RepairsPage } from '@/pages/assets/RepairsPage';
 import { LoginPage } from '@/pages/auth/LoginPage';
 import { SetPasswordPage } from '@/pages/auth/SetPasswordPage';
 import { MasterDataPage } from '@/pages/master-data/MasterDataPage';
@@ -36,6 +40,14 @@ export function App() {
           element={
             <RequirePermission any={['warehouse.read']}>
               <LabelsPage />
+            </RequirePermission>
+          }
+        />
+        <Route
+          path="assets/labels"
+          element={
+            <RequirePermission any={['asset.read']}>
+              <AssetLabelsPage />
             </RequirePermission>
           }
         />
@@ -135,6 +147,30 @@ export function App() {
             element={
               <RequirePermission any={['inventory.read', 'stock.in.create', 'stock.out.create', 'stock.out.self']}>
                 <StockDocumentPage />
+              </RequirePermission>
+            }
+          />
+          <Route
+            path="assets"
+            element={
+              <RequirePermission any={['asset.read', 'asset.read.own']}>
+                <AssetsPage />
+              </RequirePermission>
+            }
+          />
+          <Route
+            path="assets/:id"
+            element={
+              <RequirePermission any={['asset.read', 'asset.read.own']}>
+                <AssetDetailPage />
+              </RequirePermission>
+            }
+          />
+          <Route
+            path="repairs"
+            element={
+              <RequirePermission any={['asset.read']}>
+                <RepairsPage />
               </RequirePermission>
             }
           />

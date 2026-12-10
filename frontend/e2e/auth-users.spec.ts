@@ -80,8 +80,10 @@ test('an employee sees only their menus and is denied the user pages', async ({ 
   await expect(page.getByRole('link', { name: 'ผู้ใช้งาน' })).toHaveCount(0);
   await page.goto('/users');
   await expect(page.getByText('ไม่มีสิทธิ์เข้าถึง')).toBeVisible();
+  await page.goto('/repairs');
+  await expect(page.getByText('ไม่มีสิทธิ์เข้าถึง')).toBeVisible();
   await page.goto('/assets');
-  await expect(page.getByText('อยู่ระหว่างพัฒนา')).toBeVisible();
+  await expect(page.getByText('ทรัพย์สินที่คุณถือครองอยู่')).toBeVisible();
 });
 
 test('language switch to English is saved to the profile', async ({ page }) => {

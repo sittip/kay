@@ -20,7 +20,11 @@ export function StockDocumentPrintPage() {
   if (doc.error || !doc.data) return <Alert variant="error" className="m-8">{doc.error?.message ?? t('common.notFound')}</Alert>;
   const d = doc.data;
   const signatures =
-    d.type === 'STOCK_IN' ? [t('print.deliveredBy'), t('print.receivedBy'), t('print.approvedBy')] : [t('print.requester'), t('print.issuedBy'), t('print.approvedBy')];
+    d.type === 'STOCK_IN'
+      ? [t('print.deliveredBy'), t('print.receivedBy'), t('print.approvedBy')]
+      : d.type === 'STOCK_OUT'
+        ? [t('print.requester'), t('print.issuedBy'), t('print.approvedBy')]
+        : [t('print.preparedBy'), t('print.approvedBy')];
 
   return (
     <div className="min-h-screen bg-background print:bg-white">
@@ -38,7 +42,7 @@ export function StockDocumentPrintPage() {
         <header className="mb-6 flex items-start justify-between gap-4 border-b pb-4">
           <div>
             <p className="text-sm text-muted-foreground">{t('app.fullName')}</p>
-            <h1 className="text-xl font-semibold text-navy-900">{d.type === 'STOCK_IN' ? t('print.receiptTitle') : t('print.issueTitle')}</h1>
+            <h1 className="text-xl font-semibold text-navy-900">{d.type === 'STOCK_IN' ? t('print.receiptTitle') : d.type === 'STOCK_OUT' ? t('print.issueTitle') : t('print.adjustmentTitle')}</h1>
             <p className="font-mono text-lg">{d.transactionNo}</p>
           </div>
           <QrCode value={`DOC:${d.transactionNo}`} className="size-22 shrink-0" title={d.transactionNo} />

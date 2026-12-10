@@ -15,6 +15,7 @@ import {
   ShieldCheck,
   Users,
   Warehouse,
+  Wrench,
   type LucideIcon,
 } from 'lucide-react';
 import type { MessageKey } from '@/i18n/messages';
@@ -45,7 +46,8 @@ export const NAV: NavSection[] = [
       { to: '/stock-out', label: 'nav.stockOut', icon: ArrowUpFromLine, permissions: ['stock.out.create', 'stock.out.self'] },
       { to: '/stock-transactions', label: 'nav.stockDocuments', icon: FileText, permissions: ['inventory.read', 'stock.in.create', 'stock.out.create', 'stock.out.self'] },
       { to: '/transfers', label: 'nav.transfers', icon: ArrowLeftRight, permissions: ['stock.transfer.create'], phase: 8 },
-      { to: '/assets', label: 'nav.assets', icon: Laptop, permissions: ['asset.read', 'asset.read.own'], phase: 7 },
+      { to: '/assets', label: 'nav.assets', icon: Laptop, permissions: ['asset.read', 'asset.read.own'] },
+      { to: '/repairs', label: 'nav.repairs', icon: Wrench, permissions: ['asset.read'] },
       { to: '/stock-counts', label: 'nav.stockCounts', icon: ClipboardCheck, permissions: ['stock.count.manage'], phase: 8 },
       { to: '/reports', label: 'nav.reports', icon: BarChart3, permissions: ['report.read'], phase: 9 },
     ],

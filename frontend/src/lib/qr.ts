@@ -33,9 +33,15 @@ export function qrMatrix(text: string): QrMatrix {
   return { size, path: parts.join('') };
 }
 
-export type ScanResult = { kind: 'location'; payload: string; warehouseCode: string; fullCode: string } | { kind: 'code'; code: string };
+export type ScanResult =
+  | { kind: 'location'; payload: string; warehouseCode: string; fullCode: string }
+  | { kind: 'asset'; code: string }
+  | { kind: 'code'; code: string };
 
-/** Location labels carry "LOC:<warehouse>:<full code>"; anything else is treated as a product SKU / barcode. */
+/**
+ * Location labels carry "LOC:<warehouse>:<full code>", asset labels "AST:<asset code>"; anything else is a
+ * product SKU / barcode or an asset serial number.
+ */
 export function parseScan(raw: string): ScanResult | null {
   const text = raw.trim();
   if (!text) return null;
@@ -45,5 +51,7 @@ export function parseScan(raw: string): ScanResult | null {
     const fullCode = match[2].toUpperCase();
     return { kind: 'location', payload: `LOC:${warehouseCode}:${fullCode}`, warehouseCode, fullCode };
   }
+  const asset = /^AST:(\S+)$/i.exec(text);
+  if (asset) return { kind: 'asset', code: `AST:${asset[1].toUpperCase()}` };
   return { kind: 'code', code: text };
 }

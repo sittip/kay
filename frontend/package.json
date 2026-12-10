@@ -1,6 +1,6 @@
 {
   "name": "@iams/frontend",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "description": "IAMS — Enterprise Inventory & Asset Management web app (React)",
   "private": true,
   "license": "UNLICENSED",

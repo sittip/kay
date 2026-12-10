@@ -29,14 +29,19 @@ describe('sidebar navigation', () => {
     expect(paths(['master.read', 'product.read'])).not.toContain('/master-data');
   });
 
+  it('shows repairs to asset readers but not to employees', () => {
+    expect(paths(['asset.read'])).toEqual(['/', '/assets', '/repairs']);
+    expect(paths(['asset.read.own'])).toEqual(['/', '/assets']);
+  });
+
   it('shows warehouses to roles with warehouse.read only', () => {
     expect(paths(['warehouse.read'])).toContain('/warehouses');
     expect(paths(['master.read', 'product.read', 'inventory.read'])).not.toContain('/warehouses');
   });
 
   it('marks unbuilt features with their delivery phase', () => {
-    expect(COMING_SOON.every((i) => typeof i.phase === 'number' && i.phase > 6)).toBe(true);
+    expect(COMING_SOON.every((i) => typeof i.phase === 'number' && i.phase > 7)).toBe(true);
     expect(COMING_SOON.map((i) => i.to)).not.toContain('/warehouses');
-    expect(COMING_SOON.map((i) => i.to)).not.toEqual(expect.arrayContaining(['/inventory', '/stock-in', '/stock-out', '/stock-transactions']));
+    expect(COMING_SOON.map((i) => i.to)).not.toEqual(expect.arrayContaining(['/inventory', '/stock-in', '/stock-out', '/stock-transactions', '/assets', '/repairs']));
   });
 });

@@ -1,10 +1,11 @@
 // File: frontend/src/components/qr/ScanButton.tsx
-// "Scan" button: a location label opens that location in its warehouse; any other code is looked up
-// as a product SKU / barcode.
+// "Scan" button: a location label opens that location in its warehouse, an asset label (AST:...) the
+// asset; any other code is looked up as a product SKU / barcode, then as an asset serial number.
 import { ScanLine } from 'lucide-react';
 import { useState } from 'react';
 import { useNavigate } from 'react-router';
 import { toast } from 'sonner';
+import { lookupAsset } from '@/api/assets';
 import { isApiError } from '@/api/client';
 import { lookupLocation, lookupProduct } from '@/api/warehouses';
 import { useAuth } from '@/auth/AuthProvider';
@@ -30,12 +31,28 @@ export function ScanButton({ variant = 'outline', size }: Pick<ButtonProps, 'var
         const location = await lookupLocation(scan.payload);
         setOpen(false);
         navigate(`/warehouses/${location.warehouseId}?location=${location.id}`);
-      } else if (can('product.read')) {
-        const product = await lookupProduct(scan.code);
+        return;
+      }
+      const canAssets = can('asset.read', 'asset.read.own');
+      if (scan.kind === 'code' && can('product.read')) {
+        try {
+          const product = await lookupProduct(scan.code);
+          setOpen(false);
+          navigate(`/products/${product.id}`);
+          return;
+        } catch (err) {
+          if (!canAssets || !isApiError(err, 'NOT_FOUND')) throw err;
+        }
+      }
+      const assets = canAssets ? await lookupAsset(scan.code) : [];
+      if (assets.length === 1) {
         setOpen(false);
-        navigate(`/products/${product.id}`);
+        navigate(`/assets/${assets[0].id}`);
+      } else if (assets.length > 1) {
+        setOpen(false);
+        navigate(`/assets?search=${encodeURIComponent(scan.code)}`);
       } else {
-        toast.error(t('scan.notFound', { code: scan.code }));
+        toast.error(t('scan.notFound', { code: raw.trim() }));
       }
     } catch (err) {
       if (isApiError(err, 'NOT_FOUND')) toast.error(t('scan.notFound', { code: raw.trim() }));

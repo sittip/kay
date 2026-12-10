@@ -1,6 +1,6 @@
 // File: frontend/src/pages/stock/StockDocumentPage.tsx
 // /stock-transactions/:id — a posted document: header, lines, attachments, print.
-import { ArrowLeft, FileText, Paperclip, Printer, Trash2, Upload } from 'lucide-react';
+import { ArrowLeft, FileText, Paperclip, Printer, QrCode, Trash2, Upload } from 'lucide-react';
 import { useRef } from 'react';
 import { Link, useParams } from 'react-router';
 import { toast } from 'sonner';
@@ -13,6 +13,7 @@ import { useI18n } from '@/i18n/I18nProvider';
 import { formatDate, formatDateTime } from '@/lib/date';
 import { toastError } from '@/lib/errors';
 import { formatMoney, formatQty } from '@/lib/number';
+import { labelsHref } from '../assets/asset-ui';
 import { DocumentStatusBadge, DocumentTypeBadge } from './StockComponents';
 
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
@@ -37,6 +38,8 @@ export function DocumentHeaderFields({ doc }: { doc: StockDocumentDetail }) {
           <Field label={t('stockIn.supplier')}>{doc.supplierName && `${doc.supplierCode} · ${doc.supplierName}`}</Field>
           <Field label={t('stock.referenceDocNo')}>{doc.referenceDocNo}</Field>
         </>
+      ) : doc.type !== 'STOCK_OUT' ? (
+        <Field label={t('stock.referenceDocNo')}>{doc.referenceDocNo}</Field>
       ) : (
         <>
           <Field label={t('stockOut.requester')}>
@@ -82,7 +85,11 @@ export function DocumentLinesTable({ doc }: { doc: StockDocumentDetail }) {
             </TableCell>
             <TableCell className="font-mono text-xs">{i.toLocationCode ?? i.fromLocationCode}</TableCell>
             <TableCell className="text-xs">
-              {i.assetCode && <p className="font-mono">{i.assetCode}</p>}
+              {i.assetCode && i.assetId && (
+                <Link to={`/assets/${i.assetId}`} className="font-mono text-navy-700 hover:underline print:text-black print:no-underline">
+                  {i.assetCode}
+                </Link>
+              )}
               {i.serialNumber && <p className="font-mono text-muted-foreground">SN {i.serialNumber}</p>}
               {i.expectedReturnAt && <p className="text-muted-foreground">{t('stockOut.returnBy', { date: formatDate(i.expectedReturnAt, locale) })}</p>}
             </TableCell>
@@ -195,6 +202,7 @@ export function StockDocumentPage() {
   if (doc.isPending) return <Skeleton className="h-64" />;
   if (doc.error || !doc.data) return <Alert variant="error">{doc.error?.message ?? t('common.notFound')}</Alert>;
   const d = doc.data;
+  const assetIds = d.items.map((i) => i.assetId).filter((x): x is string => !!x);
 
   return (
     <>
@@ -212,12 +220,22 @@ export function StockDocumentPage() {
         }
         description={t('stock.createdByOn', { name: d.createdByName })}
         actions={
-          <Button variant="outline" asChild>
-            <Link to={`/stock-transactions/${d.id}/print`} target="_blank">
-              <Printer />
-              {t('stock.print')}
-            </Link>
-          </Button>
+          <>
+            {d.type === 'STOCK_IN' && assetIds.length > 0 && (
+              <Button variant="outline" asChild>
+                <Link to={labelsHref(assetIds)} target="_blank">
+                  <QrCode />
+                  {t('asset.printLabels')}
+                </Link>
+              </Button>
+            )}
+            <Button variant="outline" asChild>
+              <Link to={`/stock-transactions/${d.id}/print`} target="_blank">
+                <Printer />
+                {t('stock.print')}
+              </Link>
+            </Button>
+          </>
         }
       />
       <div className="space-y-4">

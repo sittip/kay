@@ -965,6 +965,212 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/assets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Assets in the warehouses I can view (asset.read) and assets I hold (asset.read.own) */
+        get: operations["AssetsController_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/assets/stats": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Counts per status, warranty alerts, open repairs and overdue returns (same scope as the list) */
+        get: operations["AssetsController_stats"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/assets/lookup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Find assets by scanned QR (AST:<code>), asset code, barcode or serial number (max 10) */
+        get: operations["AssetsController_lookup"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/assets/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Asset detail: current holder / location, open repair, disposal and allowed actions */
+        get: operations["AssetsController_findOne"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Edit barcode, purchase date, warranty and notes (status and location change only through documents) */
+        patch: operations["AssetsController_update"];
+        trace?: never;
+    };
+    "/api/v1/assets/{id}/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Timeline of the asset (asset_history), newest first */
+        get: operations["AssetsController_history"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/assets/{id}/assignments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Who held the asset and when (issue / return documents) */
+        get: operations["AssetsController_assignments"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/assets/{id}/repairs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Repair history of the asset */
+        get: operations["AssetsController_repairs"];
+        put?: never;
+        /** Send to repair: IN_STOCK / DAMAGED -> IN_REPAIR (stays on its slot balance, cannot be issued) */
+        post: operations["AssetsController_sendToRepair"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/assets/{id}/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Mark damaged / usable again: IN_STOCK <-> DAMAGED (no stock movement) */
+        post: operations["AssetsController_changeStatus"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/assets/{id}/dispose": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Dispose: IN_STOCK / DAMAGED -> DISPOSED with an ADJUSTMENT OUT document (ADJ-YYYYMM-#####) */
+        post: operations["AssetsController_dispose"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/repairs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Repairs of assets in the warehouses I can view */
+        get: operations["RepairsController_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/repairs/{id}/complete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Finish a repair: asset -> IN_STOCK, or DAMAGED when it came back DAMAGED / BROKEN */
+        patch: operations["RepairsController_complete"];
+        trace?: never;
+    };
+    "/api/v1/repairs/{id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Cancel a repair: asset returns to its status before the repair */
+        patch: operations["RepairsController_cancel"];
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -976,7 +1182,7 @@ export interface components {
              * @example DUPLICATE_EMAIL
              * @enum {string}
              */
-            code: "VALIDATION_ERROR" | "MALFORMED_REQUEST" | "UNAUTHENTICATED" | "TOKEN_EXPIRED" | "USER_NOT_PROVISIONED" | "USER_INACTIVE" | "FORBIDDEN" | "WAREHOUSE_ACCESS_DENIED" | "NOT_FOUND" | "ROUTE_NOT_FOUND" | "DUPLICATE_VALUE" | "DUPLICATE_EMAIL" | "DUPLICATE_EMPLOYEE_CODE" | "DUPLICATE_CODE" | "DUPLICATE_SKU" | "DUPLICATE_BARCODE" | "CATEGORY_CYCLE" | "CATEGORY_ITEM_TYPE_MISMATCH" | "DEPARTMENT_CYCLE" | "IN_USE" | "PRODUCT_FIELD_LOCKED" | "PRODUCT_HAS_STOCK" | "WAREHOUSE_HAS_STOCK" | "LOCATION_HAS_STOCK" | "WAREHOUSE_INACTIVE" | "LOCATION_INACTIVE" | "LOCATION_PARENT_INACTIVE" | "LOCATION_STRUCTURE_LOCKED" | "LOCATION_LEVEL_FULL" | "WAREHOUSE_CODE_LOCKED" | "LOCATION_BULK_TOO_LARGE" | "INACTIVE_REFERENCE" | "IMPORT_INVALID" | "INVALID_FILE" | "STORAGE_ERROR" | "REFERENCE_CONSTRAINT" | "INVALID_STATE" | "BUSINESS_RULE_VIOLATION" | "INSUFFICIENT_STOCK" | "IDEMPOTENCY_KEY_REUSED" | "ASSET_NOT_AVAILABLE" | "DUPLICATE_SERIAL" | "SLOT_CAPACITY_EXCEEDED" | "DOCUMENT_DATE_OUT_OF_RANGE" | "SELF_SERVICE_ONLY" | "SELF_SERVICE_DISABLED" | "CANNOT_MODIFY_SELF" | "LAST_SUPER_ADMIN" | "SUPER_ADMIN_PERMISSIONS_LOCKED" | "SYSTEM_ROLE_NAME_LOCKED" | "EMAIL_LINKED" | "ALREADY_LINKED" | "EMAIL_REQUIRED" | "PRECONDITION_FAILED" | "PAYLOAD_TOO_LARGE" | "TOO_MANY_REQUESTS" | "INVITE_FAILED" | "SUPABASE_NOT_CONFIGURED" | "SERVICE_BUSY" | "INTERNAL_ERROR";
+            code: "VALIDATION_ERROR" | "MALFORMED_REQUEST" | "UNAUTHENTICATED" | "TOKEN_EXPIRED" | "USER_NOT_PROVISIONED" | "USER_INACTIVE" | "FORBIDDEN" | "WAREHOUSE_ACCESS_DENIED" | "NOT_FOUND" | "ROUTE_NOT_FOUND" | "DUPLICATE_VALUE" | "DUPLICATE_EMAIL" | "DUPLICATE_EMPLOYEE_CODE" | "DUPLICATE_CODE" | "DUPLICATE_SKU" | "DUPLICATE_BARCODE" | "CATEGORY_CYCLE" | "CATEGORY_ITEM_TYPE_MISMATCH" | "DEPARTMENT_CYCLE" | "IN_USE" | "PRODUCT_FIELD_LOCKED" | "PRODUCT_HAS_STOCK" | "WAREHOUSE_HAS_STOCK" | "LOCATION_HAS_STOCK" | "WAREHOUSE_INACTIVE" | "LOCATION_INACTIVE" | "LOCATION_PARENT_INACTIVE" | "LOCATION_STRUCTURE_LOCKED" | "LOCATION_LEVEL_FULL" | "WAREHOUSE_CODE_LOCKED" | "LOCATION_BULK_TOO_LARGE" | "INACTIVE_REFERENCE" | "IMPORT_INVALID" | "INVALID_FILE" | "STORAGE_ERROR" | "REFERENCE_CONSTRAINT" | "INVALID_STATE" | "BUSINESS_RULE_VIOLATION" | "INSUFFICIENT_STOCK" | "IDEMPOTENCY_KEY_REUSED" | "ASSET_NOT_AVAILABLE" | "DUPLICATE_SERIAL" | "SLOT_CAPACITY_EXCEEDED" | "DOCUMENT_DATE_OUT_OF_RANGE" | "INVALID_ASSET_TRANSITION" | "REPAIR_NOT_OPEN" | "SELF_SERVICE_ONLY" | "SELF_SERVICE_DISABLED" | "CANNOT_MODIFY_SELF" | "LAST_SUPER_ADMIN" | "SUPER_ADMIN_PERMISSIONS_LOCKED" | "SYSTEM_ROLE_NAME_LOCKED" | "EMAIL_LINKED" | "ALREADY_LINKED" | "EMAIL_REQUIRED" | "PRECONDITION_FAILED" | "PAYLOAD_TOO_LARGE" | "TOO_MANY_REQUESTS" | "INVITE_FAILED" | "SUPABASE_NOT_CONFIGURED" | "SERVICE_BUSY" | "INTERNAL_ERROR";
             /** @example อีเมลนี้ถูกใช้แล้ว */
             message: string;
             /**
@@ -2578,6 +2784,327 @@ export interface components {
             /** @description Decimal string */
             avgCostAfter: string;
             createdByName: string;
+        };
+        /** @enum {string} */
+        AssetStatus: "IN_STOCK" | "ASSIGNED" | "IN_REPAIR" | "DAMAGED" | "LOST" | "DISPOSED";
+        /** @enum {string} */
+        AssetCondition: "NEW" | "GOOD" | "FAIR" | "DAMAGED" | "BROKEN";
+        /** @enum {string} */
+        WarrantyState: "NONE" | "ACTIVE" | "EXPIRING" | "EXPIRED";
+        /** @enum {string} */
+        DisposalMethod: "SOLD" | "SCRAPPED" | "DONATED" | "WRITTEN_OFF";
+        AssetDto: {
+            /** Format: uuid */
+            id: string;
+            /** @example AST-000101 */
+            assetCode: string;
+            /** @example AST:AST-000101 */
+            qrCode: string;
+            serialNumber: string;
+            barcode: string | null;
+            status: components["schemas"]["AssetStatus"];
+            condition: components["schemas"]["AssetCondition"];
+            /** Format: uuid */
+            productId: string;
+            sku: string;
+            productName: string;
+            productNameTh: string | null;
+            itemType: components["schemas"]["ItemType"];
+            categoryName: string | null;
+            /** Format: uuid */
+            warehouseId: string | null;
+            warehouseCode: string | null;
+            warehouseName: string | null;
+            /** Format: uuid */
+            locationId: string | null;
+            locationCode: string | null;
+            /** Format: uuid */
+            holderId: string | null;
+            holderName: string | null;
+            holderEmployeeCode: string | null;
+            /** Format: uuid */
+            departmentId: string | null;
+            departmentName: string | null;
+            /** Format: uuid */
+            supplierId: string | null;
+            supplierName: string | null;
+            /** Format: date */
+            purchaseDate: string | null;
+            /** @description Decimal string */
+            purchaseCost: string;
+            /** Format: date */
+            warrantyStart: string | null;
+            /** Format: date */
+            warrantyEnd: string | null;
+            warrantyState: components["schemas"]["WarrantyState"];
+            /** @description Days until the warranty ends (negative = expired) */
+            warrantyDaysLeft: number | null;
+            /** Format: date-time */
+            disposedAt: string | null;
+            disposalMethod: components["schemas"]["DisposalMethod"] | null;
+            disposalValue: string | null;
+            disposalReason: string | null;
+            notes: string | null;
+            /** @description Opaque version for If-Match (also sent as ETag) */
+            version: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        AssetStatsDto: {
+            total: number;
+            /** @description Count per status */
+            byStatus: {
+                [key: string]: number;
+            };
+            /** @description Warranty ends within the alert window (not disposed / lost) */
+            warrantyExpiring: number;
+            /** @description Warranty already ended (not disposed / lost) */
+            warrantyExpired: number;
+            openRepairs: number;
+            /** @description Assigned assets past their expected return date */
+            overdueReturns: number;
+            /** @description Setting asset.warranty_alert_days */
+            warrantyAlertDays: number;
+        };
+        AssetAssignmentDto: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            assetId: string;
+            /** Format: uuid */
+            assigneeId: string;
+            assigneeName: string;
+            assigneeEmployeeCode: string | null;
+            departmentName: string | null;
+            /** Format: uuid */
+            issueTransactionId: string;
+            issueTransactionNo: string;
+            /** Format: uuid */
+            returnTransactionId: string | null;
+            returnTransactionNo: string | null;
+            /** Format: date-time */
+            assignedAt: string;
+            assignedByName: string;
+            /** Format: date */
+            expectedReturnAt: string | null;
+            /** @description Open and past its expected return date (Asia/Bangkok) */
+            overdue: boolean;
+            /** Format: date-time */
+            returnedAt: string | null;
+            conditionOnIssue: components["schemas"]["AssetCondition"];
+            conditionOnReturn: components["schemas"]["AssetCondition"] | null;
+            remarks: string | null;
+        };
+        /** @enum {string} */
+        RepairStatus: "OPEN" | "IN_PROGRESS" | "COMPLETED" | "CANCELLED";
+        RepairDto: {
+            /** Format: uuid */
+            id: string;
+            /** @example RPR-202612-00001 */
+            repairNo: string;
+            status: components["schemas"]["RepairStatus"];
+            /** Format: uuid */
+            assetId: string;
+            assetCode: string;
+            serialNumber: string;
+            sku: string;
+            productName: string;
+            productNameTh: string | null;
+            /** Format: uuid */
+            warehouseId: string | null;
+            warehouseCode: string | null;
+            statusBefore: components["schemas"]["AssetStatus"] | null;
+            problem: string;
+            vendorName: string | null;
+            /** Format: uuid */
+            supplierId: string | null;
+            supplierName: string | null;
+            isWarrantyClaim: boolean;
+            /** Format: date-time */
+            sentAt: string;
+            /** Format: date-time */
+            completedAt: string | null;
+            /** @description Decimal string */
+            cost: string;
+            result: string | null;
+            conditionAfter: components["schemas"]["AssetCondition"] | null;
+            createdByName: string;
+            completedByName: string | null;
+        };
+        AssetActionsDto: {
+            /** @description May edit notes / warranty / barcode */
+            edit: boolean;
+            repair: boolean;
+            completeRepair: boolean;
+            markDamaged: boolean;
+            markInStock: boolean;
+            dispose: boolean;
+        };
+        AssetDetailDto: {
+            /** Format: uuid */
+            id: string;
+            /** @example AST-000101 */
+            assetCode: string;
+            /** @example AST:AST-000101 */
+            qrCode: string;
+            serialNumber: string;
+            barcode: string | null;
+            status: components["schemas"]["AssetStatus"];
+            condition: components["schemas"]["AssetCondition"];
+            /** Format: uuid */
+            productId: string;
+            sku: string;
+            productName: string;
+            productNameTh: string | null;
+            itemType: components["schemas"]["ItemType"];
+            categoryName: string | null;
+            /** Format: uuid */
+            warehouseId: string | null;
+            warehouseCode: string | null;
+            warehouseName: string | null;
+            /** Format: uuid */
+            locationId: string | null;
+            locationCode: string | null;
+            /** Format: uuid */
+            holderId: string | null;
+            holderName: string | null;
+            holderEmployeeCode: string | null;
+            /** Format: uuid */
+            departmentId: string | null;
+            departmentName: string | null;
+            /** Format: uuid */
+            supplierId: string | null;
+            supplierName: string | null;
+            /** Format: date */
+            purchaseDate: string | null;
+            /** @description Decimal string */
+            purchaseCost: string;
+            /** Format: date */
+            warrantyStart: string | null;
+            /** Format: date */
+            warrantyEnd: string | null;
+            warrantyState: components["schemas"]["WarrantyState"];
+            /** @description Days until the warranty ends (negative = expired) */
+            warrantyDaysLeft: number | null;
+            /** Format: date-time */
+            disposedAt: string | null;
+            disposalMethod: components["schemas"]["DisposalMethod"] | null;
+            disposalValue: string | null;
+            disposalReason: string | null;
+            notes: string | null;
+            /** @description Opaque version for If-Match (also sent as ETag) */
+            version: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+            /** Format: uuid */
+            receiptTransactionId: string | null;
+            receiptTransactionNo: string | null;
+            currentAssignment: components["schemas"]["AssetAssignmentDto"] | null;
+            openRepair: components["schemas"]["RepairDto"] | null;
+            /**
+             * Format: uuid
+             * @description ADJUSTMENT document of the disposal
+             */
+            disposalTransactionId: string | null;
+            disposalTransactionNo: string | null;
+            /** @description What the current user may do now (status + permissions + warehouse access) */
+            actions: components["schemas"]["AssetActionsDto"];
+        };
+        UpdateAssetDto: {
+            barcode?: string | null;
+            /** Format: date */
+            purchaseDate?: string | null;
+            /** Format: date */
+            warrantyStart?: string | null;
+            /** Format: date */
+            warrantyEnd?: string | null;
+            notes?: string | null;
+        };
+        /** @enum {string} */
+        AssetEventType: "CREATED" | "RECEIVED" | "ASSIGNED" | "RETURNED" | "TRANSFERRED" | "REPAIR_SENT" | "REPAIR_COMPLETED" | "STATUS_CHANGED" | "ADJUSTED" | "DISPOSED" | "UPDATED";
+        AssetHistoryDto: {
+            /** Format: uuid */
+            id: string;
+            eventType: components["schemas"]["AssetEventType"];
+            fromStatus: components["schemas"]["AssetStatus"] | null;
+            toStatus: components["schemas"]["AssetStatus"] | null;
+            fromWarehouseCode: string | null;
+            toWarehouseCode: string | null;
+            fromLocationCode: string | null;
+            toLocationCode: string | null;
+            fromHolderName: string | null;
+            toHolderName: string | null;
+            condition: components["schemas"]["AssetCondition"] | null;
+            /** Format: uuid */
+            transactionId: string | null;
+            transactionNo: string | null;
+            /** Format: uuid */
+            repairId: string | null;
+            repairNo: string | null;
+            details: {
+                [key: string]: unknown;
+            };
+            /** Format: date-time */
+            occurredAt: string;
+            performedByName: string;
+        };
+        SendToRepairDto: {
+            /** @example เปิดไม่ติด ไฟไม่เข้า */
+            problem: string;
+            /** @description Repair shop (free text) */
+            vendorName?: string | null;
+            /**
+             * Format: uuid
+             * @description Supplier doing the repair (e.g. warranty claim)
+             */
+            supplierId?: string | null;
+            /** @default false */
+            isWarrantyClaim: boolean;
+        };
+        ChangeAssetStatusDto: {
+            /**
+             * @description IN_STOCK <-> DAMAGED only; other changes go through their documents
+             * @enum {string}
+             */
+            status: "IN_STOCK" | "DAMAGED";
+            /** @description Default DAMAGED (to DAMAGED) or GOOD (to IN_STOCK) */
+            condition?: components["schemas"]["AssetCondition"];
+            reason: string;
+        };
+        DisposeAssetDto: {
+            method: components["schemas"]["DisposalMethod"];
+            /**
+             * @description Money received (SOLD); default 0
+             * @example 2500.00
+             */
+            value?: string;
+            reason: string;
+        };
+        DisposeResultDto: {
+            asset: components["schemas"]["AssetDetailDto"];
+            /** Format: uuid */
+            transactionId: string;
+            /** @example ADJ-202612-00001 */
+            transactionNo: string;
+        };
+        CompleteRepairDto: {
+            /** @description DAMAGED / BROKEN -> asset DAMAGED; otherwise IN_STOCK */
+            conditionAfter: components["schemas"]["AssetCondition"];
+            /**
+             * @description Repair cost (decimal string >= 0)
+             * @default 0
+             * @example 1500.00
+             */
+            cost: string;
+            /** @example เปลี่ยนแบตเตอรี่ */
+            result?: string | null;
+        };
+        CancelRepairDto: {
+            reason: string;
         };
     };
     responses: never;
@@ -5609,6 +6136,570 @@ export interface operations {
             };
             /** @description FORBIDDEN / WAREHOUSE_ACCESS_DENIED */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    AssetsController_list: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description field:dir[,field:dir] e.g. fullName:asc,createdAt:desc */
+                sort?: string;
+                /** @description Free-text search */
+                search?: string;
+                status?: components["schemas"]["AssetStatus"];
+                condition?: components["schemas"]["AssetCondition"];
+                productId?: string;
+                /** @description Category and its sub-categories */
+                categoryId?: string;
+                itemType?: components["schemas"]["ItemType"];
+                warehouseId?: string;
+                /** @description A location: assets in it and everything below it */
+                locationId?: string;
+                /** @description Current holder (ASSIGNED assets) */
+                holderId?: string;
+                /** @description Department of the current holder */
+                departmentId?: string;
+                /** @description EXPIRING = ends within the alert window (setting asset.warranty_alert_days) */
+                warranty?: components["schemas"]["WarrantyState"];
+                /** @description Only assets I currently hold */
+                mine?: boolean;
+                /** @description Include DISPOSED and LOST assets when no status is given (default false) */
+                includeInactive?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["AssetDto"][];
+                        meta: components["schemas"]["PageMetaDto"];
+                    };
+                };
+            };
+            /** @description FORBIDDEN / WAREHOUSE_ACCESS_DENIED */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    AssetsController_stats: {
+        parameters: {
+            query?: {
+                warehouseId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssetStatsDto"];
+                };
+            };
+            /** @description FORBIDDEN / WAREHOUSE_ACCESS_DENIED */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    AssetsController_lookup: {
+        parameters: {
+            query: {
+                /** @description Scanned QR (AST:<code>), asset code, serial number or barcode */
+                code: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssetDto"][];
+                };
+            };
+            /** @description FORBIDDEN / WAREHOUSE_ACCESS_DENIED */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    AssetsController_findOne: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssetDetailDto"];
+                };
+            };
+            /** @description FORBIDDEN / WAREHOUSE_ACCESS_DENIED */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    AssetsController_update: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description ETag from GET /assets/:id; 412 if the asset changed since */
+                "If-Match"?: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateAssetDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssetDetailDto"];
+                };
+            };
+            /** @description FORBIDDEN / WAREHOUSE_ACCESS_DENIED */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            /** @description DUPLICATE_BARCODE / INVALID_ASSET_TRANSITION (disposed) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    AssetsController_history: {
+        parameters: {
+            query?: {
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssetHistoryDto"][];
+                };
+            };
+            /** @description FORBIDDEN / WAREHOUSE_ACCESS_DENIED */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    AssetsController_assignments: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssetAssignmentDto"][];
+                };
+            };
+            /** @description FORBIDDEN / WAREHOUSE_ACCESS_DENIED */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    AssetsController_repairs: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RepairDto"][];
+                };
+            };
+            /** @description FORBIDDEN / WAREHOUSE_ACCESS_DENIED */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    AssetsController_sendToRepair: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SendToRepairDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RepairDto"];
+                };
+            };
+            /** @description FORBIDDEN / WAREHOUSE_ACCESS_DENIED */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            /** @description INVALID_ASSET_TRANSITION */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    AssetsController_changeStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChangeAssetStatusDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssetDetailDto"];
+                };
+            };
+            /** @description FORBIDDEN / WAREHOUSE_ACCESS_DENIED */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            /** @description INVALID_ASSET_TRANSITION */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    AssetsController_dispose: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Client-generated key (UUID recommended, 8-100 chars of A-Z a-z 0-9 . _ : -), new for every document. Re-sending the same request with the same key returns the original document (200, Idempotent-Replay: true) instead of posting twice. */
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DisposeAssetDto"];
+            };
+        };
+        responses: {
+            /** @description 201 created; 200 + Idempotent-Replay: true when replayed */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DisposeResultDto"];
+                };
+            };
+            /** @description FORBIDDEN / WAREHOUSE_ACCESS_DENIED */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            /** @description INVALID_ASSET_TRANSITION / IDEMPOTENCY_KEY_REUSED */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    RepairsController_list: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description field:dir[,field:dir] e.g. fullName:asc,createdAt:desc */
+                sort?: string;
+                /** @description Free-text search */
+                search?: string;
+                status?: components["schemas"]["RepairStatus"];
+                /** @description Only OPEN / IN_PROGRESS repairs */
+                open?: boolean;
+                warehouseId?: string;
+                assetId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["RepairDto"][];
+                        meta: components["schemas"]["PageMetaDto"];
+                    };
+                };
+            };
+            /** @description FORBIDDEN / WAREHOUSE_ACCESS_DENIED */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    RepairsController_complete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CompleteRepairDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RepairDto"];
+                };
+            };
+            /** @description FORBIDDEN / WAREHOUSE_ACCESS_DENIED */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            /** @description REPAIR_NOT_OPEN */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    RepairsController_cancel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CancelRepairDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RepairDto"];
+                };
+            };
+            /** @description FORBIDDEN / WAREHOUSE_ACCESS_DENIED */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            /** @description REPAIR_NOT_OPEN */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

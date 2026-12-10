@@ -16,8 +16,9 @@
 | 4. Master Data & Products | ✅ หมวดหมู่/หน่วย/ผู้จำหน่าย/แผนก, สินค้า + รูป, นำเข้า/ส่งออก Excel |
 | 5. Warehouse & Location | ✅ คลัง, โครงสร้างตำแหน่ง Zone › Rack › Shelf › Slot, สร้างแบบกริด, พิมพ์/สแกน QR |
 | 6. Stock In / Out | ✅ StockEngine (ล็อก, ต้นทุนเฉลี่ย, idempotency), รับเข้า (+serial → asset), เบิกจ่าย (+มอบ asset), ไฟล์แนบ, ใบพิมพ์, ยอดคงเหลือ/ledger |
-| 7. Asset Management | ⏳ ถัดไป |
-| 8–10 | ดู [Roadmap](docs/07-development-roadmap.md) |
+| 7. Asset Management | ✅ ทะเบียนทรัพย์สิน, timeline, ส่งซ่อม/ซ่อมเสร็จ, แจ้งชำรุด, จำหน่าย (ADJ), แจ้งเตือนประกัน, ป้าย QR + สแกน |
+| 8. Transfer / Return / Adjustment / Count | ⏳ ถัดไป |
+| 9–10 | ดู [Roadmap](docs/07-development-roadmap.md) |
 
 ## โครงสร้าง Repository
 
@@ -109,6 +110,13 @@ npm run dev                   # http://localhost:5173 (proxy /api → :3000)
 - ทุกคำขอสร้างเอกสารต้องมี header `Idempotency-Key` — กดซ้ำ/เน็ตหลุดแล้วส่งใหม่ได้เอกสารเดิม ไม่บันทึกซ้ำ
 - ตั้งค่าใน `system_settings`: `stock.allow_backdate_days` (ค่าเริ่มต้น 7), `stock.capacity_mode` (`BLOCK`/`WARN`/`OFF`), `stock.employee_self_service` (พนักงานเบิกให้ตนเอง), `attachment.max_size_bytes` (ค่าเริ่มต้น 20 MB) (PDF/JPEG/PNG/WebP, ใช้ Storage bucket เดียวกับรูปสินค้า)
 - ใบรับ/ใบเบิกพิมพ์จากหน้ารายละเอียดเอกสาร → **พิมพ์** (A4 พร้อม QR `DOC:<เลขที่>` และช่องลงนาม)
+
+### ทรัพย์สิน (Phase 7)
+
+- สินค้าแบบ Serial ที่รับเข้าจะเป็นทรัพย์สินรายเครื่อง (`AST-######`, QR `AST:<รหัส>`) — ดู/ค้นหาที่เมนู **ทรัพย์สิน**; พนักงานเห็นเฉพาะที่ตนถือครอง
+- สถานะเปลี่ยนตามกฎที่ฐานข้อมูลบังคับ: ส่งซ่อม → ซ่อมเสร็จ (สภาพดี = พร้อมใช้, ชำรุด/เสีย = ชำรุด) หรือยกเลิก; แจ้งชำรุด/กลับมาใช้งานได้; **จำหน่าย** ออกเอกสารปรับปรุงยอด `ADJ-…` ตัดสต็อก 1 หน่วย (ย้อนกลับไม่ได้)
+- แจ้งเตือนประกันใกล้หมดตาม `asset.warranty_alert_days` (ค่าเริ่มต้น 60 วัน)
+- พิมพ์ป้าย QR ทรัพย์สินได้จากหน้ารายการ (ทั้งหน้า), หน้ารายละเอียด หรือเอกสารรับเข้า; ปุ่ม **สแกน** รับป้าย `AST:` หรือ Serial Number
 
 ### คำสั่งที่ใช้บ่อย (`backend/`)
 

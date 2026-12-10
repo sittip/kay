@@ -227,6 +227,8 @@ PostgreSQL error → API code ถูก map ใน `AllExceptionsFilter` (เช
 | DELETE | `/stock-transactions/:id/attachments/:attachmentId` | ↑ | soft delete; audit `DETACH` |
 | POST | `/stock-transactions/:id/reverse` | SA, IA | Phase 8 |
 
+เอกสาร `ADJUSTMENT` (`ADJ-…`) จากการจำหน่าย asset (2.8) แสดงใน `/stock-transactions` เช่นกัน
+
 **ใบพิมพ์:** หน้า `/stock-transactions/:id/print` ฝั่ง frontend (A4, QR `DOC:<เลขที่>`, ช่องลงนาม) — ไม่มี PDF ฝั่ง server ในเฟสนี้
 
 **StockEngine (ทุกเอกสารสต็อก):**
@@ -345,21 +347,28 @@ Server อ่าน `qty_before` หลังล็อก → บันทึก
 
 > การเคลื่อนไหวระหว่างนับ: ตอน post ระบบคำนวณ `adjust = counted − (system_snapshot + net movement since snapshot)` เพื่อไม่ทับรายการที่เกิดระหว่างนับ
 
-### 2.8 Assets
+### 2.8 Assets ✅ (Phase 7)
 
 | Method | Path | Permission | หมายเหตุ |
 |---|---|---|---|
-| GET | `/assets` | ทุก role (EM ของตนเอง) | filter: status, condition, productId, warehouseId, holderId, warrantyExpiringInDays, search(code/serial) |
-| GET | `/assets/lookup?code=` | | สแกน QR/barcode/serial |
-| GET | `/assets/:id` | | รายละเอียด + current assignment |
-| PATCH | `/assets/:id` | SA, IA | notes, warranty, barcode (ไม่ใช่สถานะ/ตำแหน่ง) |
-| GET | `/assets/:id/history` | | timeline จาก `asset_history` |
-| GET | `/assets/:id/assignments` | | |
-| POST | `/assets/:id/repairs` | SA, IA, WS | ส่งซ่อม: IN_STOCK/DAMAGED → IN_REPAIR (asset ต้องอยู่ในคลัง; ไม่เกิด ledger — ยังเป็นยอดของ slot เดิมแต่เบิกไม่ได้) |
-| PATCH | `/repairs/:id/complete` | SA, IA, WS | `{cost, result, conditionAfter}` → IN_STOCK (หรือ DAMAGED ถ้าซ่อมไม่ได้ → dispose ต่อ) |
-| POST | `/assets/:id/status` | SA, IA | `{status: DAMAGED|IN_STOCK, reason}` ไม่กระทบยอด; LOST ทำผ่าน `/adjustments` (ledger OUT) |
-| POST | `/assets/:id/dispose` | SA, IA | `{method, value, reason}` → DISPOSED + ADJUSTMENT OUT |
-| GET | `/assets/:id/qr.png`, `POST /assets/qr-labels` | | |
+| GET | `/assets` | `asset.read` 🏭 / `asset.read.own` (เฉพาะที่ตนถือ) | page/pageSize/sort, filter: status, condition, productId, categoryId, itemType, warehouseId, locationId (subtree), holderId, departmentId, warranty (`ACTIVE/EXPIRING/EXPIRED/NONE`), mine, includeInactive (DISPOSED/LOST), search (code/serial/barcode/สินค้า/ผู้ถือ) |
+| GET | `/assets/stats?warehouseId=` | ↑ | จำนวนต่อสถานะ, ประกันใกล้หมด/หมด, งานซ่อมเปิด, เกินกำหนดคืน |
+| GET | `/assets/lookup?code=` | ↑ | สแกน QR `AST:<code>` / asset code / barcode / serial → สูงสุด 10 รายการ |
+| GET | `/assets/:id` | ↑ (นอก scope = 404) | รายละเอียด + current assignment + open repair + เอกสารรับเข้า/จำหน่าย + `actions` ที่ผู้ใช้ทำได้; `ETag` |
+| PATCH | `/assets/:id` | `asset.manage` 🏭 operate | barcode, purchaseDate, warrantyStart/End, notes (ไม่ใช่สถานะ/ตำแหน่ง); `If-Match` → 412; barcode ซ้ำ 409 |
+| GET | `/assets/:id/history` | ↑ | timeline จาก `asset_history` (ใหม่สุดก่อน, `limit` ≤ 500) |
+| GET | `/assets/:id/assignments` | ↑ | ผู้ถือครองทั้งหมด + เอกสารเบิก/คืน + overdue |
+| GET | `/assets/:id/repairs` | ↑ | ประวัติการซ่อม |
+| POST | `/assets/:id/repairs` | `asset.repair` 🏭 operate | `{problem, vendorName?, supplierId?, isWarrantyClaim?}` IN_STOCK/DAMAGED → IN_REPAIR (ไม่เกิด ledger) → `201 RepairDto` |
+| POST | `/assets/:id/status` | `asset.manage` 🏭 operate | `{status: IN_STOCK|DAMAGED, condition?, reason}` ไม่กระทบยอด; LOST ทำผ่าน `/adjustments` (Phase 8) |
+| POST | `/assets/:id/dispose` | `asset.dispose` 🏭 adjust | `{method: SOLD|SCRAPPED|DONATED|WRITTEN_OFF, value?, reason}` + `Idempotency-Key` → DISPOSED + ADJUSTMENT OUT → `201 {asset, transactionId, transactionNo}` (replay `200`) |
+| GET | `/repairs` | `asset.read` 🏭 | filter: open, status, warehouseId, assetId, search |
+| PATCH | `/repairs/:id/complete` | `asset.repair` 🏭 operate | `{conditionAfter, cost?, result?}` → IN_STOCK หรือ DAMAGED (DAMAGED/BROKEN) |
+| PATCH | `/repairs/:id/cancel` | `asset.repair` 🏭 operate | `{reason}` → สถานะก่อนส่งซ่อม |
+
+ข้อผิดพลาด: `409 INVALID_ASSET_TRANSITION` (`details.from/to`), `409 REPAIR_NOT_OPEN`, `409 ASSET_NOT_AVAILABLE` (เบิก asset ที่ไม่ใช่ IN_STOCK)
+
+**ป้าย QR ทรัพย์สิน:** สร้างและพิมพ์ที่ frontend (`/assets/labels?ids=…`, A4 3 คอลัมน์, สูงสุด 60 ป้าย) เหมือนป้ายตำแหน่ง — ไม่มี endpoint PNG ฝั่ง server; ปุ่ม **สแกน** รับ `AST:` และ serial ด้วย
 
 > การจ่าย/คืน asset ทำผ่าน `/stock-out` และ `/returns` เท่านั้น เพื่อให้ ledger และ assignment ตรงกันเสมอ
 

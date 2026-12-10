@@ -16,7 +16,7 @@ import { useListParams } from '@/lib/use-list-params';
 import { DocumentStatusBadge, DocumentTypeBadge, WarehouseSelect } from './StockComponents';
 
 const PAGE_SIZE = 20;
-const TYPES: DocumentType[] = ['STOCK_IN', 'STOCK_OUT'];
+const TYPES: DocumentType[] = ['STOCK_IN', 'STOCK_OUT', 'ADJUSTMENT'];
 
 export function StockDocumentsPage() {
   const { t, locale } = useI18n();
@@ -58,6 +58,11 @@ export function StockDocumentsPage() {
           <>
             <p>{d.requesterName ?? '—'}</p>
             <p className="text-xs text-muted-foreground">{d.purpose}</p>
+          </>
+        ) : d.type === 'ADJUSTMENT' ? (
+          <>
+            <p className="font-mono text-xs">{d.referenceDocNo}</p>
+            <p className="text-xs text-muted-foreground">{d.remarks}</p>
           </>
         ) : (
           <>
