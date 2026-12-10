@@ -1,0 +1,49 @@
+# File: docker-compose.yml — local development stack
+#   docker compose up -d --build            # postgres + migrations + api
+#   docker compose run --rm api node dist/database/seeds/run-seed.js   # demo data
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: iams
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-iams_dev_password}
+      POSTGRES_DB: iams
+      TZ: UTC
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U iams -d iams"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  migrate:
+    build: ./backend
+    command: ["npm", "run", "migrate:up"]
+    environment:
+      DATABASE_URL: postgres://iams:${POSTGRES_PASSWORD:-iams_dev_password}@postgres:5432/iams
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+
+  api:
+    build: ./backend
+    environment:
+      NODE_ENV: development
+      PORT: 3000
+      DATABASE_URL: postgres://iams:${POSTGRES_PASSWORD:-iams_dev_password}@postgres:5432/iams
+      CORS_ORIGINS: http://localhost:5173
+      SUPABASE_URL: ${SUPABASE_URL:-}
+      SUPABASE_JWT_SECRET: ${SUPABASE_JWT_SECRET:-}
+      SUPABASE_SERVICE_ROLE_KEY: ${SUPABASE_SERVICE_ROLE_KEY:-}
+    ports:
+      - "${API_PORT:-3000}:3000"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+volumes:
+  pgdata:

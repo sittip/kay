@@ -1,4 +1,4 @@
-# 04 — API Design (REST, OpenAPI 3.1)
+# 04 — API Design (REST, OpenAPI 3.0)
 
 - Base URL: `/api/v1`  ·  Swagger UI: `/api/docs`  ·  OpenAPI JSON: `/api/docs-json`
 - Auth: `Authorization: Bearer <Supabase access token>` ทุก endpoint ยกเว้น `/health`

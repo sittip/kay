@@ -142,12 +142,12 @@ REVERSAL : กลับทิศทุกแถว ledger ของเอกส�
 | Asset ใกล้หมดประกัน | `assets(warranty_end) WHERE status NOT IN ('DISPOSED','LOST')` |
 | Audit lookup | `audit_logs(entity_type, entity_id, occurred_at DESC)` |
 
-## 5. Migration Plan (Phase 2)
+## 5. Migrations (Phase 2 ✅)
 
-Tool: **node-pg-migrate** (SQL-first, ควบคุม trigger/partial index ได้เต็มที่)
+Tool: **node-pg-migrate 9** (SQL-first, ควบคุม trigger/partial index ได้เต็มที่) — ไฟล์มี `-- Up Migration` / `-- Down Migration`
 
 ```
-backend/src/database/migrations/
+backend/migrations/
   0001_extensions_and_enums.sql
   0002_identity.sql                 roles, departments, users
   0003_master_data.sql              categories, units, suppliers, products
@@ -161,4 +161,10 @@ backend/src/database/migrations/
   0011_views.sql
 ```
 
-ทุก migration มี `up`/`down`, รันใน CI กับ PostgreSQL 16 container แล้วรัน `schema-verification.sql` ซ้ำ
+ทุก migration มี `up`/`down`; integration tests ใน CI (PostgreSQL 16) ตรวจ:
+
+- `up` → `down all` → `up` สะอาด (ไม่มี enum/function/view ค้าง)
+- **Schema drift**: catalog ของฐานที่ migrate แล้ว (columns, constraints, indexes, triggers, functions, views, enums) ต้องเท่ากับฐานที่สร้างจาก `docs/database/schema.sql` ทุกตัว
+- `schema-verification.sql` ผ่าน 20 กรณี
+
+**กฎ**: ห้ามแก้ migration ที่ apply แล้ว — การเปลี่ยน schema ใหม่ให้สร้าง `0012_*.sql` และอัปเดต `schema.sql` ให้ตรงกัน (drift test จะบังคับ)

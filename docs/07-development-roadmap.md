@@ -7,7 +7,7 @@ Schema (`docs/database/schema.sql`) → OpenAPI → `frontend/src/types/api.ts` 
 | Phase | ขอบเขต | Deliverables | Tests / Definition of Done | ประมาณการ |
 |---|---|---|---|---|
 | **1. Analysis & Architecture** ✅ | Requirement, architecture, schema, ERD, API, workflow, wireframe | `docs/01–07`, `schema.sql`, `schema-verification.sql` | schema โหลดบน PG16, verification 20 กรณีผ่าน, concurrency 10 sessions ผ่าน | — |
-| **2. Database & Migration** | monorepo skeleton, docker-compose, migrations 0001–0011, seed | `backend/` NestJS skeleton + `database.module` (pg Pool + `withTransaction`), seed: 5 roles, แผนก, หน่วย, 5 หมวดหลัก, 2 คลัง + locations, สินค้าตัวอย่าง 30 รายการ, ผู้ใช้ทดสอบทุก role | `migrate up/down/up` สะอาด, verification SQL ผ่านใน CI, seed idempotent | 1 สัปดาห์ |
+| **2. Database & Migration** ✅ | monorepo skeleton, docker-compose, migrations 0001–0011, seed | `backend/` NestJS skeleton + `database.module` (pg Pool + `withTransaction`), seed: 5 roles, แผนก, หน่วย, 5 หมวดหลัก, 2 คลัง + locations, สินค้าตัวอย่าง 30 รายการ, ผู้ใช้ทดสอบทุก role | `migrate up/down/up` สะอาด, verification SQL ผ่านใน CI, seed idempotent | 1 สัปดาห์ |
 | **3. Auth & Users** | Supabase JWT, guards, RBAC, warehouse access, audit interceptor, error filter, Swagger base | `/auth/me`, `/users`, `/roles`, warehouse-access; frontend: Vite+Tailwind+shadcn, AppShell, login, i18n th/en, route guards | unit: guards ทุก role; integration: 401/403/warehouse denied; e2e login | 1.5 สัปดาห์ |
 | **4. Master Data** | departments, categories, units, suppliers, products, image upload, Excel import/export | CRUD API + DataTable component กลาง + ProductForm + import wizard (dry-run) | integration CRUD + unique/validation; import 1,000 แถว rollback ถ้าผิดแถวเดียว | 2 สัปดาห์ |
 | **5. Warehouse & Location** | warehouses, location tree, bulk grid, QR generate/print/scan, slot contents | API + Location tree UI + QR scanner component | hierarchy rules, unique slot code, ปิดใช้งานเมื่อมีของ = 409 | 1.5 สัปดาห์ |
@@ -55,10 +55,12 @@ kay/
 | ผู้ใช้กดซ้ำ / เน็ตหลุด | เอกสารซ้ำ | Idempotency-Key + ปุ่ม disabled |
 | ขอบเขตงานขยาย (approval, lot/expiry, PO) | เลื่อนส่งมอบ | บันทึกเป็น backlog หลัง Phase 10; schema เผื่อไว้แล้ว (`status`, `reference_doc_no`) |
 
-## Decisions to Confirm Before Phase 2
+## Open Decisions (ใช้ค่าเริ่มต้นไปก่อน — เปลี่ยนได้)
 
-1. Costing แบบ **Moving Average ต่อ Slot** — หรือต้องการ FIFO / ต่อคลัง?
-2. Employee **เบิกเองได้ (self-service)** ผ่านเว็บ — หรือให้ Warehouse Staff เป็นผู้บันทึกเท่านั้น?
-3. ต้องการ **Lot / วันหมดอายุ** สำหรับ Consumables หรือไม่?
-4. Supabase เป็น **ฐานข้อมูลหลักด้วย** (Supabase Postgres) หรือใช้ Postgres แยก (Cloud SQL/RDS) และใช้ Supabase เฉพาะ Auth/Storage?
-5. ปีที่แสดงผลเป็น **พ.ศ.** เป็นค่าเริ่มต้น?
+| # | เรื่อง | ค่าเริ่มต้นที่ใช้ใน Phase 2 | ผลกระทบถ้าเปลี่ยน |
+|---|---|---|---|
+| 1 | Costing | Moving Average ต่อ Slot (`stock.costing_method`) | FIFO ต้องเพิ่มตาราง cost layers + migration ใหม่ |
+| 2 | Employee self-service | เปิด (`stock.out.self`, `stock.employee_self_service = true`) | ปิดได้ด้วย setting/role โดยไม่แก้ schema |
+| 3 | Lot / วันหมดอายุ | ไม่มี | เพิ่ม `lot_no`, `expiry_date` ใน balance key (migration ใหม่) |
+| 4 | ฐานข้อมูล | PostgreSQL ใดก็ได้ (Supabase Postgres หรือแยก) — ใช้ `DATABASE_URL` + `DATABASE_SSL` | ไม่มี |
+| 5 | ปีที่แสดงผล | พ.ศ. (`locale.calendar = BE`) | เปลี่ยนใน settings |

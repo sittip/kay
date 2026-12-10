@@ -76,12 +76,13 @@ flowchart LR
 
 ```
 backend/
+├── migrations/                      # SQL migrations (node-pg-migrate) — equal to docs/database/schema.sql
+├── scripts/                         # db-reset, db-verify, migration runner
 ├── src/
 │   ├── main.ts                      # bootstrap, helmet, CORS, ValidationPipe, Swagger
 │   ├── app.module.ts
 │   ├── config/                      # @nestjs/config + Joi schema validation of env
 │   ├── database/
-│   │   ├── migrations/              # SQL migrations (node-pg-migrate) — from docs/database/schema.sql
 │   │   ├── seeds/
 │   │   └── database.module.ts       # pg Pool + TransactionManager (withTransaction)
 │   ├── common/
@@ -160,7 +161,7 @@ frontend/
 │   └── types/api.ts         # generated from OpenAPI (openapi-typescript) — single source of truth
 ```
 
-**Schema/API/Frontend consistency**: Backend DTO → Swagger (OpenAPI 3.1) → `openapi-typescript` สร้าง `types/api.ts` ใน CI; ถ้า type ไม่ตรง build ล้ม
+**Schema/API/Frontend consistency**: Backend DTO → Swagger (OpenAPI 3.0) → `openapi-typescript` สร้าง `types/api.ts` ใน CI; ถ้า type ไม่ตรง build ล้ม
 
 ## 5. Security Architecture
 
