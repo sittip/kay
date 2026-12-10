@@ -61,6 +61,11 @@ describe('mapPgError', () => {
     expect(mapPgError(pgError('23505', { constraint: 'assets_barcode_key' }))?.code).toBe('DUPLICATE_BARCODE');
     expect(mapPgError(pgError('23505', { constraint: 'uq_asset_open_repair' }))?.code).toBe('INVALID_ASSET_TRANSITION');
     expect(mapPgError(pgError('23514', { hint: 'INVALID_ASSET_TRANSITION' }))?.code).toBe('INVALID_ASSET_TRANSITION');
+    expect(mapPgError(pgError('23505', { constraint: 'stock_transactions_reversal_of_id_key' }))?.code).toBe('ALREADY_REVERSED');
+    expect(mapPgError(pgError('23505', { constraint: 'uq_counts_open_scope' }))?.code).toBe('COUNT_SCOPE_BUSY');
+    expect(mapPgError(pgError('23514', { constraint: 'chk_tx_item_returned' }))?.code).toBe('RETURN_EXCEEDS_ISSUED');
+    expect(mapPgError(pgError('23514', { hint: 'COUNT_INVALID_STATUS' }))?.code).toBe('COUNT_INVALID_STATUS');
+    expect(mapPgError(pgError('23514', { hint: 'LOCATION_INACTIVE' }))?.code).toBe('LOCATION_INACTIVE');
     expect(mapPgError(pgError('23514', { hint: 'NOT_A_CODE' }))?.code).toBe('BUSINESS_RULE_VIOLATION');
     expect(mapPgError(pgError('23503'))?.code).toBe('REFERENCE_CONSTRAINT');
     expect(mapPgError(pgError('23514', { hint: 'INSUFFICIENT_STOCK' }))?.code).toBe('INSUFFICIENT_STOCK');

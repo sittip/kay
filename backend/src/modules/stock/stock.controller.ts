@@ -46,6 +46,11 @@ import { InventoryService } from './inventory.service';
 import { StockAttachmentsService } from './stock-attachments.service';
 import { CreateResult, StockDocumentsService } from './stock-documents.service';
 import { StockEngine } from './stock-engine.service';
+import { StockSupport } from './stock-support.service';
+import { StockCountsService } from './stock-counts.service';
+import { AdjustmentsController, ReturnsController, StockCountsController, StockReversalController, TransfersController } from './stock-movements.controller';
+import { StockMovementsService } from './stock-movements.service';
+import { StockReversalService } from './stock-reversal.service';
 import { IDEMPOTENCY_HEADER, requireIdempotencyKey } from './idempotency';
 
 function respond(res: Response, result: CreateResult): StockTransactionDetailDto {
@@ -123,7 +128,17 @@ export class StockOutController {
   }
 }
 
-const DOCUMENT_READERS = ['inventory.read', 'stock.in.create', 'stock.out.create', 'stock.out.self'] as const;
+const DOCUMENT_READERS = [
+  'inventory.read',
+  'stock.in.create',
+  'stock.out.create',
+  'stock.out.self',
+  'stock.transfer.create',
+  'stock.return.create',
+  'stock.adjust.create',
+  'stock.reverse',
+  'stock.count.post',
+] as const;
 
 @ApiTags('Stock Documents')
 @ApiBearerAuth()
@@ -226,8 +241,27 @@ export class InventoryController {
 
 @Module({
   imports: [StorageModule],
-  controllers: [StockInController, StockOutController, StockTransactionsController, InventoryController],
-  providers: [StockEngine, StockDocumentsService, StockAttachmentsService, InventoryService],
-  exports: [StockEngine, StockDocumentsService],
+  controllers: [
+    StockInController,
+    StockOutController,
+    StockTransactionsController,
+    StockReversalController,
+    TransfersController,
+    ReturnsController,
+    AdjustmentsController,
+    StockCountsController,
+    InventoryController,
+  ],
+  providers: [
+    StockEngine,
+    StockSupport,
+    StockDocumentsService,
+    StockMovementsService,
+    StockReversalService,
+    StockCountsService,
+    StockAttachmentsService,
+    InventoryService,
+  ],
+  exports: [StockEngine, StockSupport, StockDocumentsService],
 })
 export class StockModule {}

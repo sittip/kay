@@ -144,6 +144,43 @@ export const ERROR_DEFINITIONS = {
     en: 'The current asset status does not allow this operation',
   },
   REPAIR_NOT_OPEN: { status: 409, th: 'ใบส่งซ่อมนี้ปิดไปแล้ว', en: 'This repair is already closed' },
+  ALREADY_REVERSED: { status: 409, th: 'เอกสารนี้ถูกยกเลิกด้วย Reversal ไปแล้ว', en: 'This document has already been reversed' },
+  REVERSAL_NOT_ALLOWED: {
+    status: 409,
+    th: 'เอกสารนี้ยกเลิกด้วย Reversal ไม่ได้ (ดูเหตุผลในรายละเอียด)',
+    en: 'This document cannot be reversed (see details for the reason)',
+  },
+  RETURN_EXCEEDS_ISSUED: {
+    status: 409,
+    th: 'จำนวนคืนเกินจำนวนที่เบิกไปและยังไม่ได้คืน',
+    en: 'The returned quantity exceeds what was issued and not yet returned',
+  },
+  ASSET_NOT_RETURNABLE: {
+    status: 409,
+    th: 'ทรัพย์สินนี้ไม่ได้อยู่กับผู้คืนตามรายการเบิกที่อ้างอิง',
+    en: 'The asset is not held by the returning employee under the referenced issue',
+  },
+  BALANCE_CHANGED: {
+    status: 409,
+    th: 'ยอดคงเหลือเปลี่ยนไประหว่างทำรายการ กรุณาโหลดข้อมูลใหม่',
+    en: 'The balance changed in the meantime. Please reload',
+  },
+  COUNT_SCOPE_BUSY: {
+    status: 409,
+    th: 'มีรอบตรวจนับที่ยังไม่ปิดในคลัง/ตำแหน่งนี้อยู่แล้ว',
+    en: 'An open stock count already covers this warehouse / location',
+  },
+  COUNT_INVALID_STATUS: {
+    status: 409,
+    th: 'สถานะของรอบตรวจนับไม่อนุญาตให้ทำรายการนี้',
+    en: 'The stock count status does not allow this operation',
+  },
+  COUNT_INCOMPLETE: { status: 409, th: 'ยังนับไม่ครบ เหลืออีก {count} รายการ', en: '{count} line(s) have not been counted yet' },
+  COUNT_ITEM_NOT_IN_SCOPE: {
+    status: 422,
+    th: 'รายการนี้ไม่อยู่ในขอบเขตของรอบตรวจนับ',
+    en: 'This item is outside the scope of the stock count',
+  },
   SELF_SERVICE_ONLY: {
     status: 403,
     th: 'คุณเบิกได้เฉพาะในนามของตนเองเท่านั้น',

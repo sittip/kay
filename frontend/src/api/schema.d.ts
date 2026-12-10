@@ -914,6 +914,261 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/stock-transactions/{id}/reverse": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancel a POSTED document with a reversal document (REV-YYYYMM-NNNNN)
+         * @description Every line is moved back; the original becomes REVERSED. Refused with 409 ALREADY_REVERSED (second reversal), REVERSAL_NOT_ALLOWED (details.reason: IS_REVERSAL, NOT_POSTED, HAS_RETURNS, ASSET_MOVED, ASSET_STATE, ASSET_DISPOSED) or INSUFFICIENT_STOCK (received stock already issued).
+         */
+        post: operations["StockReversalController_reverse"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/transfers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Move stock slot -> slot or warehouse -> warehouse (posted immediately, all or nothing)
+         * @description Creates and posts a TRANSFER document (TRF-YYYYMM-NNNNN): one ledger OUT at the source and one IN at the destination per line, the destination valued at the average cost that left the source. Assets (IN_STOCK / DAMAGED) move with their line. If any line fails nothing is posted.
+         */
+        post: operations["TransfersController_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/returns/returnable": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Issued lines not fully returned yet (of the issue warehouses I can view; at most 200) */
+        get: operations["ReturnsController_returnable"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/returns": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Receive issued goods back (posted immediately)
+         * @description Creates and posts a RETURN document (RTN-YYYYMM-NNNNN) linked line by line to the issue. Valued at the cost of the issue line. Returning more than is still out: 409 RETURN_EXCEEDS_ISSUED. Assets go back IN_STOCK (or DAMAGED for DAMAGED / BROKEN) and their assignment is closed.
+         */
+        post: operations["ReturnsController_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/adjustments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Set the quantity of a slot / write off a lost asset / bring back a found one (posted immediately)
+         * @description Creates and posts an ADJUSTMENT document (ADJ-YYYYMM-NNNNN). Each line gives the quantity after the adjustment; the server reads the balance under lock and posts the difference, keeping before / after / reason in stock_adjustments. Asset lines: newQuantity 0 + LOST (asset becomes LOST) or 1 + FOUND (a LOST asset is put back into a slot).
+         */
+        post: operations["AdjustmentsController_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/stock-counts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Stock counts of the warehouses I can view */
+        get: operations["StockCountsController_list"];
+        put?: never;
+        /** Plan a count of a warehouse or of one location subtree (DRAFT, CNT-YYYYMM-NNNNN) */
+        post: operations["StockCountsController_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/stock-counts/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Count with progress summary and the actions I may take */
+        get: operations["StockCountsController_findOne"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/stock-counts/{id}/items": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Count lines (book quantities and variances are hidden while a blind count is open) */
+        get: operations["StockCountsController_items"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Record counted quantities (bulk; null clears a line). The book quantity is taken at the same moment */
+        patch: operations["StockCountsController_record"];
+        trace?: never;
+    };
+    "/api/v1/stock-counts/{id}/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Snapshot the book quantities and start counting (DRAFT -> IN_PROGRESS) */
+        post: operations["StockCountsController_start"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/stock-counts/{id}/items/scan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Scan-to-count: slot + asset label / serial (counted 1) or product barcode / SKU (adds the quantity) */
+        post: operations["StockCountsController_scan"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/stock-counts/{id}/complete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Finish counting (every line counted) -> COMPLETED; variances become visible */
+        post: operations["StockCountsController_complete"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/stock-counts/{id}/reopen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Recount: COMPLETED -> IN_PROGRESS */
+        post: operations["StockCountsController_reopen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/stock-counts/{id}/post": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Post the variances as a COUNT_ADJUSTMENT document (CNA-YYYYMM-NNNNN) -> POSTED
+         * @description Adjustment per line = counted - book quantity at counting time, applied to the current balance (never below zero).
+         */
+        post: operations["StockCountsController_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/stock-counts/{id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Cancel an open count (no stock changes) */
+        post: operations["StockCountsController_cancel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/inventory/balances": {
         parameters: {
             query?: never;
@@ -1182,7 +1437,7 @@ export interface components {
              * @example DUPLICATE_EMAIL
              * @enum {string}
              */
-            code: "VALIDATION_ERROR" | "MALFORMED_REQUEST" | "UNAUTHENTICATED" | "TOKEN_EXPIRED" | "USER_NOT_PROVISIONED" | "USER_INACTIVE" | "FORBIDDEN" | "WAREHOUSE_ACCESS_DENIED" | "NOT_FOUND" | "ROUTE_NOT_FOUND" | "DUPLICATE_VALUE" | "DUPLICATE_EMAIL" | "DUPLICATE_EMPLOYEE_CODE" | "DUPLICATE_CODE" | "DUPLICATE_SKU" | "DUPLICATE_BARCODE" | "CATEGORY_CYCLE" | "CATEGORY_ITEM_TYPE_MISMATCH" | "DEPARTMENT_CYCLE" | "IN_USE" | "PRODUCT_FIELD_LOCKED" | "PRODUCT_HAS_STOCK" | "WAREHOUSE_HAS_STOCK" | "LOCATION_HAS_STOCK" | "WAREHOUSE_INACTIVE" | "LOCATION_INACTIVE" | "LOCATION_PARENT_INACTIVE" | "LOCATION_STRUCTURE_LOCKED" | "LOCATION_LEVEL_FULL" | "WAREHOUSE_CODE_LOCKED" | "LOCATION_BULK_TOO_LARGE" | "INACTIVE_REFERENCE" | "IMPORT_INVALID" | "INVALID_FILE" | "STORAGE_ERROR" | "REFERENCE_CONSTRAINT" | "INVALID_STATE" | "BUSINESS_RULE_VIOLATION" | "INSUFFICIENT_STOCK" | "IDEMPOTENCY_KEY_REUSED" | "ASSET_NOT_AVAILABLE" | "DUPLICATE_SERIAL" | "SLOT_CAPACITY_EXCEEDED" | "DOCUMENT_DATE_OUT_OF_RANGE" | "INVALID_ASSET_TRANSITION" | "REPAIR_NOT_OPEN" | "SELF_SERVICE_ONLY" | "SELF_SERVICE_DISABLED" | "CANNOT_MODIFY_SELF" | "LAST_SUPER_ADMIN" | "SUPER_ADMIN_PERMISSIONS_LOCKED" | "SYSTEM_ROLE_NAME_LOCKED" | "EMAIL_LINKED" | "ALREADY_LINKED" | "EMAIL_REQUIRED" | "PRECONDITION_FAILED" | "PAYLOAD_TOO_LARGE" | "TOO_MANY_REQUESTS" | "INVITE_FAILED" | "SUPABASE_NOT_CONFIGURED" | "SERVICE_BUSY" | "INTERNAL_ERROR";
+            code: "VALIDATION_ERROR" | "MALFORMED_REQUEST" | "UNAUTHENTICATED" | "TOKEN_EXPIRED" | "USER_NOT_PROVISIONED" | "USER_INACTIVE" | "FORBIDDEN" | "WAREHOUSE_ACCESS_DENIED" | "NOT_FOUND" | "ROUTE_NOT_FOUND" | "DUPLICATE_VALUE" | "DUPLICATE_EMAIL" | "DUPLICATE_EMPLOYEE_CODE" | "DUPLICATE_CODE" | "DUPLICATE_SKU" | "DUPLICATE_BARCODE" | "CATEGORY_CYCLE" | "CATEGORY_ITEM_TYPE_MISMATCH" | "DEPARTMENT_CYCLE" | "IN_USE" | "PRODUCT_FIELD_LOCKED" | "PRODUCT_HAS_STOCK" | "WAREHOUSE_HAS_STOCK" | "LOCATION_HAS_STOCK" | "WAREHOUSE_INACTIVE" | "LOCATION_INACTIVE" | "LOCATION_PARENT_INACTIVE" | "LOCATION_STRUCTURE_LOCKED" | "LOCATION_LEVEL_FULL" | "WAREHOUSE_CODE_LOCKED" | "LOCATION_BULK_TOO_LARGE" | "INACTIVE_REFERENCE" | "IMPORT_INVALID" | "INVALID_FILE" | "STORAGE_ERROR" | "REFERENCE_CONSTRAINT" | "INVALID_STATE" | "BUSINESS_RULE_VIOLATION" | "INSUFFICIENT_STOCK" | "IDEMPOTENCY_KEY_REUSED" | "ASSET_NOT_AVAILABLE" | "DUPLICATE_SERIAL" | "SLOT_CAPACITY_EXCEEDED" | "DOCUMENT_DATE_OUT_OF_RANGE" | "INVALID_ASSET_TRANSITION" | "REPAIR_NOT_OPEN" | "ALREADY_REVERSED" | "REVERSAL_NOT_ALLOWED" | "RETURN_EXCEEDS_ISSUED" | "ASSET_NOT_RETURNABLE" | "BALANCE_CHANGED" | "COUNT_SCOPE_BUSY" | "COUNT_INVALID_STATUS" | "COUNT_INCOMPLETE" | "COUNT_ITEM_NOT_IN_SCOPE" | "SELF_SERVICE_ONLY" | "SELF_SERVICE_DISABLED" | "CANNOT_MODIFY_SELF" | "LAST_SUPER_ADMIN" | "SUPER_ADMIN_PERMISSIONS_LOCKED" | "SYSTEM_ROLE_NAME_LOCKED" | "EMAIL_LINKED" | "ALREADY_LINKED" | "EMAIL_REQUIRED" | "PRECONDITION_FAILED" | "PAYLOAD_TOO_LARGE" | "TOO_MANY_REQUESTS" | "INVITE_FAILED" | "SUPABASE_NOT_CONFIGURED" | "SERVICE_BUSY" | "INTERNAL_ERROR";
             /** @example อีเมลนี้ถูกใช้แล้ว */
             message: string;
             /**
@@ -2440,6 +2695,11 @@ export interface components {
         };
         /** @enum {string} */
         TransactionStatus: "DRAFT" | "POSTED" | "REVERSED" | "CANCELLED";
+        /**
+         * @description RETURN: inspected condition
+         * @enum {string}
+         */
+        AssetCondition: "NEW" | "GOOD" | "FAIR" | "DAMAGED" | "BROKEN";
         StockTransactionItemDto: {
             /** Format: uuid */
             id: string;
@@ -2471,6 +2731,21 @@ export interface components {
             totalCost: string;
             /** Format: date */
             expectedReturnAt: string | null;
+            /** @description RETURN: inspected condition */
+            condition: components["schemas"]["AssetCondition"] | null;
+            /**
+             * Format: uuid
+             * @description RETURN: the issued line
+             */
+            referenceItemId: string | null;
+            /** @description STOCK_OUT: quantity returned so far (decimal string) */
+            returnedQuantity: string;
+            /** @description ADJUSTMENT / COUNT_ADJUSTMENT: reason code */
+            reasonCode: string | null;
+            /** @description ADJUSTMENT / COUNT_ADJUSTMENT: quantity before (decimal string) */
+            qtyBefore: string | null;
+            /** @description ADJUSTMENT / COUNT_ADJUSTMENT: quantity after (decimal string) */
+            qtyAfter: string | null;
             remarks: string | null;
         };
         AttachmentDto: {
@@ -2511,6 +2786,33 @@ export interface components {
             warehouseCode: string;
             warehouseName: string;
             warehouseNameTh: string | null;
+            /**
+             * Format: uuid
+             * @description TRANSFER: destination warehouse
+             */
+            toWarehouseId: string | null;
+            toWarehouseCode: string | null;
+            toWarehouseName: string | null;
+            toWarehouseNameTh: string | null;
+            /**
+             * Format: uuid
+             * @description RETURN: the issue document
+             */
+            referenceTransactionId: string | null;
+            referenceTransactionNo: string | null;
+            /**
+             * Format: uuid
+             * @description REVERSAL: the reversed document
+             */
+            reversalOfId: string | null;
+            reversalOfNo: string | null;
+            reversalReason: string | null;
+            /**
+             * Format: uuid
+             * @description REVERSED documents: their reversal
+             */
+            reversedById: string | null;
+            reversedByNo: string | null;
             /** Format: uuid */
             supplierId: string | null;
             supplierCode: string | null;
@@ -2546,6 +2848,8 @@ export interface components {
             attachments: components["schemas"]["AttachmentDto"][];
             /** @description Caller may add / remove attachments */
             canManageAttachments: boolean;
+            /** @description Caller may reverse this document (stock.reverse + adjust access; POSTED, not a reversal) */
+            canReverse: boolean;
             /** @description Only on the create response (e.g. capacity exceeded in WARN mode) */
             warnings: components["schemas"]["StockWarningDto"][];
         };
@@ -2623,6 +2927,33 @@ export interface components {
             warehouseCode: string;
             warehouseName: string;
             warehouseNameTh: string | null;
+            /**
+             * Format: uuid
+             * @description TRANSFER: destination warehouse
+             */
+            toWarehouseId: string | null;
+            toWarehouseCode: string | null;
+            toWarehouseName: string | null;
+            toWarehouseNameTh: string | null;
+            /**
+             * Format: uuid
+             * @description RETURN: the issue document
+             */
+            referenceTransactionId: string | null;
+            referenceTransactionNo: string | null;
+            /**
+             * Format: uuid
+             * @description REVERSAL: the reversed document
+             */
+            reversalOfId: string | null;
+            reversalOfNo: string | null;
+            reversalReason: string | null;
+            /**
+             * Format: uuid
+             * @description REVERSED documents: their reversal
+             */
+            reversedById: string | null;
+            reversedByNo: string | null;
             /** Format: uuid */
             supplierId: string | null;
             supplierCode: string | null;
@@ -2678,6 +3009,380 @@ export interface components {
             storagePath: string;
             fileName: string;
             description?: string | null;
+        };
+        ReverseDocumentDto: {
+            /** @example บันทึกจำนวนผิด */
+            reason: string;
+            /**
+             * Format: date
+             * @description Date of the reversal document; default today
+             */
+            transactionDate?: string;
+        };
+        TransferLineDto: {
+            remarks?: string | null;
+            /** Format: uuid */
+            productId: string;
+            /**
+             * Format: uuid
+             * @description QUANTITY products: the SLOT (of fromWarehouseId) to move from
+             */
+            fromLocationId?: string;
+            /**
+             * @description QUANTITY products: decimal string > 0 (SERIALIZED lines are always 1)
+             * @example 10
+             */
+            quantity?: string;
+            /**
+             * Format: uuid
+             * @description SERIALIZED products: the asset to move (IN_STOCK or DAMAGED, in fromWarehouseId)
+             */
+            assetId?: string;
+            /**
+             * Format: uuid
+             * @description Active SLOT of toWarehouseId
+             */
+            toLocationId: string;
+        };
+        CreateTransferDto: {
+            /**
+             * Format: date
+             * @description Document date (Asia/Bangkok); default today. May be back-dated by stock.allow_backdate_days
+             */
+            transactionDate?: string;
+            referenceDocNo?: string | null;
+            remarks?: string | null;
+            /** Format: uuid */
+            fromWarehouseId: string;
+            /**
+             * Format: uuid
+             * @description Same as fromWarehouseId for a slot-to-slot move
+             */
+            toWarehouseId: string;
+            lines: components["schemas"]["TransferLineDto"][];
+        };
+        ReturnableItemDto: {
+            /**
+             * Format: uuid
+             * @description Use as referenceItemId
+             */
+            itemId: string;
+            /** Format: uuid */
+            transactionId: string;
+            transactionNo: string;
+            /** Format: date */
+            transactionDate: string;
+            /** Format: uuid */
+            warehouseId: string;
+            warehouseCode: string;
+            /** Format: uuid */
+            requesterId: string;
+            requesterName: string;
+            purpose: string | null;
+            /** Format: uuid */
+            productId: string;
+            sku: string;
+            productName: string;
+            productNameTh: string | null;
+            /** @enum {string} */
+            trackingType: "QUANTITY" | "SERIALIZED";
+            unitCode: string;
+            /** Format: uuid */
+            assetId: string | null;
+            assetCode: string | null;
+            serialNumber: string | null;
+            /**
+             * Format: uuid
+             * @description Slot it was issued from (suggested return slot)
+             */
+            fromLocationId: string | null;
+            fromLocationCode: string | null;
+            /** @description Decimal string */
+            quantity: string;
+            /** @description Decimal string */
+            returnedQuantity: string;
+            /** @description Decimal string: quantity - returnedQuantity */
+            remainingQuantity: string;
+            /** @description Decimal string: cost the return is valued at */
+            unitCost: string;
+            /** Format: date */
+            expectedReturnAt: string | null;
+        };
+        ReturnLineDto: {
+            remarks?: string | null;
+            /**
+             * Format: uuid
+             * @description The issued line (of a POSTED STOCK_OUT of the requester) being returned
+             */
+            referenceItemId: string;
+            /**
+             * Format: uuid
+             * @description Active SLOT of the return warehouse
+             */
+            toLocationId: string;
+            /**
+             * @description QUANTITY lines: decimal string > 0, at most what is still out. Serialized lines are 1
+             * @example 5
+             */
+            quantity?: string;
+            /** @description Inspected condition; DAMAGED / BROKEN assets come back as DAMAGED */
+            condition: components["schemas"]["AssetCondition"];
+        };
+        CreateReturnDto: {
+            /**
+             * Format: date
+             * @description Document date (Asia/Bangkok); default today. May be back-dated by stock.allow_backdate_days
+             */
+            transactionDate?: string;
+            referenceDocNo?: string | null;
+            remarks?: string | null;
+            /**
+             * Format: uuid
+             * @description Warehouse the goods come back to
+             */
+            warehouseId: string;
+            /**
+             * Format: uuid
+             * @description Employee returning the goods (the requester of the issues)
+             */
+            requesterId: string;
+            lines: components["schemas"]["ReturnLineDto"][];
+        };
+        /**
+         * @description Assets: LOST (newQuantity 0) or FOUND (newQuantity 1)
+         * @enum {string}
+         */
+        AdjustmentReasonCode: "DAMAGED" | "LOST" | "FOUND" | "DATA_CORRECTION" | "EXPIRED" | "OTHER";
+        AdjustmentLineDto: {
+            /** Format: uuid */
+            productId: string;
+            /**
+             * Format: uuid
+             * @description QUANTITY: the SLOT to adjust. SERIALIZED found (newQuantity 1): the SLOT it is put into
+             */
+            locationId?: string;
+            /**
+             * Format: uuid
+             * @description SERIALIZED: the asset (newQuantity 0 = lost, 1 = found)
+             */
+            assetId?: string;
+            /**
+             * @description Quantity after the adjustment (decimal string >= 0)
+             * @example 48
+             */
+            newQuantity: string;
+            /**
+             * @description QUANTITY: the balance the user saw; when it changed meanwhile the request is refused (409 BALANCE_CHANGED)
+             * @example 50
+             */
+            expectedQuantity?: string;
+            /**
+             * @description Increases only: cost per unit (default: current average cost of the slot, else the last known cost)
+             * @example 12.50
+             */
+            unitCost?: string;
+            /** @description Assets: LOST (newQuantity 0) or FOUND (newQuantity 1) */
+            reasonCode: components["schemas"]["AdjustmentReasonCode"];
+            reason: string;
+        };
+        CreateAdjustmentDto: {
+            /**
+             * Format: date
+             * @description Document date (Asia/Bangkok); default today. May be back-dated by stock.allow_backdate_days
+             */
+            transactionDate?: string;
+            referenceDocNo?: string | null;
+            remarks?: string | null;
+            /** Format: uuid */
+            warehouseId: string;
+            lines: components["schemas"]["AdjustmentLineDto"][];
+        };
+        /** @enum {string} */
+        StockCountStatus: "DRAFT" | "IN_PROGRESS" | "COMPLETED" | "POSTED" | "CANCELLED";
+        StockCountSummaryDto: {
+            totalLines: number;
+            countedLines: number;
+            /** @description Counted lines with a variance (null on a blind count until it is completed) */
+            varianceLines: number | null;
+            /** @description Sum of variance values (decimal string; hidden like varianceLines) */
+            varianceValue: string | null;
+        };
+        StockCountDto: {
+            /** Format: uuid */
+            id: string;
+            /** @example CNT-202612-00001 */
+            countNo: string;
+            status: components["schemas"]["StockCountStatus"];
+            /** Format: uuid */
+            warehouseId: string;
+            warehouseCode: string;
+            warehouseName: string;
+            /** Format: uuid */
+            scopeLocationId: string | null;
+            scopeLocationCode: string | null;
+            isBlind: boolean;
+            remarks: string | null;
+            /** Format: date-time */
+            snapshotAt: string | null;
+            /** Format: date-time */
+            completedAt: string | null;
+            /** Format: date-time */
+            postedAt: string | null;
+            /** Format: date-time */
+            cancelledAt: string | null;
+            cancelReason: string | null;
+            /** Format: uuid */
+            adjustmentTransactionId: string | null;
+            adjustmentTransactionNo: string | null;
+            /** Format: date-time */
+            createdAt: string;
+            createdByName: string;
+            completedByName: string | null;
+            postedByName: string | null;
+            summary: components["schemas"]["StockCountSummaryDto"];
+        };
+        CreateStockCountDto: {
+            /** Format: uuid */
+            warehouseId: string;
+            /**
+             * Format: uuid
+             * @description Count only this location and everything below it (default: the whole warehouse)
+             */
+            scopeLocationId?: string | null;
+            /**
+             * @description Blind count: counters do not see the book quantities
+             * @default false
+             */
+            isBlind: boolean;
+            remarks?: string | null;
+        };
+        StockCountActionsDto: {
+            start: boolean;
+            count: boolean;
+            complete: boolean;
+            reopen: boolean;
+            post: boolean;
+            cancel: boolean;
+            /** @description Book quantities and variances are visible to the caller */
+            seeBook: boolean;
+        };
+        StockCountDetailDto: {
+            /** Format: uuid */
+            id: string;
+            /** @example CNT-202612-00001 */
+            countNo: string;
+            status: components["schemas"]["StockCountStatus"];
+            /** Format: uuid */
+            warehouseId: string;
+            warehouseCode: string;
+            warehouseName: string;
+            /** Format: uuid */
+            scopeLocationId: string | null;
+            scopeLocationCode: string | null;
+            isBlind: boolean;
+            remarks: string | null;
+            /** Format: date-time */
+            snapshotAt: string | null;
+            /** Format: date-time */
+            completedAt: string | null;
+            /** Format: date-time */
+            postedAt: string | null;
+            /** Format: date-time */
+            cancelledAt: string | null;
+            cancelReason: string | null;
+            /** Format: uuid */
+            adjustmentTransactionId: string | null;
+            adjustmentTransactionNo: string | null;
+            /** Format: date-time */
+            createdAt: string;
+            createdByName: string;
+            completedByName: string | null;
+            postedByName: string | null;
+            summary: components["schemas"]["StockCountSummaryDto"];
+            actions: components["schemas"]["StockCountActionsDto"];
+        };
+        StockCountItemDto: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            productId: string;
+            sku: string;
+            productName: string;
+            productNameTh: string | null;
+            unitCode: string;
+            /** Format: uuid */
+            locationId: string;
+            locationCode: string;
+            /** Format: uuid */
+            assetId: string | null;
+            assetCode: string | null;
+            serialNumber: string | null;
+            /** @description Snapshot quantity at start (null when hidden) */
+            systemQty: string | null;
+            /** @description Book quantity when the line was counted (null when hidden / not counted) */
+            bookQty: string | null;
+            countedQty: string | null;
+            /** @description countedQty - bookQty (null when hidden / not counted) */
+            varianceQty: string | null;
+            varianceValue: string | null;
+            /** @description Found during the count, not in the snapshot */
+            isUnexpected: boolean;
+            countedByName: string | null;
+            /** Format: date-time */
+            countedAt: string | null;
+            remarks: string | null;
+        };
+        CountUpdateDto: {
+            /** Format: uuid */
+            itemId: string;
+            /**
+             * @description Counted quantity (decimal string >= 0); null clears the count. Assets: 0 or 1
+             * @example 12
+             */
+            countedQty: string | null;
+            remarks?: string | null;
+        };
+        UpdateCountItemsDto: {
+            items: components["schemas"]["CountUpdateDto"][];
+        };
+        ScanCountDto: {
+            /**
+             * Format: uuid
+             * @description The SLOT being counted (scanned location label)
+             */
+            locationId: string;
+            /**
+             * @description Asset QR / asset code / serial number, or product barcode / SKU
+             * @example AST:AST-000012
+             */
+            code: string;
+            /**
+             * @description Quantity products: how many were found (added to the line, default 1)
+             * @example 1
+             */
+            quantity?: string;
+            /**
+             * @description ADD to the counted quantity, or SET it
+             * @default ADD
+             * @enum {string}
+             */
+            mode: "ADD" | "SET";
+        };
+        PostStockCountResultDto: {
+            count: components["schemas"]["StockCountDetailDto"];
+            /** Format: uuid */
+            transactionId: string | null;
+            transactionNo: string | null;
+            /** @description Lines adjusted */
+            adjustedLines: number;
+            /** @description Lines not adjusted because the stock / asset changed after it was counted (ASSET_MOVED, CLAMPED_TO_ZERO) */
+            notes: {
+                itemId?: string;
+                reason?: string;
+            }[];
+        };
+        CancelStockCountDto: {
+            reason: string;
         };
         InventoryBalanceDto: {
             /** Format: uuid */
@@ -2787,8 +3492,6 @@ export interface components {
         };
         /** @enum {string} */
         AssetStatus: "IN_STOCK" | "ASSIGNED" | "IN_REPAIR" | "DAMAGED" | "LOST" | "DISPOSED";
-        /** @enum {string} */
-        AssetCondition: "NEW" | "GOOD" | "FAIR" | "DAMAGED" | "BROKEN";
         /** @enum {string} */
         WarrantyState: "NONE" | "ACTIVE" | "EXPIRING" | "EXPIRED";
         /** @enum {string} */
@@ -6002,6 +6705,762 @@ export interface operations {
                 content?: never;
             };
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    StockReversalController_reverse: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Client-generated key (UUID recommended, 8-100 chars of A-Z a-z 0-9 . _ : -), new for every document. Re-sending the same request with the same key returns the original document (200, Idempotent-Replay: true) instead of posting twice. */
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReverseDocumentDto"];
+            };
+        };
+        responses: {
+            /** @description The reversal document (200 with Idempotent-Replay: true when replayed) */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StockTransactionDetailDto"];
+                };
+            };
+            /** @description FORBIDDEN / WAREHOUSE_ACCESS_DENIED (adjust access to every warehouse of the document) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            /** @description ALREADY_REVERSED / REVERSAL_NOT_ALLOWED / INSUFFICIENT_STOCK / LOCATION_INACTIVE / IDEMPOTENCY_KEY_REUSED */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    TransfersController_create: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Client-generated key (UUID recommended, 8-100 chars of A-Z a-z 0-9 . _ : -), new for every document. Re-sending the same request with the same key returns the original document (200, Idempotent-Replay: true) instead of posting twice. */
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateTransferDto"];
+            };
+        };
+        responses: {
+            /** @description Posted (200 with Idempotent-Replay: true when replayed) */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StockTransactionDetailDto"];
+                };
+            };
+            /** @description FORBIDDEN / WAREHOUSE_ACCESS_DENIED (operate access to both warehouses) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            /** @description INSUFFICIENT_STOCK / ASSET_NOT_AVAILABLE / SLOT_CAPACITY_EXCEEDED / IDEMPOTENCY_KEY_REUSED / WAREHOUSE_INACTIVE / LOCATION_INACTIVE */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            /** @description DOCUMENT_DATE_OUT_OF_RANGE */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    ReturnsController_returnable: {
+        parameters: {
+            query?: {
+                /** @description Employee holding the items */
+                requesterId?: string;
+                assetId?: string;
+                productId?: string;
+                /** @description Document no., SKU, product name, asset code or serial number */
+                search?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReturnableItemDto"][];
+                };
+            };
+            /** @description FORBIDDEN / WAREHOUSE_ACCESS_DENIED */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    ReturnsController_create: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Client-generated key (UUID recommended, 8-100 chars of A-Z a-z 0-9 . _ : -), new for every document. Re-sending the same request with the same key returns the original document (200, Idempotent-Replay: true) instead of posting twice. */
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateReturnDto"];
+            };
+        };
+        responses: {
+            /** @description Posted (200 with Idempotent-Replay: true when replayed) */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StockTransactionDetailDto"];
+                };
+            };
+            /** @description FORBIDDEN / WAREHOUSE_ACCESS_DENIED */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            /** @description RETURN_EXCEEDS_ISSUED / ASSET_NOT_RETURNABLE / SLOT_CAPACITY_EXCEEDED / IDEMPOTENCY_KEY_REUSED / LOCATION_INACTIVE */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    AdjustmentsController_create: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Client-generated key (UUID recommended, 8-100 chars of A-Z a-z 0-9 . _ : -), new for every document. Re-sending the same request with the same key returns the original document (200, Idempotent-Replay: true) instead of posting twice. */
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateAdjustmentDto"];
+            };
+        };
+        responses: {
+            /** @description Posted (200 with Idempotent-Replay: true when replayed) */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StockTransactionDetailDto"];
+                };
+            };
+            /** @description FORBIDDEN / WAREHOUSE_ACCESS_DENIED (needs adjust access) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            /** @description BALANCE_CHANGED / ASSET_NOT_AVAILABLE / INSUFFICIENT_STOCK / IDEMPOTENCY_KEY_REUSED / LOCATION_INACTIVE */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    StockCountsController_list: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description field:dir[,field:dir] e.g. fullName:asc,createdAt:desc */
+                sort?: string;
+                /** @description Free-text search */
+                search?: string;
+                warehouseId?: string;
+                status?: components["schemas"]["StockCountStatus"];
+                /** @description Only counts that are not POSTED / CANCELLED */
+                open?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["StockCountDto"][];
+                        meta: components["schemas"]["PageMetaDto"];
+                    };
+                };
+            };
+            /** @description FORBIDDEN / WAREHOUSE_ACCESS_DENIED */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    StockCountsController_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateStockCountDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StockCountDetailDto"];
+                };
+            };
+            /** @description FORBIDDEN / WAREHOUSE_ACCESS_DENIED */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            /** @description COUNT_SCOPE_BUSY (an open count overlaps) / WAREHOUSE_INACTIVE / LOCATION_INACTIVE */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    StockCountsController_findOne: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StockCountDetailDto"];
+                };
+            };
+            /** @description FORBIDDEN / WAREHOUSE_ACCESS_DENIED */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    StockCountsController_items: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description field:dir[,field:dir] e.g. fullName:asc,createdAt:desc */
+                sort?: string;
+                /** @description Free-text search */
+                search?: string;
+                /** @description Lines of this slot (or below this location) */
+                locationId?: string;
+                uncounted?: boolean;
+                /** @description Counted lines whose count differs from the book quantity (hidden on blind counts until completed) */
+                hasVariance?: boolean;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["StockCountItemDto"][];
+                        meta: components["schemas"]["PageMetaDto"];
+                    };
+                };
+            };
+            /** @description FORBIDDEN / WAREHOUSE_ACCESS_DENIED */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    StockCountsController_record: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateCountItemsDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StockCountItemDto"][];
+                };
+            };
+            /** @description FORBIDDEN / WAREHOUSE_ACCESS_DENIED */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            /** @description COUNT_INVALID_STATUS */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    StockCountsController_start: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StockCountDetailDto"];
+                };
+            };
+            /** @description FORBIDDEN / WAREHOUSE_ACCESS_DENIED */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            /** @description COUNT_INVALID_STATUS */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    StockCountsController_scan: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ScanCountDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StockCountItemDto"];
+                };
+            };
+            /** @description FORBIDDEN / WAREHOUSE_ACCESS_DENIED */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            /** @description COUNT_INVALID_STATUS */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            /** @description COUNT_ITEM_NOT_IN_SCOPE (details.reason: LOCATION_OUTSIDE_SCOPE, ASSET_IN_OTHER_SLOT, ASSET_NOT_IN_COUNT) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    StockCountsController_complete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StockCountDetailDto"];
+                };
+            };
+            /** @description FORBIDDEN / WAREHOUSE_ACCESS_DENIED */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            /** @description COUNT_INCOMPLETE / COUNT_INVALID_STATUS */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    StockCountsController_reopen: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StockCountDetailDto"];
+                };
+            };
+            /** @description FORBIDDEN / WAREHOUSE_ACCESS_DENIED */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    StockCountsController_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PostStockCountResultDto"];
+                };
+            };
+            /** @description FORBIDDEN / WAREHOUSE_ACCESS_DENIED */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            /** @description COUNT_INVALID_STATUS */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    StockCountsController_cancel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CancelStockCountDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StockCountDetailDto"];
+                };
+            };
+            /** @description FORBIDDEN / WAREHOUSE_ACCESS_DENIED */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

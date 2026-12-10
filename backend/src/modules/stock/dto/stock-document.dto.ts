@@ -43,11 +43,11 @@ export type AttachmentMimeType = (typeof ATTACHMENT_MIME_TYPES)[number];
 /** Idempotency-Key header: client-generated, 8-100 visible characters (a UUID is recommended). */
 export const IDEMPOTENCY_KEY_PATTERN = /^[A-Za-z0-9._:-]{8,100}$/;
 
-const toDecimalString = ({ value }: { value: unknown }) =>
+export const toDecimalString = ({ value }: { value: unknown }) =>
   typeof value === 'number' && Number.isFinite(value) ? String(value) : typeof value === 'string' ? value.trim() : value;
 
 /** Required positive NUMERIC(18,4) as a string. */
-const Quantity = () =>
+export const Quantity = () =>
   applyDecorators(
     Transform(toDecimalString),
     IsString(),
@@ -55,7 +55,7 @@ const Quantity = () =>
     Matches(/[1-9]/, { message: '$property must be greater than 0' }),
   );
 
-const DateOnly = () => applyDecorators(IsISO8601({ strict: true }), Matches(/^\d{4}-\d{2}-\d{2}$/, { message: '$property must be YYYY-MM-DD' }));
+export const DateOnly = () => applyDecorators(IsISO8601({ strict: true }), Matches(/^\d{4}-\d{2}-\d{2}$/, { message: '$property must be YYYY-MM-DD' }));
 
 // ---------------------------------------------------------------------------------------------- requests
 
@@ -360,6 +360,17 @@ export class StockTransactionDto {
   @ApiProperty() warehouseCode!: string;
   @ApiProperty() warehouseName!: string;
   @ApiProperty({ nullable: true, type: String }) warehouseNameTh!: string | null;
+  @ApiProperty({ nullable: true, type: String, format: 'uuid', description: 'TRANSFER: destination warehouse' }) toWarehouseId!: string | null;
+  @ApiProperty({ nullable: true, type: String }) toWarehouseCode!: string | null;
+  @ApiProperty({ nullable: true, type: String }) toWarehouseName!: string | null;
+  @ApiProperty({ nullable: true, type: String }) toWarehouseNameTh!: string | null;
+  @ApiProperty({ nullable: true, type: String, format: 'uuid', description: 'RETURN: the issue document' }) referenceTransactionId!: string | null;
+  @ApiProperty({ nullable: true, type: String }) referenceTransactionNo!: string | null;
+  @ApiProperty({ nullable: true, type: String, format: 'uuid', description: 'REVERSAL: the reversed document' }) reversalOfId!: string | null;
+  @ApiProperty({ nullable: true, type: String }) reversalOfNo!: string | null;
+  @ApiProperty({ nullable: true, type: String }) reversalReason!: string | null;
+  @ApiProperty({ nullable: true, type: String, format: 'uuid', description: 'REVERSED documents: their reversal' }) reversedById!: string | null;
+  @ApiProperty({ nullable: true, type: String }) reversedByNo!: string | null;
   @ApiProperty({ nullable: true, type: String, format: 'uuid' }) supplierId!: string | null;
   @ApiProperty({ nullable: true, type: String }) supplierCode!: string | null;
   @ApiProperty({ nullable: true, type: String }) supplierName!: string | null;
@@ -405,6 +416,13 @@ export class StockTransactionItemDto {
   @ApiProperty({ description: 'Decimal string' }) unitCost!: string;
   @ApiProperty({ description: 'Decimal string' }) totalCost!: string;
   @ApiProperty({ nullable: true, type: String, format: 'date' }) expectedReturnAt!: string | null;
+  @ApiProperty({ nullable: true, enum: ['NEW', 'GOOD', 'FAIR', 'DAMAGED', 'BROKEN'], enumName: 'AssetCondition', description: 'RETURN: inspected condition' })
+  condition!: 'NEW' | 'GOOD' | 'FAIR' | 'DAMAGED' | 'BROKEN' | null;
+  @ApiProperty({ nullable: true, type: String, format: 'uuid', description: 'RETURN: the issued line' }) referenceItemId!: string | null;
+  @ApiProperty({ description: 'STOCK_OUT: quantity returned so far (decimal string)' }) returnedQuantity!: string;
+  @ApiProperty({ nullable: true, type: String, description: 'ADJUSTMENT / COUNT_ADJUSTMENT: reason code' }) reasonCode!: string | null;
+  @ApiProperty({ nullable: true, type: String, description: 'ADJUSTMENT / COUNT_ADJUSTMENT: quantity before (decimal string)' }) qtyBefore!: string | null;
+  @ApiProperty({ nullable: true, type: String, description: 'ADJUSTMENT / COUNT_ADJUSTMENT: quantity after (decimal string)' }) qtyAfter!: string | null;
   @ApiProperty({ nullable: true, type: String }) remarks!: string | null;
 }
 
@@ -418,6 +436,7 @@ export class StockTransactionDetailDto extends StockTransactionDto {
   @ApiProperty({ type: [StockTransactionItemDto] }) items!: StockTransactionItemDto[];
   @ApiProperty({ type: [AttachmentDto] }) attachments!: AttachmentDto[];
   @ApiProperty({ description: 'Caller may add / remove attachments' }) canManageAttachments!: boolean;
+  @ApiProperty({ description: 'Caller may reverse this document (stock.reverse + adjust access; POSTED, not a reversal)' }) canReverse!: boolean;
   @ApiProperty({ type: [StockWarningDto], description: 'Only on the create response (e.g. capacity exceeded in WARN mode)' })
   warnings!: StockWarningDto[];
 }

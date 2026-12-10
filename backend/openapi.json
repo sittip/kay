@@ -5035,6 +5035,1259 @@
         ]
       }
     },
+    "/api/v1/stock-transactions/{id}/reverse": {
+      "post": {
+        "description": "Every line is moved back; the original becomes REVERSED. Refused with 409 ALREADY_REVERSED (second reversal), REVERSAL_NOT_ALLOWED (details.reason: IS_REVERSAL, NOT_POSTED, HAS_RETURNS, ASSET_MOVED, ASSET_STATE, ASSET_DISPOSED) or INSUFFICIENT_STOCK (received stock already issued).",
+        "operationId": "StockReversalController_reverse",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Client-generated key (UUID recommended, 8-100 chars of A-Z a-z 0-9 . _ : -), new for every document. Re-sending the same request with the same key returns the original document (200, Idempotent-Replay: true) instead of posting twice.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReverseDocumentDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The reversal document (200 with Idempotent-Replay: true when replayed)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StockTransactionDetailDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN / WAREHOUSE_ACCESS_DENIED (adjust access to every warehouse of the document)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "ALREADY_REVERSED / REVERSAL_NOT_ALLOWED / INSUFFICIENT_STOCK / LOCATION_INACTIVE / IDEMPOTENCY_KEY_REUSED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Cancel a POSTED document with a reversal document (REV-YYYYMM-NNNNN)",
+        "tags": [
+          "Stock Documents"
+        ]
+      }
+    },
+    "/api/v1/transfers": {
+      "post": {
+        "description": "Creates and posts a TRANSFER document (TRF-YYYYMM-NNNNN): one ledger OUT at the source and one IN at the destination per line, the destination valued at the average cost that left the source. Assets (IN_STOCK / DAMAGED) move with their line. If any line fails nothing is posted.",
+        "operationId": "TransfersController_create",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Client-generated key (UUID recommended, 8-100 chars of A-Z a-z 0-9 . _ : -), new for every document. Re-sending the same request with the same key returns the original document (200, Idempotent-Replay: true) instead of posting twice.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateTransferDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Posted (200 with Idempotent-Replay: true when replayed)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StockTransactionDetailDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN / WAREHOUSE_ACCESS_DENIED (operate access to both warehouses)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "INSUFFICIENT_STOCK / ASSET_NOT_AVAILABLE / SLOT_CAPACITY_EXCEEDED / IDEMPOTENCY_KEY_REUSED / WAREHOUSE_INACTIVE / LOCATION_INACTIVE",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "DOCUMENT_DATE_OUT_OF_RANGE",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Move stock slot -> slot or warehouse -> warehouse (posted immediately, all or nothing)",
+        "tags": [
+          "Transfers"
+        ]
+      }
+    },
+    "/api/v1/returns/returnable": {
+      "get": {
+        "operationId": "ReturnsController_returnable",
+        "parameters": [
+          {
+            "name": "requesterId",
+            "required": false,
+            "in": "query",
+            "description": "Employee holding the items",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "assetId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "productId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "search",
+            "required": false,
+            "in": "query",
+            "description": "Document no., SKU, product name, asset code or serial number",
+            "schema": {
+              "maxLength": 100,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ReturnableItemDto"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN / WAREHOUSE_ACCESS_DENIED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Issued lines not fully returned yet (of the issue warehouses I can view; at most 200)",
+        "tags": [
+          "Returns"
+        ]
+      }
+    },
+    "/api/v1/returns": {
+      "post": {
+        "description": "Creates and posts a RETURN document (RTN-YYYYMM-NNNNN) linked line by line to the issue. Valued at the cost of the issue line. Returning more than is still out: 409 RETURN_EXCEEDS_ISSUED. Assets go back IN_STOCK (or DAMAGED for DAMAGED / BROKEN) and their assignment is closed.",
+        "operationId": "ReturnsController_create",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Client-generated key (UUID recommended, 8-100 chars of A-Z a-z 0-9 . _ : -), new for every document. Re-sending the same request with the same key returns the original document (200, Idempotent-Replay: true) instead of posting twice.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateReturnDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Posted (200 with Idempotent-Replay: true when replayed)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StockTransactionDetailDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN / WAREHOUSE_ACCESS_DENIED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "RETURN_EXCEEDS_ISSUED / ASSET_NOT_RETURNABLE / SLOT_CAPACITY_EXCEEDED / IDEMPOTENCY_KEY_REUSED / LOCATION_INACTIVE",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Receive issued goods back (posted immediately)",
+        "tags": [
+          "Returns"
+        ]
+      }
+    },
+    "/api/v1/adjustments": {
+      "post": {
+        "description": "Creates and posts an ADJUSTMENT document (ADJ-YYYYMM-NNNNN). Each line gives the quantity after the adjustment; the server reads the balance under lock and posts the difference, keeping before / after / reason in stock_adjustments. Asset lines: newQuantity 0 + LOST (asset becomes LOST) or 1 + FOUND (a LOST asset is put back into a slot).",
+        "operationId": "AdjustmentsController_create",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Client-generated key (UUID recommended, 8-100 chars of A-Z a-z 0-9 . _ : -), new for every document. Re-sending the same request with the same key returns the original document (200, Idempotent-Replay: true) instead of posting twice.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateAdjustmentDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Posted (200 with Idempotent-Replay: true when replayed)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StockTransactionDetailDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN / WAREHOUSE_ACCESS_DENIED (needs adjust access)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "BALANCE_CHANGED / ASSET_NOT_AVAILABLE / INSUFFICIENT_STOCK / IDEMPOTENCY_KEY_REUSED / LOCATION_INACTIVE",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Set the quantity of a slot / write off a lost asset / bring back a found one (posted immediately)",
+        "tags": [
+          "Adjustments"
+        ]
+      }
+    },
+    "/api/v1/stock-counts": {
+      "get": {
+        "operationId": "StockCountsController_list",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "sort",
+            "required": false,
+            "in": "query",
+            "description": "field:dir[,field:dir] e.g. fullName:asc,createdAt:desc",
+            "schema": {
+              "example": "fullName:asc",
+              "type": "string"
+            }
+          },
+          {
+            "name": "search",
+            "required": false,
+            "in": "query",
+            "description": "Free-text search",
+            "schema": {
+              "maxLength": 100,
+              "type": "string"
+            }
+          },
+          {
+            "name": "warehouseId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/StockCountStatus"
+            }
+          },
+          {
+            "name": "open",
+            "required": false,
+            "in": "query",
+            "description": "Only counts that are not POSTED / CANCELLED",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/StockCountDto"
+                      }
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/PageMetaDto"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN / WAREHOUSE_ACCESS_DENIED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Stock counts of the warehouses I can view",
+        "tags": [
+          "Stock Counts"
+        ]
+      },
+      "post": {
+        "operationId": "StockCountsController_create",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateStockCountDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StockCountDetailDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN / WAREHOUSE_ACCESS_DENIED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "COUNT_SCOPE_BUSY (an open count overlaps) / WAREHOUSE_INACTIVE / LOCATION_INACTIVE",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Plan a count of a warehouse or of one location subtree (DRAFT, CNT-YYYYMM-NNNNN)",
+        "tags": [
+          "Stock Counts"
+        ]
+      }
+    },
+    "/api/v1/stock-counts/{id}": {
+      "get": {
+        "operationId": "StockCountsController_findOne",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StockCountDetailDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN / WAREHOUSE_ACCESS_DENIED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Count with progress summary and the actions I may take",
+        "tags": [
+          "Stock Counts"
+        ]
+      }
+    },
+    "/api/v1/stock-counts/{id}/items": {
+      "get": {
+        "operationId": "StockCountsController_items",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "sort",
+            "required": false,
+            "in": "query",
+            "description": "field:dir[,field:dir] e.g. fullName:asc,createdAt:desc",
+            "schema": {
+              "example": "fullName:asc",
+              "type": "string"
+            }
+          },
+          {
+            "name": "search",
+            "required": false,
+            "in": "query",
+            "description": "Free-text search",
+            "schema": {
+              "maxLength": 100,
+              "type": "string"
+            }
+          },
+          {
+            "name": "locationId",
+            "required": false,
+            "in": "query",
+            "description": "Lines of this slot (or below this location)",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "uncounted",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "hasVariance",
+            "required": false,
+            "in": "query",
+            "description": "Counted lines whose count differs from the book quantity (hidden on blind counts until completed)",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/StockCountItemDto"
+                      }
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/PageMetaDto"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN / WAREHOUSE_ACCESS_DENIED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Count lines (book quantities and variances are hidden while a blind count is open)",
+        "tags": [
+          "Stock Counts"
+        ]
+      },
+      "patch": {
+        "operationId": "StockCountsController_record",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateCountItemsDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/StockCountItemDto"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN / WAREHOUSE_ACCESS_DENIED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "COUNT_INVALID_STATUS",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Record counted quantities (bulk; null clears a line). The book quantity is taken at the same moment",
+        "tags": [
+          "Stock Counts"
+        ]
+      }
+    },
+    "/api/v1/stock-counts/{id}/start": {
+      "post": {
+        "operationId": "StockCountsController_start",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StockCountDetailDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN / WAREHOUSE_ACCESS_DENIED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "COUNT_INVALID_STATUS",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Snapshot the book quantities and start counting (DRAFT -> IN_PROGRESS)",
+        "tags": [
+          "Stock Counts"
+        ]
+      }
+    },
+    "/api/v1/stock-counts/{id}/items/scan": {
+      "post": {
+        "operationId": "StockCountsController_scan",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ScanCountDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StockCountItemDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN / WAREHOUSE_ACCESS_DENIED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "COUNT_INVALID_STATUS",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "COUNT_ITEM_NOT_IN_SCOPE (details.reason: LOCATION_OUTSIDE_SCOPE, ASSET_IN_OTHER_SLOT, ASSET_NOT_IN_COUNT)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Scan-to-count: slot + asset label / serial (counted 1) or product barcode / SKU (adds the quantity)",
+        "tags": [
+          "Stock Counts"
+        ]
+      }
+    },
+    "/api/v1/stock-counts/{id}/complete": {
+      "post": {
+        "operationId": "StockCountsController_complete",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StockCountDetailDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN / WAREHOUSE_ACCESS_DENIED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "COUNT_INCOMPLETE / COUNT_INVALID_STATUS",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Finish counting (every line counted) -> COMPLETED; variances become visible",
+        "tags": [
+          "Stock Counts"
+        ]
+      }
+    },
+    "/api/v1/stock-counts/{id}/reopen": {
+      "post": {
+        "operationId": "StockCountsController_reopen",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StockCountDetailDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN / WAREHOUSE_ACCESS_DENIED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Recount: COMPLETED -> IN_PROGRESS",
+        "tags": [
+          "Stock Counts"
+        ]
+      }
+    },
+    "/api/v1/stock-counts/{id}/post": {
+      "post": {
+        "description": "Adjustment per line = counted - book quantity at counting time, applied to the current balance (never below zero).",
+        "operationId": "StockCountsController_post",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PostStockCountResultDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN / WAREHOUSE_ACCESS_DENIED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "COUNT_INVALID_STATUS",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Post the variances as a COUNT_ADJUSTMENT document (CNA-YYYYMM-NNNNN) -> POSTED",
+        "tags": [
+          "Stock Counts"
+        ]
+      }
+    },
+    "/api/v1/stock-counts/{id}/cancel": {
+      "post": {
+        "operationId": "StockCountsController_cancel",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CancelStockCountDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StockCountDetailDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN / WAREHOUSE_ACCESS_DENIED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Cancel an open count (no stock changes)",
+        "tags": [
+          "Stock Counts"
+        ]
+      }
+    },
     "/api/v1/inventory/balances": {
       "get": {
         "operationId": "InventoryController_balances",
@@ -6477,7 +7730,7 @@
   "info": {
     "title": "IAMS API",
     "description": "Enterprise Inventory & Asset Management System — REST API.\n\nAuthenticate with a Supabase access token: `Authorization: Bearer <token>`. Errors are `{ statusCode, code, message, details?, requestId }`; `message` follows `Accept-Language` (th default, en).",
-    "version": "0.7.0",
+    "version": "0.8.0",
     "contact": {}
   },
   "tags": [],
@@ -6547,6 +7800,15 @@
               "DOCUMENT_DATE_OUT_OF_RANGE",
               "INVALID_ASSET_TRANSITION",
               "REPAIR_NOT_OPEN",
+              "ALREADY_REVERSED",
+              "REVERSAL_NOT_ALLOWED",
+              "RETURN_EXCEEDS_ISSUED",
+              "ASSET_NOT_RETURNABLE",
+              "BALANCE_CHANGED",
+              "COUNT_SCOPE_BUSY",
+              "COUNT_INVALID_STATUS",
+              "COUNT_INCOMPLETE",
+              "COUNT_ITEM_NOT_IN_SCOPE",
               "SELF_SERVICE_ONLY",
               "SELF_SERVICE_DISABLED",
               "CANNOT_MODIFY_SELF",
@@ -10317,6 +11579,17 @@
           "CANCELLED"
         ]
       },
+      "AssetCondition": {
+        "type": "string",
+        "enum": [
+          "NEW",
+          "GOOD",
+          "FAIR",
+          "DAMAGED",
+          "BROKEN"
+        ],
+        "description": "RETURN: inspected condition"
+      },
       "StockTransactionItemDto": {
         "type": "object",
         "properties": {
@@ -10403,6 +11676,40 @@
             "nullable": true,
             "format": "date"
           },
+          "condition": {
+            "nullable": true,
+            "description": "RETURN: inspected condition",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AssetCondition"
+              }
+            ]
+          },
+          "referenceItemId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid",
+            "description": "RETURN: the issued line"
+          },
+          "returnedQuantity": {
+            "type": "string",
+            "description": "STOCK_OUT: quantity returned so far (decimal string)"
+          },
+          "reasonCode": {
+            "type": "string",
+            "nullable": true,
+            "description": "ADJUSTMENT / COUNT_ADJUSTMENT: reason code"
+          },
+          "qtyBefore": {
+            "type": "string",
+            "nullable": true,
+            "description": "ADJUSTMENT / COUNT_ADJUSTMENT: quantity before (decimal string)"
+          },
+          "qtyAfter": {
+            "type": "string",
+            "nullable": true,
+            "description": "ADJUSTMENT / COUNT_ADJUSTMENT: quantity after (decimal string)"
+          },
           "remarks": {
             "type": "string",
             "nullable": true
@@ -10429,6 +11736,12 @@
           "unitCost",
           "totalCost",
           "expectedReturnAt",
+          "condition",
+          "referenceItemId",
+          "returnedQuantity",
+          "reasonCode",
+          "qtyBefore",
+          "qtyAfter",
           "remarks"
         ]
       },
@@ -10560,6 +11873,58 @@
             "type": "string",
             "nullable": true
           },
+          "toWarehouseId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid",
+            "description": "TRANSFER: destination warehouse"
+          },
+          "toWarehouseCode": {
+            "type": "string",
+            "nullable": true
+          },
+          "toWarehouseName": {
+            "type": "string",
+            "nullable": true
+          },
+          "toWarehouseNameTh": {
+            "type": "string",
+            "nullable": true
+          },
+          "referenceTransactionId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid",
+            "description": "RETURN: the issue document"
+          },
+          "referenceTransactionNo": {
+            "type": "string",
+            "nullable": true
+          },
+          "reversalOfId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid",
+            "description": "REVERSAL: the reversed document"
+          },
+          "reversalOfNo": {
+            "type": "string",
+            "nullable": true
+          },
+          "reversalReason": {
+            "type": "string",
+            "nullable": true
+          },
+          "reversedById": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid",
+            "description": "REVERSED documents: their reversal"
+          },
+          "reversedByNo": {
+            "type": "string",
+            "nullable": true
+          },
           "supplierId": {
             "type": "string",
             "nullable": true,
@@ -10667,6 +12032,10 @@
             "type": "boolean",
             "description": "Caller may add / remove attachments"
           },
+          "canReverse": {
+            "type": "boolean",
+            "description": "Caller may reverse this document (stock.reverse + adjust access; POSTED, not a reversal)"
+          },
           "warnings": {
             "description": "Only on the create response (e.g. capacity exceeded in WARN mode)",
             "type": "array",
@@ -10685,6 +12054,17 @@
           "warehouseCode",
           "warehouseName",
           "warehouseNameTh",
+          "toWarehouseId",
+          "toWarehouseCode",
+          "toWarehouseName",
+          "toWarehouseNameTh",
+          "referenceTransactionId",
+          "referenceTransactionNo",
+          "reversalOfId",
+          "reversalOfNo",
+          "reversalReason",
+          "reversedById",
+          "reversedByNo",
           "supplierId",
           "supplierCode",
           "supplierName",
@@ -10710,6 +12090,7 @@
           "items",
           "attachments",
           "canManageAttachments",
+          "canReverse",
           "warnings"
         ]
       },
@@ -10887,6 +12268,58 @@
             "type": "string",
             "nullable": true
           },
+          "toWarehouseId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid",
+            "description": "TRANSFER: destination warehouse"
+          },
+          "toWarehouseCode": {
+            "type": "string",
+            "nullable": true
+          },
+          "toWarehouseName": {
+            "type": "string",
+            "nullable": true
+          },
+          "toWarehouseNameTh": {
+            "type": "string",
+            "nullable": true
+          },
+          "referenceTransactionId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid",
+            "description": "RETURN: the issue document"
+          },
+          "referenceTransactionNo": {
+            "type": "string",
+            "nullable": true
+          },
+          "reversalOfId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid",
+            "description": "REVERSAL: the reversed document"
+          },
+          "reversalOfNo": {
+            "type": "string",
+            "nullable": true
+          },
+          "reversalReason": {
+            "type": "string",
+            "nullable": true
+          },
+          "reversedById": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid",
+            "description": "REVERSED documents: their reversal"
+          },
+          "reversedByNo": {
+            "type": "string",
+            "nullable": true
+          },
           "supplierId": {
             "type": "string",
             "nullable": true,
@@ -10989,6 +12422,17 @@
           "warehouseCode",
           "warehouseName",
           "warehouseNameTh",
+          "toWarehouseId",
+          "toWarehouseCode",
+          "toWarehouseName",
+          "toWarehouseNameTh",
+          "referenceTransactionId",
+          "referenceTransactionNo",
+          "reversalOfId",
+          "reversalOfNo",
+          "reversalReason",
+          "reversedById",
+          "reversedByNo",
           "supplierId",
           "supplierCode",
           "supplierName",
@@ -11095,6 +12539,998 @@
         "required": [
           "storagePath",
           "fileName"
+        ]
+      },
+      "ReverseDocumentDto": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 500,
+            "example": "บันทึกจำนวนผิด"
+          },
+          "transactionDate": {
+            "type": "string",
+            "format": "date",
+            "description": "Date of the reversal document; default today"
+          }
+        },
+        "required": [
+          "reason"
+        ]
+      },
+      "TransferLineDto": {
+        "type": "object",
+        "properties": {
+          "remarks": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 500
+          },
+          "productId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "fromLocationId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "QUANTITY products: the SLOT (of fromWarehouseId) to move from"
+          },
+          "quantity": {
+            "type": "string",
+            "example": "10",
+            "description": "QUANTITY products: decimal string > 0 (SERIALIZED lines are always 1)"
+          },
+          "assetId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "SERIALIZED products: the asset to move (IN_STOCK or DAMAGED, in fromWarehouseId)"
+          },
+          "toLocationId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Active SLOT of toWarehouseId"
+          }
+        },
+        "required": [
+          "productId",
+          "toLocationId"
+        ]
+      },
+      "CreateTransferDto": {
+        "type": "object",
+        "properties": {
+          "transactionDate": {
+            "type": "string",
+            "format": "date",
+            "description": "Document date (Asia/Bangkok); default today. May be back-dated by stock.allow_backdate_days"
+          },
+          "referenceDocNo": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 100
+          },
+          "remarks": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 1000
+          },
+          "fromWarehouseId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "toWarehouseId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Same as fromWarehouseId for a slot-to-slot move"
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TransferLineDto"
+            }
+          }
+        },
+        "required": [
+          "fromWarehouseId",
+          "toWarehouseId",
+          "lines"
+        ]
+      },
+      "ReturnableItemDto": {
+        "type": "object",
+        "properties": {
+          "itemId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Use as referenceItemId"
+          },
+          "transactionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "transactionNo": {
+            "type": "string"
+          },
+          "transactionDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "warehouseId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "warehouseCode": {
+            "type": "string"
+          },
+          "requesterId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "requesterName": {
+            "type": "string"
+          },
+          "purpose": {
+            "type": "string",
+            "nullable": true
+          },
+          "productId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "sku": {
+            "type": "string"
+          },
+          "productName": {
+            "type": "string"
+          },
+          "productNameTh": {
+            "type": "string",
+            "nullable": true
+          },
+          "trackingType": {
+            "type": "string",
+            "enum": [
+              "QUANTITY",
+              "SERIALIZED"
+            ]
+          },
+          "unitCode": {
+            "type": "string"
+          },
+          "assetId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid"
+          },
+          "assetCode": {
+            "type": "string",
+            "nullable": true
+          },
+          "serialNumber": {
+            "type": "string",
+            "nullable": true
+          },
+          "fromLocationId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid",
+            "description": "Slot it was issued from (suggested return slot)"
+          },
+          "fromLocationCode": {
+            "type": "string",
+            "nullable": true
+          },
+          "quantity": {
+            "type": "string",
+            "description": "Decimal string"
+          },
+          "returnedQuantity": {
+            "type": "string",
+            "description": "Decimal string"
+          },
+          "remainingQuantity": {
+            "type": "string",
+            "description": "Decimal string: quantity - returnedQuantity"
+          },
+          "unitCost": {
+            "type": "string",
+            "description": "Decimal string: cost the return is valued at"
+          },
+          "expectedReturnAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date"
+          }
+        },
+        "required": [
+          "itemId",
+          "transactionId",
+          "transactionNo",
+          "transactionDate",
+          "warehouseId",
+          "warehouseCode",
+          "requesterId",
+          "requesterName",
+          "purpose",
+          "productId",
+          "sku",
+          "productName",
+          "productNameTh",
+          "trackingType",
+          "unitCode",
+          "assetId",
+          "assetCode",
+          "serialNumber",
+          "fromLocationId",
+          "fromLocationCode",
+          "quantity",
+          "returnedQuantity",
+          "remainingQuantity",
+          "unitCost",
+          "expectedReturnAt"
+        ]
+      },
+      "ReturnLineDto": {
+        "type": "object",
+        "properties": {
+          "remarks": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 500
+          },
+          "referenceItemId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The issued line (of a POSTED STOCK_OUT of the requester) being returned"
+          },
+          "toLocationId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Active SLOT of the return warehouse"
+          },
+          "quantity": {
+            "type": "string",
+            "example": "5",
+            "description": "QUANTITY lines: decimal string > 0, at most what is still out. Serialized lines are 1"
+          },
+          "condition": {
+            "description": "Inspected condition; DAMAGED / BROKEN assets come back as DAMAGED",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AssetCondition"
+              }
+            ]
+          }
+        },
+        "required": [
+          "referenceItemId",
+          "toLocationId",
+          "condition"
+        ]
+      },
+      "CreateReturnDto": {
+        "type": "object",
+        "properties": {
+          "transactionDate": {
+            "type": "string",
+            "format": "date",
+            "description": "Document date (Asia/Bangkok); default today. May be back-dated by stock.allow_backdate_days"
+          },
+          "referenceDocNo": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 100
+          },
+          "remarks": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 1000
+          },
+          "warehouseId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Warehouse the goods come back to"
+          },
+          "requesterId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Employee returning the goods (the requester of the issues)"
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReturnLineDto"
+            }
+          }
+        },
+        "required": [
+          "warehouseId",
+          "requesterId",
+          "lines"
+        ]
+      },
+      "AdjustmentReasonCode": {
+        "type": "string",
+        "enum": [
+          "DAMAGED",
+          "LOST",
+          "FOUND",
+          "DATA_CORRECTION",
+          "EXPIRED",
+          "OTHER"
+        ],
+        "description": "Assets: LOST (newQuantity 0) or FOUND (newQuantity 1)"
+      },
+      "AdjustmentLineDto": {
+        "type": "object",
+        "properties": {
+          "productId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "locationId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "QUANTITY: the SLOT to adjust. SERIALIZED found (newQuantity 1): the SLOT it is put into"
+          },
+          "assetId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "SERIALIZED: the asset (newQuantity 0 = lost, 1 = found)"
+          },
+          "newQuantity": {
+            "type": "string",
+            "example": "48",
+            "description": "Quantity after the adjustment (decimal string >= 0)"
+          },
+          "expectedQuantity": {
+            "type": "string",
+            "example": "50",
+            "description": "QUANTITY: the balance the user saw; when it changed meanwhile the request is refused (409 BALANCE_CHANGED)"
+          },
+          "unitCost": {
+            "type": "string",
+            "example": "12.50",
+            "description": "Increases only: cost per unit (default: current average cost of the slot, else the last known cost)"
+          },
+          "reasonCode": {
+            "description": "Assets: LOST (newQuantity 0) or FOUND (newQuantity 1)",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AdjustmentReasonCode"
+              }
+            ]
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "productId",
+          "newQuantity",
+          "reasonCode",
+          "reason"
+        ]
+      },
+      "CreateAdjustmentDto": {
+        "type": "object",
+        "properties": {
+          "transactionDate": {
+            "type": "string",
+            "format": "date",
+            "description": "Document date (Asia/Bangkok); default today. May be back-dated by stock.allow_backdate_days"
+          },
+          "referenceDocNo": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 100
+          },
+          "remarks": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 1000
+          },
+          "warehouseId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdjustmentLineDto"
+            }
+          }
+        },
+        "required": [
+          "warehouseId",
+          "lines"
+        ]
+      },
+      "StockCountStatus": {
+        "type": "string",
+        "enum": [
+          "DRAFT",
+          "IN_PROGRESS",
+          "COMPLETED",
+          "POSTED",
+          "CANCELLED"
+        ]
+      },
+      "StockCountSummaryDto": {
+        "type": "object",
+        "properties": {
+          "totalLines": {
+            "type": "number"
+          },
+          "countedLines": {
+            "type": "number"
+          },
+          "varianceLines": {
+            "type": "number",
+            "description": "Counted lines with a variance (null on a blind count until it is completed)",
+            "nullable": true
+          },
+          "varianceValue": {
+            "type": "string",
+            "nullable": true,
+            "description": "Sum of variance values (decimal string; hidden like varianceLines)"
+          }
+        },
+        "required": [
+          "totalLines",
+          "countedLines",
+          "varianceLines",
+          "varianceValue"
+        ]
+      },
+      "StockCountDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "countNo": {
+            "type": "string",
+            "example": "CNT-202612-00001"
+          },
+          "status": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/StockCountStatus"
+              }
+            ]
+          },
+          "warehouseId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "warehouseCode": {
+            "type": "string"
+          },
+          "warehouseName": {
+            "type": "string"
+          },
+          "scopeLocationId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid"
+          },
+          "scopeLocationCode": {
+            "type": "string",
+            "nullable": true
+          },
+          "isBlind": {
+            "type": "boolean"
+          },
+          "remarks": {
+            "type": "string",
+            "nullable": true
+          },
+          "snapshotAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          },
+          "completedAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          },
+          "postedAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          },
+          "cancelledAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          },
+          "cancelReason": {
+            "type": "string",
+            "nullable": true
+          },
+          "adjustmentTransactionId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid"
+          },
+          "adjustmentTransactionNo": {
+            "type": "string",
+            "nullable": true
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "createdByName": {
+            "type": "string"
+          },
+          "completedByName": {
+            "type": "string",
+            "nullable": true
+          },
+          "postedByName": {
+            "type": "string",
+            "nullable": true
+          },
+          "summary": {
+            "$ref": "#/components/schemas/StockCountSummaryDto"
+          }
+        },
+        "required": [
+          "id",
+          "countNo",
+          "status",
+          "warehouseId",
+          "warehouseCode",
+          "warehouseName",
+          "scopeLocationId",
+          "scopeLocationCode",
+          "isBlind",
+          "remarks",
+          "snapshotAt",
+          "completedAt",
+          "postedAt",
+          "cancelledAt",
+          "cancelReason",
+          "adjustmentTransactionId",
+          "adjustmentTransactionNo",
+          "createdAt",
+          "createdByName",
+          "completedByName",
+          "postedByName",
+          "summary"
+        ]
+      },
+      "CreateStockCountDto": {
+        "type": "object",
+        "properties": {
+          "warehouseId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "scopeLocationId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true,
+            "description": "Count only this location and everything below it (default: the whole warehouse)"
+          },
+          "isBlind": {
+            "type": "boolean",
+            "default": false,
+            "description": "Blind count: counters do not see the book quantities"
+          },
+          "remarks": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 1000
+          }
+        },
+        "required": [
+          "warehouseId"
+        ]
+      },
+      "StockCountActionsDto": {
+        "type": "object",
+        "properties": {
+          "start": {
+            "type": "boolean"
+          },
+          "count": {
+            "type": "boolean"
+          },
+          "complete": {
+            "type": "boolean"
+          },
+          "reopen": {
+            "type": "boolean"
+          },
+          "post": {
+            "type": "boolean"
+          },
+          "cancel": {
+            "type": "boolean"
+          },
+          "seeBook": {
+            "type": "boolean",
+            "description": "Book quantities and variances are visible to the caller"
+          }
+        },
+        "required": [
+          "start",
+          "count",
+          "complete",
+          "reopen",
+          "post",
+          "cancel",
+          "seeBook"
+        ]
+      },
+      "StockCountDetailDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "countNo": {
+            "type": "string",
+            "example": "CNT-202612-00001"
+          },
+          "status": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/StockCountStatus"
+              }
+            ]
+          },
+          "warehouseId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "warehouseCode": {
+            "type": "string"
+          },
+          "warehouseName": {
+            "type": "string"
+          },
+          "scopeLocationId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid"
+          },
+          "scopeLocationCode": {
+            "type": "string",
+            "nullable": true
+          },
+          "isBlind": {
+            "type": "boolean"
+          },
+          "remarks": {
+            "type": "string",
+            "nullable": true
+          },
+          "snapshotAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          },
+          "completedAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          },
+          "postedAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          },
+          "cancelledAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          },
+          "cancelReason": {
+            "type": "string",
+            "nullable": true
+          },
+          "adjustmentTransactionId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid"
+          },
+          "adjustmentTransactionNo": {
+            "type": "string",
+            "nullable": true
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "createdByName": {
+            "type": "string"
+          },
+          "completedByName": {
+            "type": "string",
+            "nullable": true
+          },
+          "postedByName": {
+            "type": "string",
+            "nullable": true
+          },
+          "summary": {
+            "$ref": "#/components/schemas/StockCountSummaryDto"
+          },
+          "actions": {
+            "$ref": "#/components/schemas/StockCountActionsDto"
+          }
+        },
+        "required": [
+          "id",
+          "countNo",
+          "status",
+          "warehouseId",
+          "warehouseCode",
+          "warehouseName",
+          "scopeLocationId",
+          "scopeLocationCode",
+          "isBlind",
+          "remarks",
+          "snapshotAt",
+          "completedAt",
+          "postedAt",
+          "cancelledAt",
+          "cancelReason",
+          "adjustmentTransactionId",
+          "adjustmentTransactionNo",
+          "createdAt",
+          "createdByName",
+          "completedByName",
+          "postedByName",
+          "summary",
+          "actions"
+        ]
+      },
+      "StockCountItemDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "productId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "sku": {
+            "type": "string"
+          },
+          "productName": {
+            "type": "string"
+          },
+          "productNameTh": {
+            "type": "string",
+            "nullable": true
+          },
+          "unitCode": {
+            "type": "string"
+          },
+          "locationId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "locationCode": {
+            "type": "string"
+          },
+          "assetId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid"
+          },
+          "assetCode": {
+            "type": "string",
+            "nullable": true
+          },
+          "serialNumber": {
+            "type": "string",
+            "nullable": true
+          },
+          "systemQty": {
+            "type": "string",
+            "nullable": true,
+            "description": "Snapshot quantity at start (null when hidden)"
+          },
+          "bookQty": {
+            "type": "string",
+            "nullable": true,
+            "description": "Book quantity when the line was counted (null when hidden / not counted)"
+          },
+          "countedQty": {
+            "type": "string",
+            "nullable": true
+          },
+          "varianceQty": {
+            "type": "string",
+            "nullable": true,
+            "description": "countedQty - bookQty (null when hidden / not counted)"
+          },
+          "varianceValue": {
+            "type": "string",
+            "nullable": true
+          },
+          "isUnexpected": {
+            "type": "boolean",
+            "description": "Found during the count, not in the snapshot"
+          },
+          "countedByName": {
+            "type": "string",
+            "nullable": true
+          },
+          "countedAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          },
+          "remarks": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "productId",
+          "sku",
+          "productName",
+          "productNameTh",
+          "unitCode",
+          "locationId",
+          "locationCode",
+          "assetId",
+          "assetCode",
+          "serialNumber",
+          "systemQty",
+          "bookQty",
+          "countedQty",
+          "varianceQty",
+          "varianceValue",
+          "isUnexpected",
+          "countedByName",
+          "countedAt",
+          "remarks"
+        ]
+      },
+      "CountUpdateDto": {
+        "type": "object",
+        "properties": {
+          "itemId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "countedQty": {
+            "type": "string",
+            "nullable": true,
+            "example": "12",
+            "description": "Counted quantity (decimal string >= 0); null clears the count. Assets: 0 or 1"
+          },
+          "remarks": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "itemId",
+          "countedQty"
+        ]
+      },
+      "UpdateCountItemsDto": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CountUpdateDto"
+            }
+          }
+        },
+        "required": [
+          "items"
+        ]
+      },
+      "ScanCountDto": {
+        "type": "object",
+        "properties": {
+          "locationId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The SLOT being counted (scanned location label)"
+          },
+          "code": {
+            "type": "string",
+            "maxLength": 120,
+            "example": "AST:AST-000012",
+            "description": "Asset QR / asset code / serial number, or product barcode / SKU"
+          },
+          "quantity": {
+            "type": "string",
+            "example": "1",
+            "description": "Quantity products: how many were found (added to the line, default 1)"
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "ADD",
+              "SET"
+            ],
+            "default": "ADD",
+            "description": "ADD to the counted quantity, or SET it"
+          }
+        },
+        "required": [
+          "locationId",
+          "code"
+        ]
+      },
+      "PostStockCountResultDto": {
+        "type": "object",
+        "properties": {
+          "count": {
+            "$ref": "#/components/schemas/StockCountDetailDto"
+          },
+          "transactionId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid"
+          },
+          "transactionNo": {
+            "type": "string",
+            "nullable": true
+          },
+          "adjustedLines": {
+            "type": "number",
+            "description": "Lines adjusted"
+          },
+          "notes": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "itemId": {
+                  "type": "string"
+                },
+                "reason": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Lines not adjusted because the stock / asset changed after it was counted (ASSET_MOVED, CLAMPED_TO_ZERO)"
+          }
+        },
+        "required": [
+          "count",
+          "transactionId",
+          "transactionNo",
+          "adjustedLines",
+          "notes"
+        ]
+      },
+      "CancelStockCountDto": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "reason"
         ]
       },
       "InventoryBalanceDto": {
@@ -11451,16 +13887,6 @@
           "DAMAGED",
           "LOST",
           "DISPOSED"
-        ]
-      },
-      "AssetCondition": {
-        "type": "string",
-        "enum": [
-          "NEW",
-          "GOOD",
-          "FAIR",
-          "DAMAGED",
-          "BROKEN"
         ]
       },
       "WarrantyState": {

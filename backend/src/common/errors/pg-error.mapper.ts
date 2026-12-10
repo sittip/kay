@@ -26,6 +26,15 @@ const UNIQUE_CONSTRAINT_CODES: Record<string, ErrorCode> = {
   stock_transactions_idempotency_key_key: 'IDEMPOTENCY_KEY_REUSED',
   assets_barcode_key: 'DUPLICATE_BARCODE',
   uq_asset_open_repair: 'INVALID_ASSET_TRANSITION',
+  stock_transactions_reversal_of_id_key: 'ALREADY_REVERSED',
+  uq_counts_open_scope: 'COUNT_SCOPE_BUSY',
+  uq_asset_open_assignment: 'ASSET_NOT_AVAILABLE',
+};
+
+/** CHECK constraints whose violation has a dedicated error code. */
+const CHECK_CONSTRAINT_CODES: Record<string, ErrorCode> = {
+  chk_tx_item_returned: 'RETURN_EXCEEDS_ISSUED',
+  chk_balance_non_negative: 'INSUFFICIENT_STOCK',
 };
 
 /** HINTs raised by our triggers (check_violation) that carry their own error code. */
@@ -42,6 +51,7 @@ const TRIGGER_HINT_CODES: readonly ErrorCode[] = [
   'WAREHOUSE_INACTIVE',
   'WAREHOUSE_CODE_LOCKED',
   'INVALID_ASSET_TRANSITION',
+  'COUNT_INVALID_STATUS',
 ];
 
 const TRANSIENT_CODES: string[] = [
@@ -61,6 +71,7 @@ export function mapPgError(err: unknown): MappedError | null {
       return { code: 'REFERENCE_CONSTRAINT', details: { constraint } };
     case PgErrorCode.CHECK_VIOLATION:
       if (err.hint && (TRIGGER_HINT_CODES as readonly string[]).includes(err.hint)) return { code: err.hint as ErrorCode };
+      if (constraint && CHECK_CONSTRAINT_CODES[constraint]) return { code: CHECK_CONSTRAINT_CODES[constraint], details: { constraint } };
       return { code: 'BUSINESS_RULE_VIOLATION', details: { constraint: constraint ?? null } };
     case PgErrorCode.NOT_NULL_VIOLATION:
       return { code: 'VALIDATION_ERROR', details: { column: (err as { column?: string }).column ?? null } };

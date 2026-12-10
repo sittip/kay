@@ -316,7 +316,6 @@ export class AssetLifecycleService {
       const { rows: today } = await client.query<{ today: string }>(`SELECT to_char(${TODAY_BKK}, 'YYYY-MM-DD') AS today`);
       const header = await this.engine.createHeader(client, {
         type: 'ADJUSTMENT',
-        direction: 'OUT',
         idempotencyKey,
         requestHash: hash,
         transactionDate: today[0].today,
@@ -328,9 +327,8 @@ export class AssetLifecycleService {
       const posted = await this.engine.postLines(
         client,
         header,
-        warehouseId,
         actor.id,
-        [{ requestIndex: 0, productId: asset.product_id, locationId, quantity: '1', assetId: asset.id, serialNumber: asset.serial_number, remarks: dto.reason }],
+        [{ requestIndex: 0, productId: asset.product_id, from: { warehouseId, locationId }, quantity: '1', assetId: asset.id, serialNumber: asset.serial_number, remarks: dto.reason }],
         balances,
       );
       await client.query(

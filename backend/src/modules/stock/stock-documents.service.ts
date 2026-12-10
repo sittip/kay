@@ -10,7 +10,6 @@ import { AppException } from '../../common/errors/app-exception';
 import { buildOrderBy, likePattern } from '../../common/pagination/sort';
 import { DatabaseService, TxClient } from '../../database/database.service';
 import { assertActiveRef, fieldError, iso, notFound } from '../master-data/shared';
-import { Balance } from './costing';
 import {
   CreateStockInDto,
   CreateStockOutDto,
@@ -22,43 +21,22 @@ import {
   StockWarningDto,
 } from './dto/stock-document.dto';
 import { StockAttachmentsService } from './stock-attachments.service';
-import { balanceKey, EngineLine, StockEngine } from './stock-engine.service';
-import { isDocumentDateAllowed, loadStockSettings, requestHash, StockSettings } from './stock-rules';
+import { EngineLine, StockEngine, touchedKeys } from './stock-engine.service';
+import { loadStockSettings, requestHash } from './stock-rules';
+import { StockSupport, ValidationIssue } from './stock-support.service';
 
 export interface CreateResult {
   document: StockTransactionDetailDto;
   replayed: boolean;
 }
 
-interface ProductRow {
-  id: string;
-  sku: string;
-  is_active: boolean;
-  tracking_type: 'QUANTITY' | 'SERIALIZED';
-  unit_id: string;
-  allow_decimal: boolean;
-}
-
-interface LocationRow {
-  id: string;
-  warehouse_id: string;
-  level: string;
-  is_active: boolean;
-  full_code: string;
-  capacity: string | null;
-  capacity_unit_id: string | null;
-}
-
-interface ValidationIssue {
-  field: string;
-  messages: string[];
-}
-
-const TODAY_SQL = `SELECT to_char((now() AT TIME ZONE 'Asia/Bangkok')::date, 'YYYY-MM-DD') AS today`;
-
 const LIST_SELECT = `
   SELECT t.id, t.transaction_no, t.transaction_type, t.status, to_char(t.transaction_date, 'YYYY-MM-DD') AS transaction_date,
          t.warehouse_id, w.code::text AS warehouse_code, w.name AS warehouse_name, w.name_th AS warehouse_name_th,
+         t.to_warehouse_id, tw.code::text AS to_warehouse_code, tw.name AS to_warehouse_name, tw.name_th AS to_warehouse_name_th,
+         t.reference_transaction_id, rt.transaction_no AS reference_transaction_no,
+         t.reversal_of_id, ro.transaction_no AS reversal_of_no, t.reversal_reason,
+         rb.id AS reversed_by_id, rb.transaction_no AS reversed_by_no,
          t.supplier_id, s.code::text AS supplier_code, s.name AS supplier_name, t.reference_doc_no,
          t.requester_id, r.full_name AS requester_name, r.employee_code::text AS requester_employee_code,
          t.requester_department_id, d.code::text AS department_code, d.name AS department_name,
@@ -68,6 +46,10 @@ const LIST_SELECT = `
          t.posted_at, pb.full_name AS posted_by_name, t.created_at, t.created_by, cb.full_name AS created_by_name
     FROM stock_transactions t
     JOIN warehouses w ON w.id = t.warehouse_id
+    LEFT JOIN warehouses tw ON tw.id = t.to_warehouse_id
+    LEFT JOIN stock_transactions rt ON rt.id = t.reference_transaction_id
+    LEFT JOIN stock_transactions ro ON ro.id = t.reversal_of_id
+    LEFT JOIN stock_transactions rb ON rb.reversal_of_id = t.id
     LEFT JOIN suppliers s ON s.id = t.supplier_id
     LEFT JOIN users r ON r.id = t.requester_id
     LEFT JOIN departments d ON d.id = t.requester_department_id
@@ -85,6 +67,17 @@ interface ListRow {
   warehouse_code: string;
   warehouse_name: string;
   warehouse_name_th: string | null;
+  to_warehouse_id: string | null;
+  to_warehouse_code: string | null;
+  to_warehouse_name: string | null;
+  to_warehouse_name_th: string | null;
+  reference_transaction_id: string | null;
+  reference_transaction_no: string | null;
+  reversal_of_id: string | null;
+  reversal_of_no: string | null;
+  reversal_reason: string | null;
+  reversed_by_id: string | null;
+  reversed_by_no: string | null;
   supplier_id: string | null;
   supplier_code: string | null;
   supplier_name: string | null;
@@ -109,6 +102,16 @@ interface ListRow {
   created_by_name: string;
 }
 
+const CREATE_PERMISSION: Record<StockTransactionDto['type'], string> = {
+  STOCK_IN: 'stock.in.create',
+  STOCK_OUT: 'stock.out.create',
+  TRANSFER: 'stock.transfer.create',
+  RETURN: 'stock.return.create',
+  ADJUSTMENT: 'stock.adjust.create',
+  COUNT_ADJUSTMENT: 'stock.count.post',
+  REVERSAL: 'stock.reverse',
+};
+
 const SORTS = {
   transactionDate: 't.transaction_date',
   transactionNo: 't.transaction_no',
@@ -124,6 +127,7 @@ export class StockDocumentsService {
     private readonly engine: StockEngine,
     private readonly audit: AuditService,
     private readonly attachments: StockAttachmentsService,
+    private readonly support: StockSupport,
   ) {}
 
   // ------------------------------------------------------------------------------------------ stock in
@@ -137,22 +141,22 @@ export class StockDocumentsService {
       if (replayId) return { id: replayId, replayed: true, warnings: [] as StockWarningDto[] };
 
       const settings = await loadStockSettings(client);
-      const transactionDate = await this.resolveDate(client, dto.transactionDate, settings);
-      const warehouseId = await this.lockWarehouse(client, dto.warehouseId);
+      const transactionDate = await this.support.resolveDate(client, dto.transactionDate, settings);
+      const warehouseId = await this.support.lockWarehouse(client, dto.warehouseId);
       if (dto.supplierId) await assertActiveRef(client, 'suppliers', dto.supplierId, 'supplierId');
 
-      const products = await this.loadProducts(client, dto.lines.map((l) => l.productId));
-      const locations = await this.loadLocations(client, dto.lines.map((l) => l.toLocationId));
+      const products = await this.support.loadProducts(client, dto.lines.map((l) => l.productId));
+      const locations = await this.support.loadLocations(client, dto.lines.map((l) => l.toLocationId));
       const issues: ValidationIssue[] = [];
       const lines: EngineLine[] = [];
       const serialsSeen = new Map<string, number>(); // product:serial(lower) -> request line
       const newAssets: { requestIndex: number; productId: string; serial: string; locationId: string; unitCost: string; warrantyEnd: string | null }[] = [];
 
       dto.lines.forEach((line, i) => {
-        const product = this.requireProduct(products, line.productId, `lines.${i}.productId`);
-        const location = this.requireSlot(locations, line.toLocationId, warehouseId, `lines.${i}.toLocationId`, true);
+        const product = this.support.requireProduct(products, line.productId, `lines.${i}.productId`);
+        const location = this.support.requireSlot(locations, line.toLocationId, warehouseId, `lines.${i}.toLocationId`, true);
         const qty = new Decimal(line.quantity);
-        if (!this.quantityAllowed(product, qty)) {
+        if (!this.support.quantityAllowed(product, qty)) {
           issues.push({ field: `lines.${i}.quantity`, messages: ['quantity must be a whole number for this unit'] });
           return;
         }
@@ -173,20 +177,20 @@ export class StockDocumentsService {
             }
             serialsSeen.set(key, i);
             newAssets.push({ requestIndex: i, productId: product.id, serial, locationId: location.id, unitCost: line.unitCost, warrantyEnd: line.warrantyEnd ?? null });
-            lines.push({ requestIndex: i, productId: product.id, locationId: location.id, quantity: '1', unitCost: line.unitCost, serialNumber: serial, remarks: line.remarks ?? null });
+            lines.push({ requestIndex: i, productId: product.id, to: { warehouseId, locationId: location.id }, quantity: '1', unitCost: line.unitCost, serialNumber: serial, remarks: line.remarks ?? null });
           });
         } else {
           if (line.serialNumbers?.length) {
             issues.push({ field: `lines.${i}.serialNumbers`, messages: ['serial numbers are only for serialized products'] });
             return;
           }
-          lines.push({ requestIndex: i, productId: product.id, locationId: location.id, quantity: qty.toFixed(), unitCost: line.unitCost, remarks: line.remarks ?? null });
+          lines.push({ requestIndex: i, productId: product.id, to: { warehouseId, locationId: location.id }, quantity: qty.toFixed(), unitCost: line.unitCost, remarks: line.remarks ?? null });
         }
       });
       if (issues.length) throw new AppException('VALIDATION_ERROR', { details: issues });
 
       await this.assertSerialsUnused(client, newAssets);
-      const warnings = await this.checkCapacity(client, settings, products, locations, lines);
+      const warnings = await this.support.checkCapacity(client, settings, products, locations, lines);
 
       const header = await this.engine.createHeader(client, {
         type: 'STOCK_IN',
@@ -206,13 +210,13 @@ export class StockDocumentsService {
         if (line.serialNumber) line.assetId = assetIds.get(`${line.productId}:${line.serialNumber.toLowerCase()}`)!;
       }
 
-      const posted = await this.engine.postLines(client, header, warehouseId, actor.id, lines, new Map());
+      const posted = await this.engine.postLines(client, header, actor.id, lines, await this.engine.lockBalances(client, touchedKeys(lines)));
       if (assetIds.size) {
         await client.query(
           `INSERT INTO asset_history(asset_id, event_type, to_status, to_warehouse_id, to_location_id, condition, transaction_id, details, performed_by)
            SELECT k.asset_id, 'RECEIVED', 'IN_STOCK', $1, k.location_id, 'NEW', $2, jsonb_build_object('transactionNo', $3::text), $4
              FROM unnest($5::uuid[], $6::uuid[]) AS k(asset_id, location_id)`,
-          [warehouseId, header.id, header.transactionNo, actor.id, posted.lines.filter((l) => l.assetId).map((l) => l.assetId), posted.lines.filter((l) => l.assetId).map((l) => l.locationId)],
+          [warehouseId, header.id, header.transactionNo, actor.id, posted.lines.filter((l) => l.assetId).map((l) => l.assetId), posted.lines.filter((l) => l.assetId).map((l) => l.to!.locationId)],
         );
       }
       await this.audit.record(
@@ -262,8 +266,8 @@ export class StockDocumentsService {
 
       const settings = await loadStockSettings(client);
       if (!fullIssuer && !settings.employeeSelfService) throw new AppException('SELF_SERVICE_DISABLED');
-      const transactionDate = await this.resolveDate(client, dto.transactionDate, settings);
-      const warehouseId = await this.lockWarehouse(client, dto.warehouseId);
+      const transactionDate = await this.support.resolveDate(client, dto.transactionDate, settings);
+      const warehouseId = await this.support.lockWarehouse(client, dto.warehouseId);
 
       const { rows: requesters } = await client.query<{ id: string; is_active: boolean; department_id: string | null }>(
         'SELECT id, is_active, department_id FROM users WHERE id = $1 FOR SHARE',
@@ -279,10 +283,10 @@ export class StockDocumentsService {
         departmentId = dto.departmentId === null ? null : (await assertActiveRef(client, 'departments', dto.departmentId, 'departmentId')).id;
       }
 
-      const products = await this.loadProducts(client, dto.lines.map((l) => l.productId));
+      const products = await this.support.loadProducts(client, dto.lines.map((l) => l.productId));
       const issues: ValidationIssue[] = [];
       dto.lines.forEach((line, i) => {
-        const product = this.requireProduct(products, line.productId, `lines.${i}.productId`);
+        const product = this.support.requireProduct(products, line.productId, `lines.${i}.productId`);
         if (product.tracking_type === 'SERIALIZED') {
           if (!line.assetId) issues.push({ field: `lines.${i}.assetId`, messages: ['assetId is required for serialized products'] });
           if (line.quantity !== undefined && !new Decimal(line.quantity).equals(1)) issues.push({ field: `lines.${i}.quantity`, messages: ['a serialized line is always quantity 1'] });
@@ -290,7 +294,7 @@ export class StockDocumentsService {
           if (line.assetId) issues.push({ field: `lines.${i}.assetId`, messages: ['assetId is only for serialized products'] });
           if (!line.fromLocationId) issues.push({ field: `lines.${i}.fromLocationId`, messages: ['fromLocationId is required'] });
           if (line.quantity === undefined) issues.push({ field: `lines.${i}.quantity`, messages: ['quantity is required'] });
-          else if (!this.quantityAllowed(product, new Decimal(line.quantity))) issues.push({ field: `lines.${i}.quantity`, messages: ['quantity must be a whole number for this unit'] });
+          else if (!this.support.quantityAllowed(product, new Decimal(line.quantity))) issues.push({ field: `lines.${i}.quantity`, messages: ['quantity must be a whole number for this unit'] });
         }
       });
       const assetLines = new Map<string, number>();
@@ -303,8 +307,8 @@ export class StockDocumentsService {
       if (issues.length) throw new AppException('VALIDATION_ERROR', { details: issues });
 
       // Lock order: assets (by id), then balances (by product, location).
-      const assets = await this.lockAssets(client, [...assetLines.keys()]);
-      const locations = await this.loadLocations(client, dto.lines.map((l) => l.fromLocationId).filter((id): id is string => Boolean(id)));
+      const assets = await this.support.lockAssets(client, [...assetLines.keys()]);
+      const locations = await this.support.loadLocations(client, dto.lines.map((l) => l.fromLocationId).filter((id): id is string => Boolean(id)));
       const lines: EngineLine[] = dto.lines.map((line, i) => {
         const product = products.get(line.productId.toLowerCase())!;
         if (product.tracking_type === 'SERIALIZED') {
@@ -312,14 +316,14 @@ export class StockDocumentsService {
           if (!asset || asset.product_id !== product.id || asset.status !== 'IN_STOCK' || asset.warehouse_id !== warehouseId || !asset.location_id) {
             throw new AppException('ASSET_NOT_AVAILABLE', { details: { lines: [i], assetId: line.assetId, status: asset?.status ?? null } });
           }
-          return { requestIndex: i, productId: product.id, locationId: asset.location_id, quantity: '1', assetId: asset.id, serialNumber: asset.serial_number, remarks: line.remarks ?? null };
+          return { requestIndex: i, productId: product.id, from: { warehouseId, locationId: asset.location_id }, quantity: '1', assetId: asset.id, serialNumber: asset.serial_number, remarks: line.remarks ?? null };
         }
-        const location = this.requireSlot(locations, line.fromLocationId!, warehouseId, `lines.${i}.fromLocationId`, false);
-        return { requestIndex: i, productId: product.id, locationId: location.id, quantity: new Decimal(line.quantity!).toFixed(), remarks: line.remarks ?? null };
+        const location = this.support.requireSlot(locations, line.fromLocationId!, warehouseId, `lines.${i}.fromLocationId`, false);
+        return { requestIndex: i, productId: product.id, from: { warehouseId, locationId: location.id }, quantity: new Decimal(line.quantity!).toFixed(), remarks: line.remarks ?? null };
       });
 
-      const balances = await this.engine.lockBalances(client, lines);
-      this.assertAvailable(lines, balances);
+      const balances = await this.engine.lockBalances(client, touchedKeys(lines));
+      this.support.assertAvailable(lines, balances);
 
       const header = await this.engine.createHeader(client, {
         type: 'STOCK_OUT',
@@ -335,7 +339,7 @@ export class StockDocumentsService {
         remarks: dto.remarks ?? null,
         actorId: actor.id,
       });
-      const posted = await this.engine.postLines(client, header, warehouseId, actor.id, lines, balances);
+      const posted = await this.engine.postLines(client, header, actor.id, lines, balances);
 
       for (const line of posted.lines) {
         if (!line.assetId) continue;
@@ -359,7 +363,7 @@ export class StockDocumentsService {
           [
             line.assetId,
             warehouseId,
-            line.locationId,
+            line.from!.locationId,
             requesterId,
             assets.get(line.assetId)!.condition,
             header.id,
@@ -446,14 +450,14 @@ export class StockDocumentsService {
       // unrestricted
     } else if (scope.length) {
       params.push(scope);
-      where.push(`(t.warehouse_id = ANY($${params.length}::uuid[]) OR t.requester_id = ${self} OR t.created_by = ${self})`);
+      where.push(`(t.warehouse_id = ANY($${params.length}::uuid[]) OR t.to_warehouse_id = ANY($${params.length}::uuid[]) OR t.requester_id = ${self} OR t.created_by = ${self})`);
     } else {
       where.push(`(t.requester_id = ${self} OR t.created_by = ${self})`);
     }
     if (query.mine) where.push(`(t.requester_id = ${self} OR t.created_by = ${self})`);
     if (query.type) add((p) => `t.transaction_type = ${p}::transaction_type`, query.type);
     if (query.status) add((p) => `t.status = ${p}::transaction_status`, query.status);
-    if (query.warehouseId) add((p) => `t.warehouse_id = ${p}`, query.warehouseId);
+    if (query.warehouseId) add((p) => `(t.warehouse_id = ${p} OR t.to_warehouse_id = ${p})`, query.warehouseId);
     if (query.requesterId) add((p) => `t.requester_id = ${p}`, query.requesterId);
     if (query.productId) add((p) => `EXISTS (SELECT 1 FROM stock_transaction_items i WHERE i.transaction_id = t.id AND i.product_id = ${p})`, query.productId);
     if (query.dateFrom) add((p) => `t.transaction_date >= ${p}::date`, query.dateFrom);
@@ -488,7 +492,9 @@ export class StockDocumentsService {
               u.code::text AS unit_code, u.name AS unit_name, i.asset_id, a.asset_code::text AS asset_code, i.serial_number,
               i.from_location_id, fl.full_code::text AS from_location_code, i.to_location_id, tl.full_code::text AS to_location_code,
               trim_scale(i.quantity)::text AS quantity, trim_scale(i.unit_cost)::text AS unit_cost, trim_scale(i.total_cost)::text AS total_cost,
-              to_char(aa.expected_return_at, 'YYYY-MM-DD') AS expected_return_at, i.remarks
+              to_char(aa.expected_return_at, 'YYYY-MM-DD') AS expected_return_at, i.condition, i.reference_item_id,
+              trim_scale(i.returned_quantity)::text AS returned_quantity, sa.reason_code,
+              trim_scale(sa.qty_before)::text AS qty_before, trim_scale(sa.qty_after)::text AS qty_after, i.remarks
          FROM stock_transaction_items i
          JOIN products p ON p.id = i.product_id
          JOIN units u ON u.id = p.unit_id
@@ -496,6 +502,7 @@ export class StockDocumentsService {
          LEFT JOIN warehouse_locations fl ON fl.id = i.from_location_id
          LEFT JOIN warehouse_locations tl ON tl.id = i.to_location_id
          LEFT JOIN asset_assignments aa ON aa.issue_item_id = i.id
+         LEFT JOIN stock_adjustments sa ON sa.transaction_item_id = i.id
         WHERE i.transaction_id = $1
         ORDER BY i.line_no`,
       [id],
@@ -506,6 +513,7 @@ export class StockDocumentsService {
       items: items.map(toItemDto),
       attachments: await this.attachments.listFor(id),
       canManageAttachments,
+      canReverse: this.canReverse(user, row),
       warnings: [],
     };
   }
@@ -526,150 +534,35 @@ export class StockDocumentsService {
     return accessibleWarehouseIds(user, 'view');
   }
 
-  private canViewDocument(user: AuthUser, row: Pick<ListRow, 'warehouse_id' | 'requester_id' | 'created_by'>): boolean {
+  private canViewDocument(user: AuthUser, row: Pick<ListRow, 'warehouse_id' | 'to_warehouse_id' | 'requester_id' | 'created_by'>): boolean {
     if (row.requester_id === user.id || row.created_by === user.id) return true;
-    return hasPermission(user, 'warehouse.read') && canAccessWarehouse(user, row.warehouse_id, 'view');
+    if (!hasPermission(user, 'warehouse.read')) return false;
+    return canAccessWarehouse(user, row.warehouse_id, 'view') || (row.to_warehouse_id !== null && canAccessWarehouse(user, row.to_warehouse_id, 'view'));
   }
 
   private canManageAttachments(user: AuthUser, row: Pick<ListRow, 'warehouse_id' | 'created_by' | 'transaction_type'>): boolean {
     if (row.created_by === user.id) return true;
-    const permission = row.transaction_type === 'STOCK_IN' ? 'stock.in.create' : 'stock.out.create';
-    return hasPermission(user, permission) && canAccessWarehouse(user, row.warehouse_id, 'operate');
+    return hasPermission(user, CREATE_PERMISSION[row.transaction_type]) && canAccessWarehouse(user, row.warehouse_id, 'operate');
   }
 
-  private async resolveDate(client: TxClient, requested: string | undefined, settings: StockSettings): Promise<string> {
-    const { rows } = await client.query<{ today: string }>(TODAY_SQL);
-    const today = rows[0].today;
-    const date = requested ?? today;
-    if (!isDocumentDateAllowed(date, today, settings.allowBackdateDays)) {
-      throw new AppException('DOCUMENT_DATE_OUT_OF_RANGE', {
-        params: { days: settings.allowBackdateDays },
-        details: [{ field: 'transactionDate', messages: [`transactionDate must be between ${today} minus ${settings.allowBackdateDays} day(s) and ${today}`] }],
-      });
-    }
-    return date;
-  }
-
-  /** The warehouse must exist and be active; locked FOR SHARE so it cannot be closed mid-posting. */
-  private async lockWarehouse(client: TxClient, id: string): Promise<string> {
-    const { rows } = await client.query<{ id: string; is_active: boolean }>('SELECT id, is_active FROM warehouses WHERE id = $1 FOR SHARE', [id]);
-    if (!rows[0]) throw fieldError('warehouseId', 'warehouseId does not exist');
-    if (!rows[0].is_active) throw new AppException('WAREHOUSE_INACTIVE');
-    return rows[0].id;
-  }
-
-  /** Products of the document, locked FOR SHARE (by id) so they cannot be changed or deactivated mid-posting. */
-  private async loadProducts(client: TxClient, ids: string[]): Promise<Map<string, ProductRow>> {
-    const unique = [...new Set(ids.map((id) => id.toLowerCase()))];
-    const { rows } = await client.query<ProductRow>(
-      `SELECT p.id, p.sku::text AS sku, p.is_active, p.tracking_type, p.unit_id, u.allow_decimal
-         FROM products p JOIN units u ON u.id = p.unit_id
-        WHERE p.id = ANY($1::uuid[])
-        ORDER BY p.id
-          FOR SHARE OF p`,
-      [unique],
-    );
-    return new Map(rows.map((r) => [r.id, r]));
-  }
-
-  private requireProduct(products: Map<string, ProductRow>, id: string, field: string): ProductRow {
-    const product = products.get(id.toLowerCase());
-    if (!product) throw fieldError(field, `${field} does not exist`);
-    if (!product.is_active) {
-      throw new AppException('INACTIVE_REFERENCE', { params: { field: 'productId' }, details: [{ field, messages: [`product ${product.sku} is inactive`] }] });
-    }
-    return product;
-  }
-
-  private quantityAllowed(product: ProductRow, qty: Decimal): boolean {
-    return qty.greaterThan(0) && (qty.isInteger() || (product.allow_decimal && product.tracking_type === 'QUANTITY'));
-  }
-
-  private async loadLocations(client: TxClient, ids: string[]): Promise<Map<string, LocationRow>> {
-    const unique = [...new Set(ids.map((id) => id.toLowerCase()))];
-    if (!unique.length) return new Map();
-    const { rows } = await client.query<LocationRow>(
-      `SELECT id, warehouse_id, level, is_active, full_code::text AS full_code, capacity::text AS capacity, capacity_unit_id
-         FROM warehouse_locations WHERE id = ANY($1::uuid[])`,
-      [unique],
-    );
-    return new Map(rows.map((r) => [r.id, r]));
-  }
-
-  private requireSlot(locations: Map<string, LocationRow>, id: string, warehouseId: string, field: string, mustBeActive: boolean): LocationRow {
-    const location = locations.get(id.toLowerCase());
-    if (!location || location.warehouse_id !== warehouseId) throw fieldError(field, `${field} is not a location of this warehouse`);
-    if (location.level !== 'SLOT') throw fieldError(field, `${field} must be a SLOT (stock is kept in slots only)`);
-    if (mustBeActive && !location.is_active) throw new AppException('LOCATION_INACTIVE', { details: [{ field, messages: [`location ${location.full_code} is inactive`] }] });
-    return location;
+  /** stock.reverse + adjust access to every warehouse the document moved stock in. */
+  private canReverse(user: AuthUser, row: Pick<ListRow, 'warehouse_id' | 'to_warehouse_id' | 'transaction_type' | 'status'>): boolean {
+    if (row.status !== 'POSTED' || row.transaction_type === 'REVERSAL' || !hasPermission(user, 'stock.reverse')) return false;
+    return canAccessWarehouse(user, row.warehouse_id, 'adjust') && (row.to_warehouse_id === null || canAccessWarehouse(user, row.to_warehouse_id, 'adjust'));
   }
 
   private async assertSerialsUnused(client: TxClient, assets: ReadonlyArray<{ requestIndex: number; productId: string; serial: string }>): Promise<void> {
     if (!assets.length) return;
     const { rows } = await client.query<{ product_id: string; serial_number: string }>(
       `SELECT a.product_id, a.serial_number::text AS serial_number
-         FROM assets a JOIN unnest($1::uuid[], $2::citext[]) AS k(product_id, serial) ON a.product_id = k.product_id AND a.serial_number = k.serial`,
+         FROM assets a JOIN unnest($1::uuid[], $2::citext[]) AS k(product_id, serial) ON a.product_id = k.product_id AND a.serial_number = k.serial
+        WHERE a.voided_at IS NULL`,
       [assets.map((a) => a.productId), assets.map((a) => a.serial)],
     );
     if (!rows.length) return;
     const taken = new Set(rows.map((r) => `${r.product_id}:${r.serial_number.toLowerCase()}`));
     const duplicates = assets.filter((a) => taken.has(`${a.productId}:${a.serial.toLowerCase()}`));
     throw new AppException('DUPLICATE_SERIAL', { details: { serials: duplicates.map((d) => ({ line: d.requestIndex, serialNumber: d.serial })) } });
-  }
-
-  /**
-   * Slot capacity: on-hand quantity (of products in the slot's capacity unit, or all products when
-   * no unit is set) plus the receipt must not exceed the capacity. The slots are locked (in id order)
-   * so two receipts cannot both pass the check. BLOCK refuses, WARN posts and reports a warning.
-   */
-  private async checkCapacity(
-    client: TxClient,
-    settings: StockSettings,
-    products: Map<string, ProductRow>,
-    locations: Map<string, LocationRow>,
-    lines: readonly EngineLine[],
-  ): Promise<StockWarningDto[]> {
-    if (settings.capacityMode === 'OFF') return [];
-    const incoming = new Map<string, { qty: Decimal; lines: Set<number> }>();
-    for (const line of lines) {
-      const location = locations.get(line.locationId)!;
-      if (location.capacity === null) continue;
-      if (location.capacity_unit_id && location.capacity_unit_id !== products.get(line.productId)!.unit_id) continue;
-      const entry = incoming.get(location.id) ?? { qty: new Decimal(0), lines: new Set<number>() };
-      entry.qty = entry.qty.plus(line.quantity);
-      entry.lines.add(line.requestIndex);
-      incoming.set(location.id, entry);
-    }
-    if (!incoming.size) return [];
-    const ids = [...incoming.keys()].sort();
-    await client.query('SELECT id FROM warehouse_locations WHERE id = ANY($1::uuid[]) ORDER BY id FOR NO KEY UPDATE', [ids]);
-    const { rows } = await client.query<{ location_id: string; on_hand: string }>(
-      `SELECT l.id AS location_id, COALESCE(sum(b.quantity), 0)::text AS on_hand
-         FROM warehouse_locations l
-         LEFT JOIN stock_balances b ON b.location_id = l.id
-         LEFT JOIN products p ON p.id = b.product_id
-        WHERE l.id = ANY($1::uuid[]) AND (b.id IS NULL OR l.capacity_unit_id IS NULL OR p.unit_id = l.capacity_unit_id)
-        GROUP BY l.id`,
-      [ids],
-    );
-    const onHand = new Map(rows.map((r) => [r.location_id, new Decimal(r.on_hand)]));
-    const warnings: StockWarningDto[] = [];
-    for (const id of ids) {
-      const location = locations.get(id)!;
-      const entry = incoming.get(id)!;
-      const current = onHand.get(id) ?? new Decimal(0);
-      const capacity = new Decimal(location.capacity!);
-      if (current.plus(entry.qty).lte(capacity)) continue;
-      const lineIdx = [...entry.lines].sort((a, b) => a - b);
-      const detail = { lines: lineIdx, locationId: id, locationCode: location.full_code, capacity: capacity.toFixed(), onHand: current.toFixed(), incoming: entry.qty.toFixed() };
-      if (settings.capacityMode === 'BLOCK') throw new AppException('SLOT_CAPACITY_EXCEEDED', { params: { capacity: capacity.toFixed() }, details: detail });
-      warnings.push({
-        code: 'SLOT_CAPACITY_EXCEEDED',
-        lines: lineIdx,
-        message: `${location.full_code}: ${current.plus(entry.qty).toFixed()} > capacity ${capacity.toFixed()}`,
-      });
-    }
-    return warnings;
   }
 
   private async createAssets(
@@ -712,35 +605,6 @@ export class StockDocumentsService {
     return new Map(rows.map((r) => [`${r.product_id}:${r.serial_number.toLowerCase()}`, r.id]));
   }
 
-  private async lockAssets(
-    client: TxClient,
-    ids: string[],
-  ): Promise<Map<string, { id: string; product_id: string; status: string; warehouse_id: string | null; location_id: string | null; condition: string; serial_number: string }>> {
-    if (!ids.length) return new Map();
-    const { rows } = await client.query<{ id: string; product_id: string; status: string; warehouse_id: string | null; location_id: string | null; condition: string; serial_number: string }>(
-      `SELECT id, product_id, status, warehouse_id, location_id, condition, serial_number::text AS serial_number
-         FROM assets WHERE id = ANY($1::uuid[]) ORDER BY id FOR UPDATE`,
-      [[...ids].sort()],
-    );
-    return new Map(rows.map((r) => [r.id, r]));
-  }
-
-  /** Reports every (product, slot) whose document total exceeds the locked balance. */
-  private assertAvailable(lines: readonly EngineLine[], balances: ReadonlyMap<string, Balance>): void {
-    const requested = new Map<string, { productId: string; locationId: string; qty: Decimal; lines: number[] }>();
-    for (const line of lines) {
-      const key = balanceKey(line.productId, line.locationId);
-      const entry = requested.get(key) ?? { productId: line.productId, locationId: line.locationId, qty: new Decimal(0), lines: [] };
-      entry.qty = entry.qty.plus(line.quantity);
-      if (!entry.lines.includes(line.requestIndex)) entry.lines.push(line.requestIndex);
-      requested.set(key, entry);
-    }
-    const shortages = [...requested.entries()]
-      .map(([key, r]) => ({ ...r, available: balances.get(key)?.quantity ?? new Decimal(0) }))
-      .filter((r) => r.available.lessThan(r.qty))
-      .map((r) => ({ lines: r.lines, productId: r.productId, locationId: r.locationId, available: r.available.toFixed(), requested: r.qty.toFixed() }));
-    if (shortages.length) throw new AppException('INSUFFICIENT_STOCK', { details: { shortages } });
-  }
 }
 
 interface ItemRow {
@@ -764,6 +628,12 @@ interface ItemRow {
   unit_cost: string;
   total_cost: string;
   expected_return_at: string | null;
+  condition: StockTransactionItemDto['condition'];
+  reference_item_id: string | null;
+  returned_quantity: string;
+  reason_code: string | null;
+  qty_before: string | null;
+  qty_after: string | null;
   remarks: string | null;
 }
 
@@ -778,6 +648,17 @@ function toDto(r: ListRow): StockTransactionDto {
     warehouseCode: r.warehouse_code,
     warehouseName: r.warehouse_name,
     warehouseNameTh: r.warehouse_name_th,
+    toWarehouseId: r.to_warehouse_id,
+    toWarehouseCode: r.to_warehouse_code,
+    toWarehouseName: r.to_warehouse_name,
+    toWarehouseNameTh: r.to_warehouse_name_th,
+    referenceTransactionId: r.reference_transaction_id,
+    referenceTransactionNo: r.reference_transaction_no,
+    reversalOfId: r.reversal_of_id,
+    reversalOfNo: r.reversal_of_no,
+    reversalReason: r.reversal_reason,
+    reversedById: r.reversed_by_id,
+    reversedByNo: r.reversed_by_no,
     supplierId: r.supplier_id,
     supplierCode: r.supplier_code,
     supplierName: r.supplier_name,
@@ -825,6 +706,12 @@ function toItemDto(r: ItemRow): StockTransactionItemDto {
     unitCost: r.unit_cost,
     totalCost: r.total_cost,
     expectedReturnAt: r.expected_return_at,
+    condition: r.condition,
+    referenceItemId: r.reference_item_id,
+    returnedQuantity: r.returned_quantity,
+    reasonCode: r.reason_code,
+    qtyBefore: r.qty_before,
+    qtyAfter: r.qty_after,
     remarks: r.remarks,
   };
 }
