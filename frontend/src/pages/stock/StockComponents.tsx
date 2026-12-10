@@ -162,21 +162,27 @@ export function WarehouseSelect({
   value,
   onChange,
   operate,
+  adjust,
   allowAll,
   disabled,
+  label,
 }: {
   id?: string;
+  /** Accessible name; defaults to "warehouse". */
+  label?: string;
   value: string;
   onChange: (id: string) => void;
   operate?: boolean;
+  /** Only warehouses where the caller may adjust stock and post counts. */
+  adjust?: boolean;
   allowAll?: boolean;
   disabled?: boolean;
 }) {
   const { t, pick } = useI18n();
   const { me } = useAuth();
-  const warehouses = (me?.warehouses ?? []).filter((w) => w.isActive && (!operate || w.canOperate));
+  const warehouses = (me?.warehouses ?? []).filter((w) => w.isActive && (!operate || w.canOperate) && (!adjust || w.canAdjust));
   return (
-    <Select id={id} aria-label={t('stock.warehouse')} value={value} onChange={(e) => onChange(e.target.value)} disabled={disabled}>
+    <Select id={id} aria-label={label ?? t('stock.warehouse')} value={value} onChange={(e) => onChange(e.target.value)} disabled={disabled}>
       {allowAll ? <option value="">{t('stock.allWarehouses')}</option> : <option value="">{t('stock.selectWarehouse')}</option>}
       {warehouses.map((w) => (
         <option key={w.id} value={w.id}>
@@ -192,9 +198,15 @@ export function useOperableWarehouses() {
   return (me?.warehouses ?? []).filter((w) => w.isActive && w.canOperate);
 }
 
+export function useAdjustableWarehouses() {
+  const { me } = useAuth();
+  return (me?.warehouses ?? []).filter((w) => w.isActive && w.canAdjust);
+}
+
 export function DocumentTypeBadge({ type }: { type: DocumentType }) {
   const { t } = useI18n();
-  const variant = type === 'STOCK_IN' ? 'success' : type === 'STOCK_OUT' ? 'warning' : 'default';
+  const variant =
+    type === 'STOCK_IN' || type === 'RETURN' ? 'success' : type === 'STOCK_OUT' ? 'warning' : type === 'REVERSAL' ? 'destructive' : type === 'TRANSFER' ? 'default' : 'muted';
   return <Badge variant={variant}>{t(`docType.${type}`)}</Badge>;
 }
 

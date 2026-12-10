@@ -213,7 +213,7 @@ PostgreSQL error → API code ถูก map ใน `AllExceptionsFilter` (เช
 
 > ค้นหา "สินค้านี้อยู่ที่ไหน" ใช้ `/inventory/balances?search=` (ไม่มี endpoint `/inventory/search` แยก)
 
-### 2.6 Stock Documents ✅ (Phase 6 — รับเข้า/เบิกจ่าย)
+### 2.6 Stock Documents ✅ (Phase 6 รับเข้า/เบิกจ่าย · Phase 8 โอน/คืน/ปรับยอด/กลับรายการ)
 
 | Method | Path | Permission | หมายเหตุ |
 |---|---|---|---|
@@ -221,11 +221,15 @@ PostgreSQL error → API code ถูก map ใน `AllExceptionsFilter` (เช
 | POST | `/stock-out` | `stock.out.create` 🏭 operate หรือ `stock.out.self` (เบิกให้ตนเองเท่านั้น) | header `Idempotency-Key` (บังคับ) |
 | GET | `/stock-out/requesters?search=` | `stock.out.create` | รายชื่อผู้เบิก (พนักงานที่ active) สำหรับฟอร์มเบิก |
 | GET | `/stock-transactions` | `inventory.read` / `stock.*` | filter: type, status, warehouseId, requesterId, productId, dateFrom/To, mine, search (เลขที่/เลขอ้างอิง) — ผู้ไม่มีสิทธิ์อ่านคลังเห็นเฉพาะเอกสารของตนเอง |
-| GET | `/stock-transactions/:id` | ↑ | header + items + attachments (signed URL) + `canManageAttachments` |
+| GET | `/stock-transactions/:id` | ↑ | header + items + attachments (signed URL) + `canManageAttachments` + `canReverse`; items มี from/to location, `condition`, `referenceItemId`, `returnedQuantity`, `reasonCode`, `qtyBefore/qtyAfter` |
 | POST | `/stock-transactions/:id/attachments/upload-url` | ผู้สร้าง / operate คลัง | `{fileName, mimeType, sizeBytes}` → signed upload URL |
 | POST | `/stock-transactions/:id/attachments/confirm` | ↑ | ตรวจ path, magic bytes (PDF/JPEG/PNG/WebP), SHA-256; ≤ 20 ไฟล์ต่อเอกสาร; audit `ATTACH` |
 | DELETE | `/stock-transactions/:id/attachments/:attachmentId` | ↑ | soft delete; audit `DETACH` |
-| POST | `/stock-transactions/:id/reverse` | SA, IA | Phase 8 |
+| POST | `/transfers` | `stock.transfer.create` 🏭 operate ทั้งต้นทางและปลายทาง | header `Idempotency-Key` (บังคับ) ✅ Phase 8 |
+| GET | `/returns/returnable?requesterId=&productId=&assetId=&search=` | `stock.return.create` | รายการเบิก (POSTED) ที่ยังคืนไม่ครบ ของคลังที่มองเห็น ✅ Phase 8 |
+| POST | `/returns` | `stock.return.create` 🏭 operate (คลังที่รับคืน) | header `Idempotency-Key` ✅ Phase 8 |
+| POST | `/adjustments` | `stock.adjust.create` 🏭 adjust | header `Idempotency-Key` ✅ Phase 8 |
+| POST | `/stock-transactions/:id/reverse` | `stock.reverse` (SA, IA) 🏭 adjust ทุกคลังของเอกสาร | header `Idempotency-Key`; `{reason, transactionDate?}` ✅ Phase 8 |
 
 เอกสาร `ADJUSTMENT` (`ADJ-…`) จากการจำหน่าย asset (2.8) แสดงใน `/stock-transactions` เช่นกัน
 
@@ -233,9 +237,11 @@ PostgreSQL error → API code ถูก map ใน `AllExceptionsFilter` (เช
 
 **StockEngine (ทุกเอกสารสต็อก):**
 1. `pg_advisory_xact_lock(Idempotency-Key)` → ถ้ามีเอกสารคีย์เดิม: `request_hash` (SHA-256 ของ JSON แบบ canonical) ตรง ⇒ `200` + header `Idempotent-Replay: true` คืนเอกสารเดิม; ไม่ตรง ⇒ `409 IDEMPOTENCY_KEY_REUSED`
-2. ล็อก `stock_balances` `FOR UPDATE` เรียงตาม (product, location) และ assets `ORDER BY id` — ป้องกัน deadlock
+2. ลำดับล็อกเดียวกันทุกเอกสาร: header → assets (`ORDER BY id`) → รายการอ้างอิง → `stock_balances` `FOR UPDATE` เรียงตาม (product, location) — ป้องกัน deadlock (ทดสอบโอน A→B และ B→A พร้อมกัน 30 คำขอ ไม่มี 40P01)
+   - แต่ละบรรทัดมี `from` (ledger OUT) และ/หรือ `to` (ledger IN); บรรทัดโอนมีทั้งสองฝั่ง และฝั่ง IN ใช้ต้นทุนที่ออกจากต้นทาง
+   - เอกสารที่มีบรรทัดโอน: (product, slot) เป็นได้ทั้งต้นทางและปลายทางไม่ได้ (`400`) — ต้นทุนจึงไม่ขึ้นกับลำดับการโพสต์
 3. ตรวจยอดด้วย Decimal (ไม่ใช้ float) → ไม่พอ ⇒ `409 INSUFFICIENT_STOCK` `details.shortages[{line, productId, locationId, available, requested}]`
-4. header DRAFT + เลขที่ `RCV-/ISS-YYYYMM-#####` → items → ledger (trigger คำนวณ moving average) → เทียบผลกับการจำลองฝั่ง service → `POSTED`
+4. header DRAFT + เลขที่ `RCV-/ISS-/TRF-/RTN-/ADJ-/CNA-/REV-YYYYMM-#####` → items → ledger (trigger คำนวณ moving average) → เทียบผลกับการจำลองฝั่ง service → `POSTED`
 5. ความจุ slot: `stock.capacity_mode` = `BLOCK` (`409 SLOT_CAPACITY_EXCEEDED`) / `WARN` (คืน `warnings`) / `OFF`
 6. วันที่เอกสาร: ย้อนหลังได้ไม่เกิน `stock.allow_backdate_days` (ค่าเริ่มต้น 7) และห้ามอนาคต ⇒ `422 DOCUMENT_DATE_OUT_OF_RANGE`
 
@@ -281,71 +287,88 @@ Idempotency-Key: 5f0c2c1e-8a4b-4b7e-9d1e-2f6a7c3b9e10
 - ผู้มีเพียง `stock.out.self`: ไม่ส่ง `requesterId` หรือส่งเป็นตนเองเท่านั้น (`403 SELF_SERVICE_ONLY`; ปิดด้วย setting ⇒ `403 SELF_SERVICE_DISABLED`)
 - `issuedBy` = ผู้ login; ไม่มีขั้นอนุมัติ — โพสต์ทันที; ราคาทุนที่ตัด = ต้นทุนเฉลี่ยถ่วงน้ำหนัก ณ ขณะโพสต์
 
-#### Transfer — `POST /transfers` (operate ทั้งคลังต้นทางและปลายทาง)
+#### Transfer — `POST /transfers` ✅ (Phase 8)
 
 ```json
 {
   "fromWarehouseId": "uuid-bkk", "toWarehouseId": "uuid-cnx",
-  "remarks": "เติมสต็อกสาขาเชียงใหม่",
-  "items": [
+  "transactionDate": "2026-12-10", "referenceDocNo": "REQ-77", "remarks": "เติมสต็อกสาขาเชียงใหม่",
+  "lines": [
     { "productId": "uuid", "fromLocationId": "uuid", "toLocationId": "uuid", "quantity": "10" },
-    { "productId": "uuid", "assetId": "uuid", "toLocationId": "uuid" }
+    { "productId": "uuid-notebook", "assetId": "uuid", "toLocationId": "uuid" }
   ]
 }
 ```
-โอนระหว่าง slot ในคลังเดียวกัน: `fromWarehouseId = toWarehouseId`
+- โอนระหว่าง slot ในคลังเดียวกัน: `fromWarehouseId = toWarehouseId`; ต้นทาง = ปลายทาง ⇒ `400`
+- ต้นทุน = ต้นทุนเฉลี่ยของ slot ต้นทาง ณ ขณะโพสต์ (ฝั่งปลายทางรับเข้าที่ต้นทุนเดียวกัน); ทั้งเอกสารอยู่ใน transaction เดียว — ล้มกลางทาง ไม่มีอะไรเปลี่ยน
+- asset ต้อง `IN_STOCK` หรือ `DAMAGED` ในคลังต้นทาง (ไม่ใช่ ⇒ `409 ASSET_NOT_AVAILABLE`); ประวัติ `TRANSFERRED`; audit `TRANSFER.POST`
 
-#### Return — `POST /returns`
-
-| Method | Path | หมายเหตุ |
-|---|---|---|
-| GET | `/returns/returnable?requesterId=&productId=&assetId=` | รายการเบิกที่ยังคืนไม่ครบ (`quantity - returned_quantity`) |
-| POST | `/returns` | ดังด้านล่าง |
+#### Return — `POST /returns` ✅ (Phase 8)
 
 ```json
 {
   "warehouseId": "uuid",
   "requesterId": "uuid-employee",
-  "referenceTransactionId": "uuid-ISS-doc",
-  "items": [
-    { "referenceItemId": "uuid-line", "toLocationId": "uuid-slot", "quantity": "5", "condition": "GOOD" },
-    { "referenceItemId": "uuid-line-notebook", "assetId": "uuid", "toLocationId": "uuid", "condition": "DAMAGED", "remarks": "จอแตก" }
+  "lines": [
+    { "referenceItemId": "uuid-issue-line", "toLocationId": "uuid-slot", "quantity": "5", "condition": "GOOD" },
+    { "referenceItemId": "uuid-issue-line-notebook", "toLocationId": "uuid", "condition": "BROKEN", "remarks": "จอแตก" }
   ]
 }
 ```
-สภาพ `DAMAGED/BROKEN` ⇒ asset status = `DAMAGED` (หรือ `createRepair: true` ⇒ `IN_REPAIR`)
+- `referenceItemId` ต้องเป็นบรรทัดของใบเบิก (`STOCK_OUT`, POSTED) ของ `requesterId` — ไม่ใช่ ⇒ `400` ที่ `lines.N.referenceItemId`
+- ล็อกบรรทัดเบิก `FOR UPDATE` ก่อนตรวจ: คืนเกิน `quantity − returned_quantity` ⇒ `409 RETURN_EXCEEDS_ISSUED` `details {lines, referenceItemId, transactionNo, remaining, requested}` (คืนพร้อมกันหลายคำขอ ผ่านได้แค่เท่าที่ค้าง; DB `chk_tx_item_returned` กันซ้ำอีกชั้น)
+- มูลค่าคืน = ต้นทุนต่อหน่วยของบรรทัดเบิก; `returned_quantity +=`
+- asset: ต้อง `ASSIGNED` กับผู้เบิกจากใบเบิกนั้น (ไม่ใช่ ⇒ `409 ASSET_NOT_RETURNABLE`) → ปิด assignment, สถานะ `IN_STOCK` (หรือ `DAMAGED` เมื่อสภาพ `DAMAGED/BROKEN`); ประวัติ `RETURNED`; audit `RETURN.POST`
 
-#### Adjustment — `POST /adjustments` (SA, IA, WS with `can_adjust` 🏭)
+#### Adjustment — `POST /adjustments` ✅ (Phase 8, 🏭 adjust)
 
 ```json
 {
   "warehouseId": "uuid",
-  "items": [
-    { "productId": "uuid", "locationId": "uuid", "newQuantity": "48",
+  "lines": [
+    { "productId": "uuid", "locationId": "uuid", "newQuantity": "48", "expectedQuantity": "50",
       "reasonCode": "DAMAGED", "reason": "กล่องเปียกน้ำ 2 กล่อง" },
-    { "productId": "uuid", "assetId": "uuid", "locationId": "uuid", "newQuantity": "0",
-      "reasonCode": "LOST", "reason": "หาไม่พบหลังย้ายชั้นวาง" }
+    { "productId": "uuid-notebook", "assetId": "uuid", "newQuantity": "0",
+      "reasonCode": "LOST", "reason": "หาไม่พบหลังย้ายชั้นวาง" },
+    { "productId": "uuid-notebook", "assetId": "uuid-lost", "locationId": "uuid", "newQuantity": "1",
+      "reasonCode": "FOUND", "reason": "พบในห้องประชุม" }
   ]
 }
 ```
-Server อ่าน `qty_before` หลังล็อก → บันทึก before/after/difference ใน `stock_adjustments`
+- `reasonCode`: `DAMAGED, LOST, FOUND, DATA_CORRECTION, EXPIRED, OTHER` (`COUNT_VARIANCE` ใช้กับการตรวจนับเท่านั้น); `reason` ≥ 3 ตัวอักษร
+- `expectedQuantity` (ยอดที่ผู้ใช้เห็น) ไม่ตรงกับยอดหลังล็อก ⇒ `409 BALANCE_CHANGED`; ยอดใหม่ = ยอดเดิม ⇒ `400`
+- เพิ่มยอด: ต้นทุน = `unitCost` ที่ส่งมา / ต้นทุนเฉลี่ยของ slot / ต้นทุนรับเข้าล่าสุดของสินค้า
+- asset: `newQuantity 0` + `LOST` (asset → `LOST`) หรือ `1` + `FOUND` + `locationId` (LOST → `IN_STOCK`)
+- Server อ่านยอดก่อน/หลังจาก ledger → `stock_adjustments` (before/after/difference); audit `STOCK_ADJUSTMENT.POST`
 
-### 2.7 Stock Count
+#### Reversal — `POST /stock-transactions/:id/reverse` ✅ (Phase 8)
+
+```json
+{ "reason": "บันทึกผิดคลัง", "transactionDate": "2026-12-10" }
+```
+- ออกเอกสาร `REVERSAL` (`REV-…`) ที่สลับ from/to ของทุกบรรทัดที่ต้นทุนเดิม; ต้นฉบับ → `REVERSED`; `reversal_of_id` UNIQUE — กลับรายการครั้งที่สอง (รวมพร้อมกัน) ⇒ `409 ALREADY_REVERSED`
+- ปฏิเสธ `409 REVERSAL_NOT_ALLOWED` `details.reason`: `IS_REVERSAL`, `NOT_POSTED`, `HAS_RETURNS` (ใบเบิกที่มีการคืนแล้ว — กลับใบคืนก่อน), `ASSET_MOVED`, `ASSET_STATE`, `ASSET_DISPOSED`; slot ปิดใช้งาน ⇒ `409 LOCATION_INACTIVE`; ยอดไม่พอ ⇒ `409 INSUFFICIENT_STOCK`
+- ผลต่อ asset: รับเข้า → `DISPOSED` + `voided_at` (serial ใช้ซ้ำได้); เบิก → ปิด assignment, `IN_STOCK`; โอน → ย้ายกลับ; คืน → เปิด assignment เดิม, `ASSIGNED`, `returned_quantity −=`; ปรับยอด/ตรวจนับ → `LOST ↔ IN_STOCK`
+- audit `STOCK_TRANSACTION.REVERSE`
+
+### 2.7 Stock Count ✅ (Phase 8)
 
 | Method | Path | Permission | หมายเหตุ |
 |---|---|---|---|
-| GET | `/stock-counts` | 🏭 view | |
-| POST | `/stock-counts` | SA, IA, WS 🏭 | `{warehouseId, scopeLocationId?, isBlind, remarks}` → DRAFT |
-| POST | `/stock-counts/:id/start` | SA, IA, WS | snapshot ยอดระบบ → IN_PROGRESS |
-| GET | `/stock-counts/:id/items` | 🏭 | filter: location, uncounted, hasVariance (blind ซ่อน systemQty) |
-| PATCH | `/stock-counts/:id/items` | SA, IA, WS | bulk `[{itemId, countedQty}]` |
-| POST | `/stock-counts/:id/items/scan` | SA, IA, WS | สแกน asset QR / product barcode + location QR |
-| POST | `/stock-counts/:id/complete` | SA, IA, WS | ต้องนับครบ → COMPLETED |
-| POST | `/stock-counts/:id/post` | SA, IA, WS(can_adjust) | สร้าง COUNT_ADJUSTMENT จาก variance → POSTED |
-| POST | `/stock-counts/:id/cancel` | SA, IA | |
-| GET | `/stock-counts/:id/variance-report` | 🏭 | xlsx/pdf |
+| GET | `/stock-counts` | `stock.count.manage` / `stock.count.post` / `inventory.read` 🏭 view | filter: status, warehouseId, open, search |
+| GET | `/stock-counts/:id` | ↑ | header + summary + `actions` (start, count, complete, reopen, post, cancel, seeBook) |
+| POST | `/stock-counts` | `stock.count.manage` 🏭 operate | `{warehouseId, scopeLocationId?, isBlind, remarks}` → DRAFT; ขอบเขตซ้อนกับใบที่เปิดอยู่ ⇒ `409 COUNT_SCOPE_BUSY` |
+| POST | `/stock-counts/:id/start` | `stock.count.manage` | snapshot ยอด QUANTITY > 0 และ asset บนชั้น (IN_STOCK/DAMAGED) → IN_PROGRESS |
+| GET | `/stock-counts/:id/items` | ↑ (อ่าน) | filter: search, locationId, uncounted, hasVariance; blind + ยังไม่ปิด ⇒ `systemQty/bookQty/variance*` = null |
+| PATCH | `/stock-counts/:id/items` | `stock.count.manage` | bulk `{items:[{itemId, countedQty \| null, remarks?}]}` |
+| POST | `/stock-counts/:id/items/scan` | `stock.count.manage` | `{locationId, code, quantity?, mode: ADD\|SET}` — code = SKU/barcode/`AST:`/serial; ของไม่อยู่ในรายการ ⇒ บรรทัด `isUnexpected`; นอกขอบเขต ⇒ `422 COUNT_ITEM_NOT_IN_SCOPE` |
+| POST | `/stock-counts/:id/complete` | `stock.count.manage` | ยังมีบรรทัดไม่นับ ⇒ `409 COUNT_INCOMPLETE` → COMPLETED |
+| POST | `/stock-counts/:id/reopen` | `stock.count.manage` | COMPLETED → IN_PROGRESS (นับใหม่) |
+| POST | `/stock-counts/:id/post` | `stock.count.post` 🏭 adjust | สร้าง `COUNT_ADJUSTMENT` (`CNA-…`, reason `COUNT_VARIANCE`) → POSTED; ผล `{count, transactionId, transactionNo, adjustedLines, notes[]}` |
+| POST | `/stock-counts/:id/cancel` | `stock.count.manage` | `{reason}` → CANCELLED |
+| GET | `/stock-counts/:id/variance-report` | 🏭 | xlsx/pdf — Phase 9 (Reports) |
 
-> การเคลื่อนไหวระหว่างนับ: ตอน post ระบบคำนวณ `adjust = counted − (system_snapshot + net movement since snapshot)` เพื่อไม่ทับรายการที่เกิดระหว่างนับ
+> **การเคลื่อนไหวระหว่างนับ:** เมื่อบันทึกการนับบรรทัดใด ระบบอ่านยอด ณ ขณะนั้น (`FOR SHARE`) เก็บเป็น `book_qty`; ผลต่าง = `counted_qty − book_qty` และตอน post ปรับจากยอดปัจจุบันด้วยผลต่างนั้น (ไม่ต่ำกว่า 0 — note `CLAMPED_TO_ZERO`) — การเคลื่อนไหวก่อนหรือหลังการนับบรรทัดนั้นจึงไม่หายและไม่ถูกนับซ้ำ; asset ที่ย้ายระหว่างนับ ⇒ note `ASSET_MOVED`; สถานะเปลี่ยนตาม trigger ในฐานข้อมูล (`COUNT_INVALID_STATUS`)
 
 ### 2.8 Assets ✅ (Phase 7)
 

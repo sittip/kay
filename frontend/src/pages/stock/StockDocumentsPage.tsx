@@ -1,5 +1,6 @@
 // File: frontend/src/pages/stock/StockDocumentsPage.tsx
-// /stock-transactions — stock documents (receipts, issues; later transfers, returns, ...), server-paged.
+// /stock-transactions — every stock document (receipts, issues, transfers, returns, adjustments,
+// count adjustments, reversals), server-paged.
 import { Search } from 'lucide-react';
 import { Link } from 'react-router';
 import { useStockDocuments, type DocumentListParams, type DocumentType, type StockDocument } from '@/api/stock';
@@ -16,7 +17,7 @@ import { useListParams } from '@/lib/use-list-params';
 import { DocumentStatusBadge, DocumentTypeBadge, WarehouseSelect } from './StockComponents';
 
 const PAGE_SIZE = 20;
-const TYPES: DocumentType[] = ['STOCK_IN', 'STOCK_OUT', 'ADJUSTMENT'];
+const TYPES: DocumentType[] = ['STOCK_IN', 'STOCK_OUT', 'TRANSFER', 'RETURN', 'ADJUSTMENT', 'COUNT_ADJUSTMENT', 'REVERSAL'];
 
 export function StockDocumentsPage() {
   const { t, locale } = useI18n();
@@ -49,17 +50,31 @@ export function StockDocumentsPage() {
     },
     { key: 'type', header: t('stock.documentType'), cell: (d) => <DocumentTypeBadge type={d.type} /> },
     { key: 'date', header: t('stock.documentDate'), sortField: 'transactionDate', className: 'whitespace-nowrap', cell: (d) => formatDate(d.transactionDate, locale) },
-    { key: 'warehouse', header: t('stock.warehouse'), cell: (d) => <span className="font-mono text-xs">{d.warehouseCode}</span> },
+    {
+      key: 'warehouse',
+      header: t('stock.warehouse'),
+      cell: (d) => (
+        <span className="font-mono text-xs whitespace-nowrap">
+          {d.warehouseCode}
+          {d.type === 'TRANSFER' && d.toWarehouseCode && d.toWarehouseCode !== d.warehouseCode ? ` → ${d.toWarehouseCode}` : ''}
+        </span>
+      ),
+    },
     {
       key: 'party',
       header: t('stock.party'),
       cell: (d) =>
-        d.type === 'STOCK_OUT' ? (
+        d.type === 'STOCK_OUT' || d.type === 'RETURN' ? (
           <>
             <p>{d.requesterName ?? '—'}</p>
             <p className="text-xs text-muted-foreground">{d.purpose}</p>
           </>
-        ) : d.type === 'ADJUSTMENT' ? (
+        ) : d.type === 'REVERSAL' ? (
+          <>
+            <p className="font-mono text-xs">{d.reversalOfNo}</p>
+            <p className="text-xs text-muted-foreground">{d.reversalReason}</p>
+          </>
+        ) : d.type !== 'STOCK_IN' ? (
           <>
             <p className="font-mono text-xs">{d.referenceDocNo}</p>
             <p className="text-xs text-muted-foreground">{d.remarks}</p>

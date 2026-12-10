@@ -39,8 +39,17 @@ describe('sidebar navigation', () => {
     expect(paths(['master.read', 'product.read', 'inventory.read'])).not.toContain('/warehouses');
   });
 
+  it('shows stock movements to warehouse staff by permission', () => {
+    const staff = paths(['inventory.read', 'stock.transfer.create', 'stock.return.create', 'stock.count.manage']);
+    expect(staff).toEqual(expect.arrayContaining(['/transfers', '/returns', '/stock-counts', '/stock-transactions']));
+    expect(staff).not.toContain('/adjustments');
+    expect(paths(['stock.adjust.create'])).toEqual(['/', '/stock-transactions', '/adjustments']);
+    expect(paths(['stock.reverse'])).toEqual(['/', '/stock-transactions']);
+  });
+
   it('marks unbuilt features with their delivery phase', () => {
-    expect(COMING_SOON.every((i) => typeof i.phase === 'number' && i.phase > 7)).toBe(true);
+    expect(COMING_SOON.every((i) => typeof i.phase === 'number' && i.phase > 8)).toBe(true);
+    expect(COMING_SOON.map((i) => i.to)).not.toEqual(expect.arrayContaining(['/transfers', '/stock-counts']));
     expect(COMING_SOON.map((i) => i.to)).not.toContain('/warehouses');
     expect(COMING_SOON.map((i) => i.to)).not.toEqual(expect.arrayContaining(['/inventory', '/stock-in', '/stock-out', '/stock-transactions', '/assets', '/repairs']));
   });

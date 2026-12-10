@@ -7,12 +7,14 @@ import {
   BarChart3,
   Boxes,
   ClipboardCheck,
+  CornerDownLeft,
   Database,
   FileText,
   LayoutDashboard,
   Laptop,
   Package,
   ShieldCheck,
+  SlidersHorizontal,
   Users,
   Warehouse,
   Wrench,
@@ -34,6 +36,19 @@ export interface NavSection {
   items: NavItem[];
 }
 
+/** Who may open the stock documents (same list as the API's document readers). */
+export const DOCUMENT_READERS = [
+  'inventory.read',
+  'stock.in.create',
+  'stock.out.create',
+  'stock.out.self',
+  'stock.transfer.create',
+  'stock.return.create',
+  'stock.adjust.create',
+  'stock.reverse',
+  'stock.count.post',
+];
+
 export const NAV: NavSection[] = [
   { items: [{ to: '/', label: 'nav.dashboard', icon: LayoutDashboard, permissions: [] }] },
   {
@@ -44,11 +59,13 @@ export const NAV: NavSection[] = [
       { to: '/inventory', label: 'nav.inventory', icon: Boxes, permissions: ['inventory.read'] },
       { to: '/stock-in', label: 'nav.stockIn', icon: ArrowDownToLine, permissions: ['stock.in.create'] },
       { to: '/stock-out', label: 'nav.stockOut', icon: ArrowUpFromLine, permissions: ['stock.out.create', 'stock.out.self'] },
-      { to: '/stock-transactions', label: 'nav.stockDocuments', icon: FileText, permissions: ['inventory.read', 'stock.in.create', 'stock.out.create', 'stock.out.self'] },
-      { to: '/transfers', label: 'nav.transfers', icon: ArrowLeftRight, permissions: ['stock.transfer.create'], phase: 8 },
+      { to: '/stock-transactions', label: 'nav.stockDocuments', icon: FileText, permissions: DOCUMENT_READERS },
+      { to: '/transfers', label: 'nav.transfers', icon: ArrowLeftRight, permissions: ['stock.transfer.create'] },
+      { to: '/returns', label: 'nav.returns', icon: CornerDownLeft, permissions: ['stock.return.create'] },
+      { to: '/adjustments', label: 'nav.adjustments', icon: SlidersHorizontal, permissions: ['stock.adjust.create'] },
       { to: '/assets', label: 'nav.assets', icon: Laptop, permissions: ['asset.read', 'asset.read.own'] },
       { to: '/repairs', label: 'nav.repairs', icon: Wrench, permissions: ['asset.read'] },
-      { to: '/stock-counts', label: 'nav.stockCounts', icon: ClipboardCheck, permissions: ['stock.count.manage'], phase: 8 },
+      { to: '/stock-counts', label: 'nav.stockCounts', icon: ClipboardCheck, permissions: ['stock.count.manage', 'stock.count.post'] },
       { to: '/reports', label: 'nav.reports', icon: BarChart3, permissions: ['report.read'], phase: 9 },
     ],
   },

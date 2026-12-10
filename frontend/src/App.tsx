@@ -2,7 +2,7 @@
 import { Navigate, Route, Routes } from 'react-router';
 import { RequireAuth, RequirePermission } from '@/auth/guards';
 import { AppShell } from '@/components/layout/AppShell';
-import { COMING_SOON } from '@/components/layout/nav';
+import { COMING_SOON, DOCUMENT_READERS } from '@/components/layout/nav';
 import { AssetDetailPage } from '@/pages/assets/AssetDetailPage';
 import { AssetLabelsPage } from '@/pages/assets/AssetLabelsPage';
 import { AssetsPage } from '@/pages/assets/AssetsPage';
@@ -16,12 +16,17 @@ import { ProductsPage } from '@/pages/products/ProductsPage';
 import { ProfilePage } from '@/pages/ProfilePage';
 import { RolesPage } from '@/pages/roles/RolesPage';
 import { ComingSoonPage, DashboardPage, NotFoundPage } from '@/pages/SimplePages';
+import { AdjustmentPage } from '@/pages/stock/AdjustmentPage';
 import { InventoryPage } from '@/pages/stock/InventoryPage';
+import { ReturnPage } from '@/pages/stock/ReturnPage';
+import { StockCountPage } from '@/pages/stock/StockCountPage';
+import { StockCountsPage } from '@/pages/stock/StockCountsPage';
 import { StockDocumentPage } from '@/pages/stock/StockDocumentPage';
 import { StockDocumentPrintPage } from '@/pages/stock/StockDocumentPrintPage';
 import { StockDocumentsPage } from '@/pages/stock/StockDocumentsPage';
 import { StockInPage } from '@/pages/stock/StockInPage';
 import { StockOutPage } from '@/pages/stock/StockOutPage';
+import { TransferPage } from '@/pages/stock/TransferPage';
 import { UserDetailPage } from '@/pages/users/UserDetailPage';
 import { UsersPage } from '@/pages/users/UsersPage';
 import { LabelsPage } from '@/pages/warehouses/LabelsPage';
@@ -137,7 +142,7 @@ export function App() {
           <Route
             path="stock-transactions"
             element={
-              <RequirePermission any={['inventory.read', 'stock.in.create', 'stock.out.create', 'stock.out.self']}>
+              <RequirePermission any={DOCUMENT_READERS}>
                 <StockDocumentsPage />
               </RequirePermission>
             }
@@ -145,8 +150,48 @@ export function App() {
           <Route
             path="stock-transactions/:id"
             element={
-              <RequirePermission any={['inventory.read', 'stock.in.create', 'stock.out.create', 'stock.out.self']}>
+              <RequirePermission any={DOCUMENT_READERS}>
                 <StockDocumentPage />
+              </RequirePermission>
+            }
+          />
+          <Route
+            path="transfers"
+            element={
+              <RequirePermission any={['stock.transfer.create']}>
+                <TransferPage />
+              </RequirePermission>
+            }
+          />
+          <Route
+            path="returns"
+            element={
+              <RequirePermission any={['stock.return.create']}>
+                <ReturnPage />
+              </RequirePermission>
+            }
+          />
+          <Route
+            path="adjustments"
+            element={
+              <RequirePermission any={['stock.adjust.create']}>
+                <AdjustmentPage />
+              </RequirePermission>
+            }
+          />
+          <Route
+            path="stock-counts"
+            element={
+              <RequirePermission any={['stock.count.manage', 'stock.count.post', 'inventory.read']}>
+                <StockCountsPage />
+              </RequirePermission>
+            }
+          />
+          <Route
+            path="stock-counts/:id"
+            element={
+              <RequirePermission any={['stock.count.manage', 'stock.count.post', 'inventory.read']}>
+                <StockCountPage />
               </RequirePermission>
             }
           />

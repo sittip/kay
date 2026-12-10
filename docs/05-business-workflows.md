@@ -120,7 +120,7 @@ sequenceDiagram
 
 ทดสอบแล้วใน Phase 1: 10 sessions พร้อมกัน เบิกครั้งละ 15 จาก 100 → สำเร็จ 6 / ปฏิเสธ 4 / คงเหลือ 10 / ledger ตรง balance
 
-## 5.4 Stock Transfer (ระหว่างคลัง / ระหว่าง Slot)
+## 5.4 Stock Transfer (ระหว่างคลัง / ระหว่าง Slot) ✅ (Phase 8)
 
 ```mermaid
 sequenceDiagram
@@ -128,11 +128,11 @@ sequenceDiagram
   actor WS as Warehouse Staff
   participant API
   participant DB
-  WS->>API: POST /transfers {fromWH, toWH, items[from slot, to slot, qty | assetId]}
+  WS->>API: POST /transfers {fromWH, toWH, lines[from slot, to slot, qty | assetId]}
   API->>API: can_operate ทั้ง fromWH และ toWH
   API->>DB: BEGIN
   API->>DB: ตรวจ: from slot ∈ fromWH, to slot ∈ toWH, active, from ≠ to
-  API->>DB: lock balances ต้นทาง+ปลายทาง (ORDER BY product, location)
+  API->>DB: lock assets (ORDER BY id) → balances ต้นทาง+ปลายทาง (ORDER BY product, location)
   API->>DB: ตรวจยอดต้นทาง, capacity ปลายทาง
   API->>DB: INSERT TRF-… header + items → POSTED
   loop ต่อบรรทัด
@@ -142,9 +142,13 @@ sequenceDiagram
   API->>DB: asset: warehouse_id/location_id ใหม่ + asset_history TRANSFERRED
   API->>DB: audit · COMMIT
 ```
-ถ้าบรรทัดใดล้มเหลว ทั้งเอกสาร ROLLBACK — ไม่มีสถานะต้นทางถูกตัดแต่ปลายทางไม่ได้รับ
+ถ้าบรรทัดใดล้มเหลว ทั้งเอกสาร ROLLBACK — ไม่มีสถานะต้นทางถูกตัดแต่ปลายทางไม่ได้รับ (integration test บังคับให้ ledger แถวสุดท้ายล้ม แล้วตรวจว่ายอด/เอกสาร/asset ไม่เปลี่ยน)
 
-## 5.5 Stock Return (รับคืน เชื่อมรายการเบิกเดิม)
+- โอน A→B และ B→A พร้อมกัน: ทุกคำขอล็อกในลำดับ (product, location) เดียวกัน จึงไม่เกิด deadlock (ทดสอบ 30 คำขอพร้อมกัน ไม่มี retry 40P01)
+- ในเอกสารที่มีบรรทัดโอน (product, slot) เป็นทั้งต้นทางและปลายทางไม่ได้ — ต้นทุนฝั่งปลายทางจึงคำนวณได้แน่นอนไม่ขึ้นกับลำดับ
+- UI `/transfers`: เลือกคลังต้นทาง/ปลายทาง, slot ต้นทาง (แสดงยอดคงเหลือ) หรือ asset, slot ปลายทาง
+
+## 5.5 Stock Return (รับคืน เชื่อมรายการเบิกเดิม) ✅ (Phase 8)
 
 ```mermaid
 flowchart TD
@@ -166,18 +170,22 @@ flowchart TD
   N --> O
 ```
 
-## 5.6 Stock Adjustment (จำกัดสิทธิ์)
+- เอกสารรับคืนหนึ่งใบต่อผู้เบิกหนึ่งคน; คืนเข้าคลังใดก็ได้ที่ผู้บันทึก operate ได้
+- คืนพร้อมกันหลายคำขอบนบรรทัดเบิกเดียว: ล็อกบรรทัดเบิก `FOR UPDATE` ทำให้ผ่านได้เท่าที่ค้างพอดี ส่วนเกิน ⇒ `409 RETURN_EXCEEDS_ISSUED`
+- UI `/returns`: ค้นหารายการค้างคืน → เลือก → จำนวน (ค่าเริ่มต้น = ที่ค้าง), สภาพ, slot รับคืน
+
+## 5.6 Stock Adjustment (จำกัดสิทธิ์) ✅ (Phase 8)
 
 1. ผู้มีสิทธิ์ `stock.adjust.create` + `can_adjust` ของคลังเลือกสินค้า/slot (หรือ asset)
-2. กรอก **ยอดใหม่** + reason code + เหตุผล (บังคับ)
-3. Server: BEGIN → lock balance → อ่าน `qty_before` → `diff = new − before`
-   - diff > 0 → ledger IN @ avg cost ปัจจุบัน (หรือ unit price ถ้าไม่มีต้นทุน)
+2. กรอก **ยอดใหม่** + reason code + เหตุผล (บังคับ); UI ส่งยอดที่ผู้ใช้เห็นเป็น `expectedQuantity`
+3. Server: BEGIN → lock balance → อ่าน `qty_before` (ไม่ตรง `expectedQuantity` ⇒ `409 BALANCE_CHANGED` ให้ผู้ใช้ตัดสินใหม่) → `diff = new − before`
+   - diff > 0 → ledger IN @ `unitCost` ที่ระบุ / avg cost ของ slot / ต้นทุนรับเข้าล่าสุด
    - diff < 0 → ledger OUT
    - diff = 0 → ปฏิเสธ (ไม่มีอะไรเปลี่ยน)
 4. INSERT `stock_adjustments` (before/after/difference/reason), asset → LOST/IN_STOCK ตามกรณี
 5. audit log `STOCK_ADJUSTMENT.POST` พร้อม old/new values → COMMIT
 
-## 5.7 Stock Count
+## 5.7 Stock Count ✅ (Phase 8)
 
 ```mermaid
 flowchart LR
@@ -189,22 +197,30 @@ flowchart LR
   E --> F{ยืนยันปรับปรุง?<br/>สิทธิ์ stock.count.post}
   F -- นับใหม่ --> C
   F -- ยกเลิก --> G[CANCELLED<br/>ไม่กระทบยอด]
-  F -- ยืนยัน --> H[POST: สร้าง COUNT_ADJUSTMENT CNA-…<br/>adjust = counted − snapshot − movement ระหว่างนับ<br/>stock_adjustments ผูก count_item]
+  F -- ยืนยัน --> H[POST: สร้าง COUNT_ADJUSTMENT CNA-…<br/>adjust = counted − book_qty ณ เวลาที่นับบรรทัดนั้น<br/>stock_adjustments ผูก count_item]
   H --> I[POSTED · ประวัติเก็บถาวร]
 ```
 
-- เปิดรอบนับซ้อนใน scope เดียวกันไม่ได้ (partial unique index)
+- เปิดรอบนับซ้อนใน scope เดียวกัน/ซ้อนทับกันไม่ได้ (advisory lock ต่อคลัง + partial unique index ⇒ `409 COUNT_SCOPE_BUSY`)
+- **Movement ระหว่างนับ:** ตอนบันทึกการนับบรรทัดใด อ่านยอด ณ ขณะนั้น (`FOR SHARE`) เป็น `book_qty`; ผลต่าง = นับได้ − `book_qty` แล้วตอน post ปรับจากยอดปัจจุบันด้วยผลต่างนั้น (ไม่ต่ำกว่า 0)
+  - ตัวอย่าง: snapshot 50 → เบิก 5 ก่อนนับ (book 45) → นับได้ 44 → รับเข้า 10 หลังนับ (ยอด 55) → post ปรับ −1 ⇒ 54
+- Blind count: ซ่อนยอดระบบ/ผลต่างจนปิดการนับ; หน้า `/stock-counts/:id` สแกนป้าย QR slot แล้วสแกนสินค้า/asset (ADD/SET) หรือพิมพ์จำนวนในตาราง
+- ลำดับสถานะบังคับด้วย trigger: DRAFT→IN_PROGRESS→COMPLETED→POSTED, COMPLETED→IN_PROGRESS (นับใหม่), ยกเลิกได้ก่อน POSTED; บรรทัดแก้ได้เฉพาะ DRAFT/IN_PROGRESS
+- post ซ้ำ/พร้อมกัน: ผ่านครั้งเดียว ที่เหลือ ⇒ `409 COUNT_INVALID_STATUS`
 - Asset ที่พบแต่ไม่อยู่ใน snapshot → บรรทัด `is_unexpected = true` (เช่น วางผิด slot → แนะนำ transfer แทน adjust)
 
-## 5.8 Reversal (ยกเลิกเอกสารที่ POSTED)
+## 5.8 Reversal (ยกเลิกเอกสารที่ POSTED) ✅ (Phase 8)
 
 1. SA/IA เปิดเอกสาร → "ยกเลิกด้วย Reversal" + เหตุผล
 2. BEGIN → lock header เดิม `FOR UPDATE` → ต้องเป็น POSTED และยังไม่มี reversal (`reversal_of_id UNIQUE`)
 3. สร้างเอกสาร REVERSAL (REV-…) ที่ ledger กลับทิศทุกแถวด้วย unit_cost เดิม
    - ย้อน STOCK_IN: ตัดออก → ถ้าของถูกเบิกไปแล้ว ยอดไม่พอ ⇒ 409 (ต้องคืนก่อน)
    - ย้อน STOCK_OUT ที่มี asset: asset ต้องยังถือโดยผู้เบิก → ปิด assignment, กลับ IN_STOCK
-   - ย้อน STOCK_OUT ที่มีการคืนบางส่วนแล้ว ⇒ ย้อนได้เฉพาะส่วนที่ยังไม่คืน หรือต้องย้อน RETURN ก่อน
-4. UPDATE เอกสารเดิม `POSTED → REVERSED` (trigger อนุญาตเฉพาะการเปลี่ยนนี้)
+   - ย้อน STOCK_OUT ที่มีการคืนแล้ว ⇒ `409 REVERSAL_NOT_ALLOWED (HAS_RETURNS)` ต้องย้อน RETURN ก่อน
+   - ย้อน STOCK_IN ที่มี asset: asset → `DISPOSED` + `voided_at` (serial นำกลับมารับใหม่ได้)
+   - ย้อน TRANSFER/RETURN/ADJUSTMENT/COUNT_ADJUSTMENT: asset กลับสู่ตำแหน่ง/สถานะเดิม; asset ที่ถูกเปลี่ยนไปแล้ว ⇒ `409 REVERSAL_NOT_ALLOWED (ASSET_MOVED/ASSET_STATE/ASSET_DISPOSED)`
+   - ย้อนเอกสาร REVERSAL ไม่ได้ (`IS_REVERSAL`)
+4. UPDATE เอกสารเดิม `POSTED → REVERSED` (trigger อนุญาตเฉพาะการเปลี่ยนนี้); กลับรายการครั้งที่สอง (รวมพร้อมกัน 6 คำขอ) ⇒ `409 ALREADY_REVERSED`
 5. audit log → COMMIT
 
 ## 5.9 Asset Lifecycle: Repair & Disposal ✅ (Phase 7)
