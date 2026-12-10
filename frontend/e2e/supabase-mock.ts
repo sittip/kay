@@ -1,15 +1,18 @@
 // File: frontend/e2e/supabase-mock.ts
 // Simulates the Supabase Auth REST endpoints used by supabase-js (password sign-in, user, logout).
 // Tokens are real HS256 JWTs with Supabase's claim layout, so the API verifies them for real.
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import type { Page, Route } from '@playwright/test';
 import { SignJWT } from 'jose';
 import { E2E } from './config';
 
-const subs = new Map<string, string>();
+/**
+ * Stable Supabase user id per e-mail (UUID-shaped SHA-256 prefix). Each spec file loads this module
+ * afresh, and the API links an account to the first id it sees, so the id must not be random.
+ */
 const subFor = (email: string) => {
-  if (!subs.has(email)) subs.set(email, randomUUID());
-  return subs.get(email)!;
+  const h = createHash('sha256').update(`e2e:${email}`).digest('hex');
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-4${h.slice(13, 16)}-8${h.slice(17, 20)}-${h.slice(20, 32)}`;
 };
 
 async function sessionFor(email: string) {

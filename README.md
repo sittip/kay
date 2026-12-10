@@ -13,7 +13,8 @@
 | 1. System Analysis & Architecture | ✅ เอกสารใน `docs/` |
 | 2. Database Design & Migration | ✅ `backend/` — migrations, seed, DB layer, tests |
 | 3. Authentication & User Management | ✅ Supabase Auth, RBAC + สิทธิ์ระดับคลัง, จัดการผู้ใช้/บทบาท, frontend (`frontend/`) |
-| 4. Master Data & Products | ⏳ ถัดไป |
+| 4. Master Data & Products | ✅ หมวดหมู่/หน่วย/ผู้จำหน่าย/แผนก, สินค้า + รูป, นำเข้า/ส่งออก Excel |
+| 5. Warehouse & Location | ⏳ ถัดไป (คลัง, ตำแหน่งจัดเก็บ, QR) |
 | 5–10 | ดู [Roadmap](docs/07-development-roadmap.md) |
 
 ## โครงสร้าง Repository
@@ -23,7 +24,7 @@ kay/
 ├── docs/                         # Phase 1 design + canonical schema
 │   └── database/schema.sql       # = ผลลัพธ์ของ migrations ทั้งหมด (CI ตรวจ drift)
 ├── backend/                      # NestJS API
-│   ├── migrations/               # 0001–0012 SQL migrations (node-pg-migrate)
+│   ├── migrations/               # 0001–0013 SQL migrations (node-pg-migrate)
 │   ├── openapi.json              # OpenAPI ที่ export จากโค้ด (frontend สร้าง type จากไฟล์นี้)
 │   ├── scripts/                  # db-reset, db-verify, migration runner, export-openapi
 │   ├── src/
@@ -84,6 +85,13 @@ npm run dev                   # http://localhost:5173 (proxy /api → :3000)
    `SUPABASE_SERVICE_ROLE_KEY` (ใช้ส่งคำเชิญ — อยู่ฝั่ง server เท่านั้น), `SUPABASE_INVITE_REDIRECT_URL`
 4. ตั้ง `BOOTSTRAP_ADMIN_EMAIL` แล้วรัน `npm run bootstrap` (docker compose รันให้ทุกครั้งที่ deploy) → ผู้ดูแลคนแรก sign up / ถูกเชิญด้วยอีเมลนี้
    ระบบผูกบัญชีกับผู้ใช้ IAMS ด้วยอีเมลตอนล็อกอินครั้งแรก จากนั้นเพิ่มผู้ใช้อื่นได้ที่หน้า **ผู้ใช้งาน** (ส่งอีเมลเชิญได้ทันที)
+
+### ตั้งค่า Supabase Storage (Phase 4 — รูปสินค้า)
+
+1. **Storage → New bucket**: ชื่อ `iams-files` (หรือค่า `SUPABASE_STORAGE_BUCKET`) แบบ **Private** — ไม่ต้องตั้ง policy เพิ่ม
+2. Backend ใช้ `SUPABASE_SERVICE_ROLE_KEY` สร้าง signed upload URL ให้เบราว์เซอร์อัปโหลดตรง แล้วดาวน์โหลดกลับมาตรวจ (ขนาด, magic bytes, SHA-256) ก่อนผูกกับสินค้า;
+   หน้าเว็บได้แค่ signed URL อายุสั้น — key ไม่เคยถูกส่งไปที่เบราว์เซอร์
+3. ไม่ตั้ง Storage ก็ใช้ระบบได้ตามปกติ เพียงอัปโหลดรูปไม่ได้ (`502 STORAGE_ERROR`)
 
 ผู้ที่ล็อกอิน Supabase ได้แต่ไม่มีบัญชีใน IAMS จะเห็นข้อความ "ยังไม่มีสิทธิ์เข้าใช้งาน" (API ตอบ `403 USER_NOT_PROVISIONED`)
 

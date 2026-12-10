@@ -47,7 +47,12 @@ describe('resolveLocale', () => {
 describe('mapPgError', () => {
   it('maps constraint violations to stable codes', () => {
     expect(mapPgError(pgError('23505', { constraint: 'users_email_key' }))?.code).toBe('DUPLICATE_EMAIL');
-    expect(mapPgError(pgError('23505', { constraint: 'products_sku_key' }))?.code).toBe('DUPLICATE_VALUE');
+    expect(mapPgError(pgError('23505', { constraint: 'products_sku_key' }))?.code).toBe('DUPLICATE_SKU');
+    expect(mapPgError(pgError('23505', { constraint: 'products_barcode_key' }))?.code).toBe('DUPLICATE_BARCODE');
+    expect(mapPgError(pgError('23505', { constraint: 'categories_code_key' }))?.code).toBe('DUPLICATE_CODE');
+    expect(mapPgError(pgError('23505', { constraint: 'some_other_key' }))?.code).toBe('DUPLICATE_VALUE');
+    expect(mapPgError(pgError('23514', { hint: 'CATEGORY_CYCLE' }))?.code).toBe('CATEGORY_CYCLE');
+    expect(mapPgError(pgError('23514', { hint: 'NOT_A_CODE' }))?.code).toBe('BUSINESS_RULE_VIOLATION');
     expect(mapPgError(pgError('23503'))?.code).toBe('REFERENCE_CONSTRAINT');
     expect(mapPgError(pgError('23514', { hint: 'INSUFFICIENT_STOCK' }))?.code).toBe('INSUFFICIENT_STOCK');
     expect(mapPgError(pgError('23514', { constraint: 'chk_x' }))?.code).toBe('BUSINESS_RULE_VIOLATION');

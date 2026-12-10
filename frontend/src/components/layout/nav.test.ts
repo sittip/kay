@@ -22,7 +22,13 @@ describe('sidebar navigation', () => {
     expect(paths(['report.read'])).not.toContain('/users');
   });
 
+  it('shows master data to back-office roles but not to employees', () => {
+    expect(paths(['master.read', 'master.manage'])).toContain('/master-data');
+    expect(paths(['master.read', 'warehouse.read'])).toContain('/master-data');
+    expect(paths(['master.read', 'product.read'])).not.toContain('/master-data');
+  });
+
   it('marks unbuilt features with their delivery phase', () => {
-    expect(COMING_SOON.every((i) => typeof i.phase === 'number' && i.phase > 3)).toBe(true);
+    expect(COMING_SOON.every((i) => typeof i.phase === 'number' && i.phase > 4)).toBe(true);
   });
 });

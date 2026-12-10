@@ -98,40 +98,67 @@ PostgreSQL error → API code ถูก map ใน `AllExceptionsFilter` (เช
 | GET | `/roles/permissions` | `user.read` หรือ `role.manage` | permission catalogue ของ API version นี้ |
 | GET | `/roles/:id` | `user.read` หรือ `role.manage` | `ETag` |
 | PATCH | `/roles/:id` | `role.manage` (SA) | `nameTh`, `description`, `permissions` (เฉพาะรหัสที่รู้จัก); SA permissions ล็อก; ชื่อ system role ล็อก; audit added/removed |
-| GET | `/departments` | `master.read` | read-only ใน Phase 3 (CRUD ใน Phase 4) |
-| GET | `/warehouses` | `warehouse.read` หรือ `user.manage` | กรองตามสิทธิ์คลังของผู้เรียก (CRUD ใน Phase 4) |
+| GET | `/departments` | `master.read` | CRUD ใน Phase 4 (ดู 2.2) |
+| GET | `/warehouses` | `warehouse.read` หรือ `user.manage` | กรองตามสิทธิ์คลังของผู้เรียก (CRUD ใน Phase 5) |
 | GET | `/users/:id/issue-history` | SA, IA, WS, EM(ตนเอง) | Phase 5 |
 | GET | `/users/:id/assets` | SA, IA, WS, EM(ตนเอง) | Phase 7 |
 
 ขอบเขตคลังตาม role: SA/IA = `ALL` (ทุกคลังทุกสิทธิ์) · VW = `VIEW_ALL` (ดูทุกคลัง) · WS/EM = `ASSIGNED` (เฉพาะที่ได้รับใน `user_warehouse_access`)
 
-### 2.2 Master Data
-
-| Method | Path | Permission |
-|---|---|---|
-| GET | `/departments`, `/categories`, `/units`, `/suppliers` | ทุก role |
-| POST / PATCH | `/departments[/:id]` | SA, IA |
-| POST / PATCH | `/categories[/:id]` | SA, IA |
-| GET | `/categories/tree` | ทุก role |
-| POST / PATCH | `/units[/:id]`, `/suppliers[/:id]` | SA, IA |
-| PATCH | `/{resource}/:id/status` `{isActive}` | SA, IA |
-
-### 2.3 Products
+### 2.2 Master Data ✅ (Phase 4)
 
 | Method | Path | Permission | หมายเหตุ |
 |---|---|---|---|
-| GET | `/products` | ทุก role | search (SKU/barcode/ชื่อ), itemType, categoryId, trackingType, stockStatus(LOW/OUT/NORMAL), warehouseId |
-| GET | `/products/lookup?code=` | ทุก role | สแกน barcode/SKU → product |
-| GET | `/products/:id` | ทุก role | + stock summary ต่อคลัง |
-| POST | `/products` | SA, IA | |
-| PATCH | `/products/:id` | SA, IA | เปลี่ยน `trackingType` ไม่ได้เมื่อมี ledger แล้ว |
-| PATCH | `/products/:id/status` | SA, IA | ปิดได้เมื่อยอดรวม = 0 |
-| POST | `/products/:id/image` | SA, IA | ขอ signed upload URL → `PUT` ไฟล์ → `POST /attachments/:id/confirm` |
-| GET | `/products/:id/stock` | ทุก role 🏭 | ยอดแยกคลัง/slot |
-| GET | `/products/:id/movements` | SA, IA, WS, VW 🏭 | stock card จาก ledger |
-| GET | `/products/import/template` | SA, IA | ไฟล์ .xlsx template |
-| POST | `/products/import?dryRun=true` | SA, IA | multipart .xlsx ≤ 5 MB; dryRun คืนผล validate รายแถว; จริงทำใน transaction เดียว |
-| GET | `/products/export` | ทุก role | .xlsx ตาม filter เดียวกับ list |
+| GET | `/departments`, `/units`, `/categories` | `master.read` (ทุก role) | `?includeInactive=true`; คืนทั้งรายการ (ข้อมูลน้อย) + `version` ต่อแถว + `userCount` / `productCount` / `childCount` |
+| GET | `/categories/tree` | `master.read` | ต้นไม้หมวดหมู่ (`children` ซ้อน) |
+| GET | `/suppliers` | `master.read` | แบ่งหน้า: `search` (รหัส/ชื่อ/เลขภาษี/ผู้ติดต่อ/อีเมล), `isActive`, sort `code,name,createdAt,updatedAt` |
+| GET | `/{resource}/:id` | `master.read` | `ETag` |
+| POST | `/{resource}` | `master.manage` (SA, IA) | `code` ตัดช่องว่าง + ตัวพิมพ์ใหญ่, `^[A-Z0-9][A-Z0-9._-]*$` ≤ 30 |
+| PATCH | `/{resource}/:id` | `master.manage` | If-Match (412 เมื่อ version ไม่ตรง); ส่งเฉพาะ field ที่เปลี่ยน; audit `<ENTITY>.UPDATE` (old/new) |
+| PATCH | `/{resource}/:id/status` `{isActive}` | `master.manage` | audit `<ENTITY>.ACTIVATE / DEACTIVATE` |
+
+`{resource}` = `departments`, `categories`, `units`, `suppliers`
+
+กฎธุรกิจ (บังคับด้วย trigger ใน migration 0013 ด้วย — กันการแข่งกันของสอง request):
+
+- **หมวดหมู่**: ลูกต้องมี `itemType` เดียวกับแม่ (หมวดย่อยสืบทอดจากแม่; root ต้องระบุ) → `409 CATEGORY_ITEM_TYPE_MISMATCH`; ย้ายไปอยู่ใต้ลูกหลานตัวเอง → `409 CATEGORY_CYCLE`;
+  เปลี่ยน `itemType` ไม่ได้เมื่อมีสินค้าหรือหมวดย่อย → `409 IN_USE`; เปลี่ยน `itemType` ของหมวดแล้วสินค้าในหมวดเปลี่ยนตาม (`products.item_type` sync)
+- **แผนก**: วนลูป → `409 DEPARTMENT_CYCLE`
+- **ปิดใช้งาน** ไม่ได้ (`409 IN_USE`, `details.reason`): แผนก = `ACTIVE_CHILDREN` / `ACTIVE_USERS`; หมวดหมู่ = `ACTIVE_CHILDREN` / `ACTIVE_PRODUCTS`; หน่วย = `ACTIVE_PRODUCTS`; ผู้จำหน่ายปิดได้เสมอ
+- **หน่วยนับ**: เปลี่ยน `allowDecimal` เป็น `false` ไม่ได้ถ้ามีจำนวนทศนิยมใน balance/ledger → `409 IN_USE (FRACTIONAL_QUANTITIES)`
+- เปิดใช้งานหมวดหมู่/แผนกได้เมื่อแม่ยังใช้งานอยู่; อ้างอิงข้อมูลที่ปิดใช้งาน → `422 INACTIVE_REFERENCE`
+- รหัสซ้ำ → `409 DUPLICATE_CODE` (`details.field = code`)
+
+### 2.3 Products ✅ (Phase 4)
+
+| Method | Path | Permission | หมายเหตุ |
+|---|---|---|---|
+| GET | `/products` | `product.read` (ทุก role) | page/pageSize, `search` (SKU/barcode/ชื่อไทย-อังกฤษ/ยี่ห้อ/รุ่น — trigram), `itemType`, `categoryId` (รวมหมวดย่อย), `trackingType`, `stockStatus` (`OUT_OF_STOCK`/`LOW_STOCK`/`NORMAL`), `warehouseId` 🏭, `supplierId`, `isActive`, `isAsset`; sort `sku,name,nameTh,category,itemType,totalQuantity,unitPrice,createdAt,updatedAt`. `totalQuantity` / `stockStatus` คิดเฉพาะคลังที่ผู้เรียกเห็น |
+| GET | `/products/lookup?code=` | `product.read` | SKU หรือ barcode ตรงตัว (ไม่สนตัวพิมพ์) สำหรับเครื่องสแกน; ไม่พบ → 404 |
+| GET | `/products/:id` | `product.read` | + `description`, `specifications`, `stockByWarehouse`, `hasMovements`, `imageUrl` (signed 1 ชม.), `ETag` |
+| POST | `/products` | `product.manage` (SA, IA) | ตัวอย่างด้านล่าง; `itemType` มาจากหมวดหมู่เสมอ |
+| PATCH | `/products/:id` | `product.manage` | If-Match; `trackingType`, `unitId`, `isAsset` เปลี่ยนไม่ได้เมื่อมีความเคลื่อนไหวแล้ว → `409 PRODUCT_FIELD_LOCKED {field}` |
+| PATCH | `/products/:id/status` | `product.manage` | ปิดได้เมื่อยอดรวมทุกคลัง = 0 → ไม่งั้น `409 PRODUCT_HAS_STOCK` (ล็อก balance `FOR SHARE` กันรับเข้าพร้อมกัน) |
+| POST | `/products/:id/image/upload-url` | `product.manage` | `{fileName, mimeType: image/jpeg\|png\|webp, sizeBytes ≤ 5 MB}` → `{uploadUrl, storagePath, expiresIn}` (Supabase Storage signed upload URL) |
+| PUT | `/products/:id/image` | `product.manage` | If-Match; `{storagePath, fileName}` — API ดาวน์โหลดไฟล์มาตรวจขนาด + magic bytes + SHA-256 แล้วบันทึก `attachments` (รูปเดิม soft delete); ไม่ใช่รูป → `400 INVALID_FILE (NOT_AN_IMAGE)` และลบไฟล์ทิ้ง |
+| DELETE | `/products/:id/image` | `product.manage` | If-Match |
+| GET | `/products/:id/stock` | `product.read` + `inventory.read` 🏭 | ยอดต่อคลัง/ตำแหน่ง + ต้นทุนเฉลี่ย + มูลค่า |
+| GET | `/products/:id/movements` | `product.read` + `inventory.read` 🏭 | stock card จาก ledger แบ่งหน้า (`warehouseId` optional) |
+| GET | `/products/import/template` | `product.import` (SA, IA) | .xlsx: ชีต Products (หัวคอลัมน์), Instructions (th/en), Codes (หมวด/หน่วย/ผู้จำหน่ายที่ใช้งาน) |
+| POST | `/products/import?dryRun=true&mode=create` | `product.import` | multipart `file` .xlsx ≤ 5 MB, ≤ 5,000 แถว; **`dryRun` ค่าเริ่มต้น `true`**; `mode=create` (SKU ซ้ำ = ผิด) หรือ `upsert` (แก้ตาม SKU). ตรวจ+เขียนใน transaction เดียว: ผิดแถวเดียว = ไม่บันทึกเลย (`422 IMPORT_INVALID`, `details.errors[]`) |
+| GET | `/products/export` | `product.read` + `report.export` | .xlsx ตาม filter เดียวกับ list (≤ 50,000 แถว; header `X-Export-Rows`, `X-Export-Truncated`) — คอลัมน์เดียวกับ template จึงแก้แล้วนำเข้า (`upsert`) ได้ |
+
+กฎสินค้า (เหมือนกันทั้ง API, import และฟอร์มหน้าเว็บ): ทรัพย์สิน (`isAsset`) ต้อง `SERIALIZED`; `SERIALIZED` ต้องใช้หน่วยที่ไม่มีทศนิยม;
+หน่วยไม่มีทศนิยม → `minStock/maxStock/reorderPoint` เป็นจำนวนเต็ม; `maxStock ≥ minStock`; ตัวเลขเป็น decimal string ≤ 4 ตำแหน่ง;
+`specifications` ≤ 50 คีย์ ค่าเป็นข้อความ/ตัวเลข/true-false. SKU/barcode ซ้ำ → `409 DUPLICATE_SKU` / `DUPLICATE_BARCODE`
+
+ผลลัพธ์ import:
+
+```json
+{ "dryRun": true, "mode": "create", "totalRows": 1000, "valid": false, "toCreate": 999, "toUpdate": 0, "unchanged": 0,
+  "committed": false, "errorCount": 1,
+  "errors": [{ "row": 418, "column": "unitCode", "code": "UNKNOWN_CODE", "message": "ไม่พบรหัส \"BOXX\" ใน unitCode" }] }
+```
 
 ```json
 // POST /products
@@ -316,6 +343,8 @@ Server อ่าน `qty_before` หลังล็อก → บันทึก
 > การจ่าย/คืน asset ทำผ่าน `/stock-out` และ `/returns` เท่านั้น เพื่อให้ ledger และ assignment ตรงกันเสมอ
 
 ### 2.9 Attachments
+
+> Phase 4 ใช้กลไกเดียวกันเฉพาะรูปสินค้า (`/products/:id/image*` ใน 2.3); endpoint ทั่วไปด้านล่างมาพร้อมเอกสารสต็อก (Phase 6)
 
 | Method | Path | หมายเหตุ |
 |---|---|---|

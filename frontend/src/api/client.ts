@@ -33,7 +33,7 @@ export class ApiError extends Error {
 
   /** Field-level messages from VALIDATION_ERROR responses, keyed by field path. */
   fieldErrors(): Record<string, string> {
-    if (this.code !== 'VALIDATION_ERROR' || !Array.isArray(this.details)) return {};
+    if ((this.code !== 'VALIDATION_ERROR' && this.code !== 'INACTIVE_REFERENCE') || !Array.isArray(this.details)) return {};
     const out: Record<string, string> = {};
     for (const item of this.details as Array<{ field?: string; messages?: string[] }>) {
       if (item.field && item.messages?.length) out[item.field] = item.messages.join(', ');

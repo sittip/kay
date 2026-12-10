@@ -1,69 +1,95 @@
 // File: backend/src/modules/departments/departments.controller.ts
-// Read-only in Phase 3 (needed for user forms); full master-data CRUD arrives in Phase 4.
-import { Controller, Get, Injectable, Module, Query } from '@nestjs/common';
-import { ApiBearerAuth, ApiOkResponse, ApiOperation, ApiProperty, ApiPropertyOptional, ApiTags } from '@nestjs/swagger';
-import { Transform } from 'class-transformer';
-import { IsBoolean, IsOptional, IsString, MaxLength } from 'class-validator';
-import { RequirePermissions } from '../../common/decorators/auth.decorators';
-import { likePattern } from '../../common/pagination/sort';
-import { DatabaseService } from '../../database/database.service';
+import { Body, Controller, Get, Headers, Module, Patch, Post, Query, Res } from '@nestjs/common';
+import {
+  ApiBearerAuth,
+  ApiConflictResponse,
+  ApiCreatedResponse,
+  ApiForbiddenResponse,
+  ApiHeader,
+  ApiNotFoundResponse,
+  ApiOkResponse,
+  ApiOperation,
+  ApiPreconditionFailedResponse,
+  ApiTags,
+} from '@nestjs/swagger';
+import type { Response } from 'express';
+import type { AuthUser } from '../../common/auth/auth-user';
+import { CurrentUser, RequirePermissions } from '../../common/decorators/auth.decorators';
+import { ApiErrorDto } from '../../common/dto/api-error.dto';
+import { SetActiveDto } from '../../common/dto/status.dto';
+import { withEtag } from '../../common/http/etag';
+import { UuidParam } from '../../common/pipes/uuid-param';
+import { DepartmentsService } from './departments.service';
+import { CreateDepartmentDto, DepartmentDto, ListDepartmentsQueryDto, UpdateDepartmentDto } from './dto/department.dto';
 
-export class DepartmentDto {
-  @ApiProperty({ format: 'uuid' }) id!: string;
-  @ApiProperty({ example: 'IT' }) code!: string;
-  @ApiProperty() name!: string;
-  @ApiProperty({ nullable: true, type: String }) nameTh!: string | null;
-  @ApiProperty({ nullable: true, type: String, format: 'uuid' }) parentId!: string | null;
-  @ApiProperty({ nullable: true, type: String }) costCenter!: string | null;
-  @ApiProperty() isActive!: boolean;
-}
-
-export class ListDepartmentsQueryDto {
-  @ApiPropertyOptional({ type: Boolean, description: 'Default: only active departments' })
-  @IsOptional()
-  @Transform(({ value }) => (value === 'true' ? true : value === 'false' ? false : value))
-  @IsBoolean()
-  includeInactive?: boolean;
-
-  @ApiPropertyOptional({ maxLength: 100 })
-  @IsOptional()
-  @IsString()
-  @MaxLength(100)
-  search?: string;
-}
-
-@Injectable()
-export class DepartmentsService {
-  constructor(private readonly db: DatabaseService) {}
-
-  async list(query: ListDepartmentsQueryDto): Promise<DepartmentDto[]> {
-    const search = query.search?.trim() ? likePattern(query.search) : null;
-    const { rows } = await this.db.query<DepartmentDto>(
-      `SELECT id, code, name, name_th AS "nameTh", parent_id AS "parentId", cost_center AS "costCenter", is_active AS "isActive"
-         FROM departments
-        WHERE ($1::boolean OR is_active)
-          AND ($2::text IS NULL OR code ILIKE $2 OR name ILIKE $2 OR name_th ILIKE $2)
-        ORDER BY code`,
-      [query.includeInactive ?? false, search],
-    );
-    return rows;
-  }
-}
+const IF_MATCH = { name: 'If-Match', required: false, description: 'ETag from GET; 412 if the record changed since' };
 
 @ApiTags('Departments')
 @ApiBearerAuth()
+@ApiForbiddenResponse({ type: ApiErrorDto })
 @Controller('departments')
 export class DepartmentsController {
   constructor(private readonly departments: DepartmentsService) {}
 
   @Get()
   @RequirePermissions('master.read')
-  @ApiOperation({ summary: 'List departments' })
+  @ApiOperation({ summary: 'List departments (all roles; small list, not paginated)' })
   @ApiOkResponse({ type: DepartmentDto, isArray: true })
   list(@Query() query: ListDepartmentsQueryDto): Promise<DepartmentDto[]> {
     return this.departments.list(query);
   }
+
+  @Get(':id')
+  @RequirePermissions('master.read')
+  @ApiOperation({ summary: 'Department; returns ETag' })
+  @ApiOkResponse({ type: DepartmentDto })
+  @ApiNotFoundResponse({ type: ApiErrorDto })
+  async findOne(@UuidParam('id') id: string, @Res({ passthrough: true }) res: Response): Promise<DepartmentDto> {
+    return withEtag(res, await this.departments.findOne(id));
+  }
+
+  @Post()
+  @RequirePermissions('master.manage')
+  @ApiOperation({ summary: 'Create a department' })
+  @ApiCreatedResponse({ type: DepartmentDto })
+  @ApiConflictResponse({ type: ApiErrorDto, description: 'DUPLICATE_CODE' })
+  async create(@CurrentUser() actor: AuthUser, @Body() dto: CreateDepartmentDto, @Res({ passthrough: true }) res: Response): Promise<DepartmentDto> {
+    return withEtag(res, await this.departments.create(actor, dto));
+  }
+
+  @Patch(':id')
+  @RequirePermissions('master.manage')
+  @ApiOperation({ summary: 'Update a department (parent cannot be its own descendant)' })
+  @ApiHeader(IF_MATCH)
+  @ApiOkResponse({ type: DepartmentDto })
+  @ApiConflictResponse({ type: ApiErrorDto, description: 'DUPLICATE_CODE / DEPARTMENT_CYCLE' })
+  @ApiPreconditionFailedResponse({ type: ApiErrorDto })
+  async update(
+    @CurrentUser() actor: AuthUser,
+    @UuidParam('id') id: string,
+    @Body() dto: UpdateDepartmentDto,
+    @Headers('if-match') ifMatch: string | undefined,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<DepartmentDto> {
+    return withEtag(res, await this.departments.update(actor, id, dto, ifMatch));
+  }
+
+  @Patch(':id/status')
+  @RequirePermissions('master.manage')
+  @ApiOperation({ summary: 'Activate / deactivate (blocked while it has active sub-departments or users)' })
+  @ApiHeader(IF_MATCH)
+  @ApiOkResponse({ type: DepartmentDto })
+  @ApiConflictResponse({ type: ApiErrorDto, description: 'IN_USE' })
+  async setStatus(
+    @CurrentUser() actor: AuthUser,
+    @UuidParam('id') id: string,
+    @Body() dto: SetActiveDto,
+    @Headers('if-match') ifMatch: string | undefined,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<DepartmentDto> {
+    return withEtag(res, await this.departments.setActive(actor, id, dto.isActive, ifMatch));
+  }
 }
 
-@Module({ controllers: [DepartmentsController], providers: [DepartmentsService] })
+@Module({ controllers: [DepartmentsController], providers: [DepartmentsService], exports: [DepartmentsService] })
 export class DepartmentsModule {}

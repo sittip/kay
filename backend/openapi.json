@@ -906,6 +906,7 @@
             "name": "search",
             "required": false,
             "in": "query",
+            "description": "Matches code, name or Thai name",
             "schema": {
               "maxLength": 100,
               "type": "string"
@@ -925,6 +926,16 @@
                 }
               }
             }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -932,7 +943,276 @@
             "bearer": []
           }
         ],
-        "summary": "List departments",
+        "summary": "List departments (all roles; small list, not paginated)",
+        "tags": [
+          "Departments"
+        ]
+      },
+      "post": {
+        "operationId": "DepartmentsController_create",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateDepartmentDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DepartmentDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "DUPLICATE_CODE",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Create a department",
+        "tags": [
+          "Departments"
+        ]
+      }
+    },
+    "/api/v1/departments/{id}": {
+      "get": {
+        "operationId": "DepartmentsController_findOne",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DepartmentDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Department; returns ETag",
+        "tags": [
+          "Departments"
+        ]
+      },
+      "patch": {
+        "operationId": "DepartmentsController_update",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "description": "ETag from GET; 412 if the record changed since",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateDepartmentDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DepartmentDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "DUPLICATE_CODE / DEPARTMENT_CYCLE",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Update a department (parent cannot be its own descendant)",
+        "tags": [
+          "Departments"
+        ]
+      }
+    },
+    "/api/v1/departments/{id}/status": {
+      "patch": {
+        "operationId": "DepartmentsController_setStatus",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "description": "ETag from GET; 412 if the record changed since",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetActiveDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DepartmentDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "IN_USE",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Activate / deactivate (blocked while it has active sub-departments or users)",
         "tags": [
           "Departments"
         ]
@@ -977,12 +1257,2221 @@
           "Warehouses"
         ]
       }
+    },
+    "/api/v1/categories": {
+      "get": {
+        "operationId": "CategoriesController_list",
+        "parameters": [
+          {
+            "name": "includeInactive",
+            "required": false,
+            "in": "query",
+            "description": "Default: only active categories",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "itemType",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/ItemType"
+            }
+          },
+          {
+            "name": "search",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "maxLength": 100,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/CategoryDto"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List categories as a flat list (all roles; not paginated)",
+        "tags": [
+          "Categories"
+        ]
+      },
+      "post": {
+        "operationId": "CategoriesController_create",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateCategoryDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CategoryDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "DUPLICATE_CODE",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Create a category (a sub-category inherits the item type of its parent)",
+        "tags": [
+          "Categories"
+        ]
+      }
+    },
+    "/api/v1/categories/tree": {
+      "get": {
+        "operationId": "CategoriesController_tree",
+        "parameters": [
+          {
+            "name": "includeInactive",
+            "required": false,
+            "in": "query",
+            "description": "Default: only active categories",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "itemType",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/ItemType"
+            }
+          },
+          {
+            "name": "search",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "maxLength": 100,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/CategoryTreeNodeDto"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Categories as a tree (search is ignored so branches stay whole)",
+        "tags": [
+          "Categories"
+        ]
+      }
+    },
+    "/api/v1/categories/{id}": {
+      "get": {
+        "operationId": "CategoriesController_findOne",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CategoryDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Category; returns ETag",
+        "tags": [
+          "Categories"
+        ]
+      },
+      "patch": {
+        "operationId": "CategoriesController_update",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "description": "ETag from GET; 412 if the record changed since",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateCategoryDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CategoryDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "DUPLICATE_CODE / CATEGORY_CYCLE / CATEGORY_ITEM_TYPE_MISMATCH / IN_USE",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Update a category (item type is locked once it has products or sub-categories)",
+        "tags": [
+          "Categories"
+        ]
+      }
+    },
+    "/api/v1/categories/{id}/status": {
+      "patch": {
+        "operationId": "CategoriesController_setStatus",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "description": "ETag from GET; 412 if the record changed since",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetActiveDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CategoryDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "IN_USE",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Activate / deactivate (blocked while it has active sub-categories or products)",
+        "tags": [
+          "Categories"
+        ]
+      }
+    },
+    "/api/v1/units": {
+      "get": {
+        "operationId": "UnitsController_list",
+        "parameters": [
+          {
+            "name": "includeInactive",
+            "required": false,
+            "in": "query",
+            "description": "Default: only active units",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "search",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "maxLength": 100,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/UnitDto"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List units of measure (all roles; not paginated)",
+        "tags": [
+          "Units"
+        ]
+      },
+      "post": {
+        "operationId": "UnitsController_create",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateUnitDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnitDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "DUPLICATE_CODE",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Create a unit of measure",
+        "tags": [
+          "Units"
+        ]
+      }
+    },
+    "/api/v1/units/{id}": {
+      "get": {
+        "operationId": "UnitsController_findOne",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnitDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Unit; returns ETag",
+        "tags": [
+          "Units"
+        ]
+      },
+      "patch": {
+        "operationId": "UnitsController_update",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "description": "ETag from GET; 412 if the record changed since",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateUnitDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnitDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "DUPLICATE_CODE / IN_USE",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Update a unit (allowDecimal can be switched off only while no product of the unit has fractional quantities)",
+        "tags": [
+          "Units"
+        ]
+      }
+    },
+    "/api/v1/units/{id}/status": {
+      "patch": {
+        "operationId": "UnitsController_setStatus",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "description": "ETag from GET; 412 if the record changed since",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetActiveDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnitDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "IN_USE",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Activate / deactivate (blocked while active products use it)",
+        "tags": [
+          "Units"
+        ]
+      }
+    },
+    "/api/v1/suppliers": {
+      "get": {
+        "operationId": "SuppliersController_list",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "sort",
+            "required": false,
+            "in": "query",
+            "description": "field:dir[,field:dir] e.g. fullName:asc,createdAt:desc",
+            "schema": {
+              "example": "fullName:asc",
+              "type": "string"
+            }
+          },
+          {
+            "name": "search",
+            "required": false,
+            "in": "query",
+            "description": "Free-text search",
+            "schema": {
+              "maxLength": 100,
+              "type": "string"
+            }
+          },
+          {
+            "name": "isActive",
+            "required": false,
+            "in": "query",
+            "description": "Omit for all suppliers",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/SupplierDto"
+                      }
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/PageMetaDto"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List suppliers (paginated; search: code, name, tax id, contact, e-mail)",
+        "tags": [
+          "Suppliers"
+        ]
+      },
+      "post": {
+        "operationId": "SuppliersController_create",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateSupplierDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SupplierDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "DUPLICATE_CODE",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Create a supplier",
+        "tags": [
+          "Suppliers"
+        ]
+      }
+    },
+    "/api/v1/suppliers/{id}": {
+      "get": {
+        "operationId": "SuppliersController_findOne",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SupplierDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Supplier; returns ETag",
+        "tags": [
+          "Suppliers"
+        ]
+      },
+      "patch": {
+        "operationId": "SuppliersController_update",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "description": "ETag from GET; 412 if the record changed since",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateSupplierDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SupplierDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "DUPLICATE_CODE",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Update a supplier",
+        "tags": [
+          "Suppliers"
+        ]
+      }
+    },
+    "/api/v1/suppliers/{id}/status": {
+      "patch": {
+        "operationId": "SuppliersController_setStatus",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "description": "ETag from GET; 412 if the record changed since",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetActiveDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SupplierDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "IN_USE",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Activate / deactivate (products keep an inactive default supplier)",
+        "tags": [
+          "Suppliers"
+        ]
+      }
+    },
+    "/api/v1/products": {
+      "get": {
+        "operationId": "ProductsController_list",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "sort",
+            "required": false,
+            "in": "query",
+            "description": "field:dir[,field:dir] e.g. fullName:asc,createdAt:desc",
+            "schema": {
+              "example": "fullName:asc",
+              "type": "string"
+            }
+          },
+          {
+            "name": "search",
+            "required": false,
+            "in": "query",
+            "description": "Free-text search",
+            "schema": {
+              "maxLength": 100,
+              "type": "string"
+            }
+          },
+          {
+            "name": "itemType",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/ItemType"
+            }
+          },
+          {
+            "name": "categoryId",
+            "required": false,
+            "in": "query",
+            "description": "Includes sub-categories",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "trackingType",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/TrackingType"
+            }
+          },
+          {
+            "name": "stockStatus",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/StockStatus"
+            }
+          },
+          {
+            "name": "warehouseId",
+            "required": false,
+            "in": "query",
+            "description": "Stock figures for this warehouse only (requires view access)",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "supplierId",
+            "required": false,
+            "in": "query",
+            "description": "Default supplier",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "isActive",
+            "required": false,
+            "in": "query",
+            "description": "Omit for active and inactive",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "isAsset",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/ProductDto"
+                      }
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/PageMetaDto"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List products (search: SKU, barcode, name, Thai name, brand, model). Stock figures cover only warehouses the caller may view",
+        "tags": [
+          "Products"
+        ]
+      },
+      "post": {
+        "operationId": "ProductsController_create",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateProductDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductDetailDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "DUPLICATE_SKU / DUPLICATE_BARCODE",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Create a product (item type comes from the category)",
+        "tags": [
+          "Products"
+        ]
+      }
+    },
+    "/api/v1/products/lookup": {
+      "get": {
+        "operationId": "ProductsController_lookup",
+        "parameters": [
+          {
+            "name": "code",
+            "required": true,
+            "in": "query",
+            "description": "Exact SKU or barcode (case-insensitive), e.g. from a scanner",
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Find one product by exact SKU or barcode (scanner input)",
+        "tags": [
+          "Products"
+        ]
+      }
+    },
+    "/api/v1/products/export": {
+      "get": {
+        "operationId": "ProductsController_export",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "sort",
+            "required": false,
+            "in": "query",
+            "description": "field:dir[,field:dir] e.g. fullName:asc,createdAt:desc",
+            "schema": {
+              "example": "fullName:asc",
+              "type": "string"
+            }
+          },
+          {
+            "name": "search",
+            "required": false,
+            "in": "query",
+            "description": "Free-text search",
+            "schema": {
+              "maxLength": 100,
+              "type": "string"
+            }
+          },
+          {
+            "name": "itemType",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/ItemType"
+            }
+          },
+          {
+            "name": "categoryId",
+            "required": false,
+            "in": "query",
+            "description": "Includes sub-categories",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "trackingType",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/TrackingType"
+            }
+          },
+          {
+            "name": "stockStatus",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/StockStatus"
+            }
+          },
+          {
+            "name": "warehouseId",
+            "required": false,
+            "in": "query",
+            "description": "Stock figures for this warehouse only (requires view access)",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "supplierId",
+            "required": false,
+            "in": "query",
+            "description": "Default supplier",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "isActive",
+            "required": false,
+            "in": "query",
+            "description": "Omit for active and inactive",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "isAsset",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Export products matching the list filters as .xlsx (max 50,000 rows; X-Export-Truncated: true when cut)",
+        "tags": [
+          "Products"
+        ]
+      }
+    },
+    "/api/v1/products/import/template": {
+      "get": {
+        "operationId": "ProductsController_template",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Download the import template (.xlsx) with instructions and the valid codes",
+        "tags": [
+          "Products"
+        ]
+      }
+    },
+    "/api/v1/products/import": {
+      "post": {
+        "operationId": "ProductsController_importProducts",
+        "parameters": [
+          {
+            "name": "dryRun",
+            "required": false,
+            "in": "query",
+            "description": "Validate only (default). Send false to save.",
+            "schema": {
+              "default": true,
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "mode",
+            "required": false,
+            "in": "query",
+            "description": "upsert updates products whose SKU exists",
+            "schema": {
+              "default": "create",
+              "type": "string",
+              "enum": [
+                "create",
+                "upsert"
+              ]
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "file"
+                ],
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "format": "binary"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportResultDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "IMPORT_INVALID (details.errors lists row errors)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Import products from .xlsx (≤ 5 MB, ≤ 5,000 rows). dryRun=true (default) only validates. With dryRun=false every row is written in one transaction, or none",
+        "tags": [
+          "Products"
+        ]
+      }
+    },
+    "/api/v1/products/{id}": {
+      "get": {
+        "operationId": "ProductsController_findOne",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductDetailDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Product with stock per warehouse (caller-visible) and a signed image URL; returns ETag",
+        "tags": [
+          "Products"
+        ]
+      },
+      "patch": {
+        "operationId": "ProductsController_update",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "description": "ETag from GET /products/:id; 412 if the product changed since",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateProductDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductDetailDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "DUPLICATE_SKU / DUPLICATE_BARCODE / PRODUCT_FIELD_LOCKED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Update a product (trackingType, unit and isAsset are locked once stock movements exist)",
+        "tags": [
+          "Products"
+        ]
+      }
+    },
+    "/api/v1/products/{id}/status": {
+      "patch": {
+        "operationId": "ProductsController_setStatus",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "description": "ETag from GET /products/:id; 412 if the product changed since",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetActiveDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductDetailDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "PRODUCT_HAS_STOCK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Activate / deactivate (deactivation requires zero stock in every warehouse)",
+        "tags": [
+          "Products"
+        ]
+      }
+    },
+    "/api/v1/products/{id}/stock": {
+      "get": {
+        "operationId": "ProductsController_stock",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/LocationStockDto"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "On-hand stock per location (warehouses the caller may view)",
+        "tags": [
+          "Products"
+        ]
+      }
+    },
+    "/api/v1/products/{id}/movements": {
+      "get": {
+        "operationId": "ProductsController_movements",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "sort",
+            "required": false,
+            "in": "query",
+            "description": "field:dir[,field:dir] e.g. fullName:asc,createdAt:desc",
+            "schema": {
+              "example": "fullName:asc",
+              "type": "string"
+            }
+          },
+          {
+            "name": "search",
+            "required": false,
+            "in": "query",
+            "description": "Free-text search",
+            "schema": {
+              "maxLength": 100,
+              "type": "string"
+            }
+          },
+          {
+            "name": "warehouseId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/MovementDto"
+                      }
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/PageMetaDto"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Stock ledger entries of the product, newest first",
+        "tags": [
+          "Products"
+        ]
+      }
+    },
+    "/api/v1/products/{id}/image/upload-url": {
+      "post": {
+        "operationId": "ProductsController_requestImageUpload",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ImageUploadRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImageUploadTicketDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Step 1/3: get a signed Supabase Storage URL to PUT the image to (JPEG/PNG/WebP ≤ 5 MB)",
+        "tags": [
+          "Products"
+        ]
+      }
+    },
+    "/api/v1/products/{id}/image": {
+      "put": {
+        "operationId": "ProductsController_confirmImage",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "description": "ETag from GET /products/:id; 412 if the product changed since",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfirmImageDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductDetailDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Step 3/3: verify the uploaded object (real type, size, SHA-256) and set it as the product image",
+        "tags": [
+          "Products"
+        ]
+      },
+      "delete": {
+        "operationId": "ProductsController_removeImage",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "description": "ETag from GET /products/:id; 412 if the product changed since",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductDetailDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Remove the product image (the file is kept as history)",
+        "tags": [
+          "Products"
+        ]
+      }
     }
   },
   "info": {
     "title": "IAMS API",
     "description": "Enterprise Inventory & Asset Management System — REST API.\n\nAuthenticate with a Supabase access token: `Authorization: Bearer <token>`. Errors are `{ statusCode, code, message, details?, requestId }`; `message` follows `Accept-Language` (th default, en).",
-    "version": "0.3.0",
+    "version": "0.4.0",
     "contact": {}
   },
   "tags": [],
@@ -1019,6 +3508,19 @@
               "DUPLICATE_VALUE",
               "DUPLICATE_EMAIL",
               "DUPLICATE_EMPLOYEE_CODE",
+              "DUPLICATE_CODE",
+              "DUPLICATE_SKU",
+              "DUPLICATE_BARCODE",
+              "CATEGORY_CYCLE",
+              "CATEGORY_ITEM_TYPE_MISMATCH",
+              "DEPARTMENT_CYCLE",
+              "IN_USE",
+              "PRODUCT_FIELD_LOCKED",
+              "PRODUCT_HAS_STOCK",
+              "INACTIVE_REFERENCE",
+              "IMPORT_INVALID",
+              "INVALID_FILE",
+              "STORAGE_ERROR",
               "REFERENCE_CONSTRAINT",
               "INVALID_STATE",
               "BUSINESS_RULE_VIOLATION",
@@ -2006,23 +4508,46 @@
             "example": "IT"
           },
           "name": {
-            "type": "string"
+            "type": "string",
+            "example": "Information Technology"
           },
           "nameTh": {
             "type": "string",
-            "nullable": true
+            "nullable": true,
+            "example": "เทคโนโลยีสารสนเทศ"
           },
           "parentId": {
             "type": "string",
             "nullable": true,
             "format": "uuid"
           },
-          "costCenter": {
+          "parentCode": {
             "type": "string",
             "nullable": true
           },
+          "costCenter": {
+            "type": "string",
+            "nullable": true,
+            "example": "CC-100"
+          },
           "isActive": {
             "type": "boolean"
+          },
+          "userCount": {
+            "type": "number",
+            "description": "Active users in this department"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "version": {
+            "type": "string",
+            "description": "Opaque version for If-Match (also sent as ETag)"
           }
         },
         "required": [
@@ -2031,7 +4556,92 @@
           "name",
           "nameTh",
           "parentId",
+          "parentCode",
           "costCenter",
+          "isActive",
+          "userCount",
+          "createdAt",
+          "updatedAt",
+          "version"
+        ]
+      },
+      "CreateDepartmentDto": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "example": "PUR",
+            "maxLength": 30
+          },
+          "name": {
+            "type": "string",
+            "example": "Purchasing",
+            "maxLength": 200
+          },
+          "nameTh": {
+            "type": "string",
+            "nullable": true,
+            "example": "จัดซื้อ",
+            "maxLength": 200
+          },
+          "parentId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid"
+          },
+          "costCenter": {
+            "type": "string",
+            "nullable": true,
+            "example": "CC-700",
+            "maxLength": 50
+          }
+        },
+        "required": [
+          "code",
+          "name"
+        ]
+      },
+      "UpdateDepartmentDto": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "example": "PUR",
+            "maxLength": 30
+          },
+          "name": {
+            "type": "string",
+            "example": "Purchasing",
+            "maxLength": 200
+          },
+          "nameTh": {
+            "type": "string",
+            "nullable": true,
+            "example": "จัดซื้อ",
+            "maxLength": 200
+          },
+          "parentId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid"
+          },
+          "costCenter": {
+            "type": "string",
+            "nullable": true,
+            "example": "CC-700",
+            "maxLength": 50
+          }
+        }
+      },
+      "SetActiveDto": {
+        "type": "object",
+        "properties": {
+          "isActive": {
+            "type": "boolean",
+            "example": false
+          }
+        },
+        "required": [
           "isActive"
         ]
       },
@@ -2083,6 +4693,1561 @@
           "isActive",
           "canOperate",
           "canAdjust"
+        ]
+      },
+      "ItemType": {
+        "type": "string",
+        "enum": [
+          "IT_EQUIPMENT",
+          "SPARE_PART",
+          "OFFICE_SUPPLY",
+          "CONSUMABLE",
+          "TOOL_EQUIPMENT"
+        ]
+      },
+      "CategoryDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "code": {
+            "type": "string",
+            "example": "IT-NB"
+          },
+          "name": {
+            "type": "string",
+            "example": "Notebooks"
+          },
+          "nameTh": {
+            "type": "string",
+            "nullable": true,
+            "example": "โน้ตบุ๊ก"
+          },
+          "itemType": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ItemType"
+              }
+            ]
+          },
+          "parentId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid"
+          },
+          "parentCode": {
+            "type": "string",
+            "nullable": true
+          },
+          "description": {
+            "type": "string",
+            "nullable": true
+          },
+          "isActive": {
+            "type": "boolean"
+          },
+          "productCount": {
+            "type": "number",
+            "description": "Products directly in this category"
+          },
+          "childCount": {
+            "type": "number",
+            "description": "Direct sub-categories"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "version": {
+            "type": "string",
+            "description": "Opaque version for If-Match (also sent as ETag)"
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "name",
+          "nameTh",
+          "itemType",
+          "parentId",
+          "parentCode",
+          "description",
+          "isActive",
+          "productCount",
+          "childCount",
+          "createdAt",
+          "updatedAt",
+          "version"
+        ]
+      },
+      "CategoryTreeNodeDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "code": {
+            "type": "string",
+            "example": "IT-NB"
+          },
+          "name": {
+            "type": "string",
+            "example": "Notebooks"
+          },
+          "nameTh": {
+            "type": "string",
+            "nullable": true,
+            "example": "โน้ตบุ๊ก"
+          },
+          "itemType": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ItemType"
+              }
+            ]
+          },
+          "parentId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid"
+          },
+          "parentCode": {
+            "type": "string",
+            "nullable": true
+          },
+          "description": {
+            "type": "string",
+            "nullable": true
+          },
+          "isActive": {
+            "type": "boolean"
+          },
+          "productCount": {
+            "type": "number",
+            "description": "Products directly in this category"
+          },
+          "childCount": {
+            "type": "number",
+            "description": "Direct sub-categories"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "version": {
+            "type": "string",
+            "description": "Opaque version for If-Match (also sent as ETag)"
+          },
+          "children": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CategoryTreeNodeDto"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "name",
+          "nameTh",
+          "itemType",
+          "parentId",
+          "parentCode",
+          "description",
+          "isActive",
+          "productCount",
+          "childCount",
+          "createdAt",
+          "updatedAt",
+          "version",
+          "children"
+        ]
+      },
+      "CreateCategoryDto": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "example": "IT-TAB",
+            "maxLength": 30
+          },
+          "name": {
+            "type": "string",
+            "example": "Tablets",
+            "maxLength": 200
+          },
+          "nameTh": {
+            "type": "string",
+            "nullable": true,
+            "example": "แท็บเล็ต",
+            "maxLength": 200
+          },
+          "itemType": {
+            "description": "Required for a root category; a sub-category inherits it from the parent",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ItemType"
+              }
+            ]
+          },
+          "parentId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid"
+          },
+          "description": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 1000
+          }
+        },
+        "required": [
+          "code",
+          "name"
+        ]
+      },
+      "UpdateCategoryDto": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "example": "IT-TAB",
+            "maxLength": 30
+          },
+          "name": {
+            "type": "string",
+            "example": "Tablets",
+            "maxLength": 200
+          },
+          "nameTh": {
+            "type": "string",
+            "nullable": true,
+            "example": "แท็บเล็ต",
+            "maxLength": 200
+          },
+          "itemType": {
+            "description": "Required for a root category; a sub-category inherits it from the parent",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ItemType"
+              }
+            ]
+          },
+          "parentId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid"
+          },
+          "description": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 1000
+          }
+        }
+      },
+      "UnitDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "code": {
+            "type": "string",
+            "example": "PCS"
+          },
+          "name": {
+            "type": "string",
+            "example": "Piece"
+          },
+          "nameTh": {
+            "type": "string",
+            "nullable": true,
+            "example": "ชิ้น"
+          },
+          "allowDecimal": {
+            "type": "boolean",
+            "description": "Quantities may have decimals (e.g. metres of cable)"
+          },
+          "isActive": {
+            "type": "boolean"
+          },
+          "productCount": {
+            "type": "number",
+            "description": "Products using this unit"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "version": {
+            "type": "string",
+            "description": "Opaque version for If-Match (also sent as ETag)"
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "name",
+          "nameTh",
+          "allowDecimal",
+          "isActive",
+          "productCount",
+          "createdAt",
+          "updatedAt",
+          "version"
+        ]
+      },
+      "CreateUnitDto": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "example": "KG",
+            "maxLength": 30
+          },
+          "name": {
+            "type": "string",
+            "example": "Kilogram",
+            "maxLength": 100
+          },
+          "nameTh": {
+            "type": "string",
+            "nullable": true,
+            "example": "กิโลกรัม",
+            "maxLength": 100
+          },
+          "allowDecimal": {
+            "type": "boolean",
+            "default": false
+          }
+        },
+        "required": [
+          "code",
+          "name"
+        ]
+      },
+      "UpdateUnitDto": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "example": "KG",
+            "maxLength": 30
+          },
+          "name": {
+            "type": "string",
+            "example": "Kilogram",
+            "maxLength": 100
+          },
+          "nameTh": {
+            "type": "string",
+            "nullable": true,
+            "example": "กิโลกรัม",
+            "maxLength": 100
+          },
+          "allowDecimal": {
+            "type": "boolean",
+            "default": false
+          }
+        }
+      },
+      "SupplierDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "code": {
+            "type": "string",
+            "example": "SUP-ITS"
+          },
+          "name": {
+            "type": "string",
+            "example": "IT Supply Co., Ltd."
+          },
+          "taxId": {
+            "type": "string",
+            "nullable": true,
+            "example": "0105500000011"
+          },
+          "contactName": {
+            "type": "string",
+            "nullable": true
+          },
+          "phone": {
+            "type": "string",
+            "nullable": true
+          },
+          "email": {
+            "type": "string",
+            "nullable": true
+          },
+          "address": {
+            "type": "string",
+            "nullable": true
+          },
+          "paymentTerms": {
+            "type": "string",
+            "nullable": true,
+            "example": "Net 30"
+          },
+          "isActive": {
+            "type": "boolean"
+          },
+          "productCount": {
+            "type": "number",
+            "description": "Products with this default supplier"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "version": {
+            "type": "string",
+            "description": "Opaque version for If-Match (also sent as ETag)"
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "name",
+          "taxId",
+          "contactName",
+          "phone",
+          "email",
+          "address",
+          "paymentTerms",
+          "isActive",
+          "productCount",
+          "createdAt",
+          "updatedAt",
+          "version"
+        ]
+      },
+      "CreateSupplierDto": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "example": "SUP-ABC",
+            "maxLength": 30
+          },
+          "name": {
+            "type": "string",
+            "example": "ABC Trading Co., Ltd.",
+            "maxLength": 200
+          },
+          "taxId": {
+            "type": "string",
+            "nullable": true,
+            "example": "0105500000099",
+            "maxLength": 20
+          },
+          "contactName": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 200
+          },
+          "phone": {
+            "type": "string",
+            "nullable": true,
+            "example": "02-000-0000",
+            "maxLength": 30
+          },
+          "email": {
+            "type": "string",
+            "nullable": true,
+            "example": "sales@abc.example.com",
+            "maxLength": 254
+          },
+          "address": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 1000
+          },
+          "paymentTerms": {
+            "type": "string",
+            "nullable": true,
+            "example": "Net 30",
+            "maxLength": 100
+          }
+        },
+        "required": [
+          "code",
+          "name"
+        ]
+      },
+      "UpdateSupplierDto": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "example": "SUP-ABC",
+            "maxLength": 30
+          },
+          "name": {
+            "type": "string",
+            "example": "ABC Trading Co., Ltd.",
+            "maxLength": 200
+          },
+          "taxId": {
+            "type": "string",
+            "nullable": true,
+            "example": "0105500000099",
+            "maxLength": 20
+          },
+          "contactName": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 200
+          },
+          "phone": {
+            "type": "string",
+            "nullable": true,
+            "example": "02-000-0000",
+            "maxLength": 30
+          },
+          "email": {
+            "type": "string",
+            "nullable": true,
+            "example": "sales@abc.example.com",
+            "maxLength": 254
+          },
+          "address": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 1000
+          },
+          "paymentTerms": {
+            "type": "string",
+            "nullable": true,
+            "example": "Net 30",
+            "maxLength": 100
+          }
+        }
+      },
+      "TrackingType": {
+        "type": "string",
+        "enum": [
+          "QUANTITY",
+          "SERIALIZED"
+        ]
+      },
+      "CategoryRefDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "code": {
+            "type": "string",
+            "example": "IT-NB"
+          },
+          "name": {
+            "type": "string"
+          },
+          "nameTh": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "name",
+          "nameTh"
+        ]
+      },
+      "UnitRefDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "code": {
+            "type": "string",
+            "example": "PCS"
+          },
+          "name": {
+            "type": "string"
+          },
+          "nameTh": {
+            "type": "string",
+            "nullable": true
+          },
+          "allowDecimal": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "name",
+          "nameTh",
+          "allowDecimal"
+        ]
+      },
+      "SupplierRefDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "code": {
+            "type": "string",
+            "example": "SUP-ITS"
+          },
+          "name": {
+            "type": "string"
+          },
+          "isActive": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "name",
+          "isActive"
+        ]
+      },
+      "StockStatus": {
+        "type": "string",
+        "enum": [
+          "OUT_OF_STOCK",
+          "LOW_STOCK",
+          "NORMAL"
+        ],
+        "description": "OUT_OF_STOCK when 0, LOW_STOCK when <= minStock"
+      },
+      "ProductDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "sku": {
+            "type": "string",
+            "example": "NB-DELL-5440"
+          },
+          "barcode": {
+            "type": "string",
+            "nullable": true,
+            "example": "8850000000017"
+          },
+          "name": {
+            "type": "string",
+            "example": "Dell Latitude 5440"
+          },
+          "nameTh": {
+            "type": "string",
+            "nullable": true
+          },
+          "itemType": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ItemType"
+              }
+            ]
+          },
+          "trackingType": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/TrackingType"
+              }
+            ]
+          },
+          "category": {
+            "$ref": "#/components/schemas/CategoryRefDto"
+          },
+          "unit": {
+            "$ref": "#/components/schemas/UnitRefDto"
+          },
+          "brand": {
+            "type": "string",
+            "nullable": true
+          },
+          "model": {
+            "type": "string",
+            "nullable": true
+          },
+          "unitPrice": {
+            "type": "string",
+            "description": "Decimal string",
+            "example": "32900"
+          },
+          "minStock": {
+            "type": "string",
+            "description": "Decimal string",
+            "example": "2"
+          },
+          "maxStock": {
+            "type": "string",
+            "nullable": true,
+            "description": "Decimal string"
+          },
+          "reorderPoint": {
+            "type": "string",
+            "nullable": true,
+            "description": "Decimal string"
+          },
+          "defaultSupplier": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SupplierRefDto"
+              }
+            ]
+          },
+          "warrantyMonths": {
+            "type": "number",
+            "nullable": true
+          },
+          "isAsset": {
+            "type": "boolean",
+            "description": "Each received unit becomes an asset (requires SERIALIZED)"
+          },
+          "isActive": {
+            "type": "boolean"
+          },
+          "hasImage": {
+            "type": "boolean"
+          },
+          "totalQuantity": {
+            "type": "string",
+            "description": "On hand in the warehouses the caller may view (decimal string)",
+            "example": "12"
+          },
+          "stockStatus": {
+            "description": "OUT_OF_STOCK when 0, LOW_STOCK when <= minStock",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/StockStatus"
+              }
+            ]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "version": {
+            "type": "string",
+            "description": "Opaque version for If-Match (also sent as ETag)"
+          }
+        },
+        "required": [
+          "id",
+          "sku",
+          "barcode",
+          "name",
+          "nameTh",
+          "itemType",
+          "trackingType",
+          "category",
+          "unit",
+          "brand",
+          "model",
+          "unitPrice",
+          "minStock",
+          "maxStock",
+          "reorderPoint",
+          "defaultSupplier",
+          "warrantyMonths",
+          "isAsset",
+          "isActive",
+          "hasImage",
+          "totalQuantity",
+          "stockStatus",
+          "createdAt",
+          "updatedAt",
+          "version"
+        ]
+      },
+      "ImportErrorDto": {
+        "type": "object",
+        "properties": {
+          "row": {
+            "type": "number",
+            "description": "Excel row number"
+          },
+          "column": {
+            "type": "string",
+            "nullable": true,
+            "description": "Column key, e.g. sku"
+          },
+          "code": {
+            "type": "string",
+            "example": "DUPLICATE_SKU"
+          },
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "row",
+          "column",
+          "code",
+          "message"
+        ]
+      },
+      "ImportResultDto": {
+        "type": "object",
+        "properties": {
+          "dryRun": {
+            "type": "boolean"
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "create",
+              "upsert"
+            ]
+          },
+          "totalRows": {
+            "type": "number",
+            "description": "Data rows read (empty rows skipped)"
+          },
+          "valid": {
+            "type": "boolean",
+            "description": "No errors: the file can be (or was) imported"
+          },
+          "toCreate": {
+            "type": "number",
+            "description": "Rows that create a product"
+          },
+          "toUpdate": {
+            "type": "number",
+            "description": "Rows that update an existing product (upsert)"
+          },
+          "unchanged": {
+            "type": "number",
+            "description": "Rows identical to the existing product"
+          },
+          "committed": {
+            "type": "boolean",
+            "description": "Saved (false for dry runs)"
+          },
+          "errors": {
+            "description": "At most 500 errors",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ImportErrorDto"
+            }
+          },
+          "errorCount": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "dryRun",
+          "mode",
+          "totalRows",
+          "valid",
+          "toCreate",
+          "toUpdate",
+          "unchanged",
+          "committed",
+          "errors",
+          "errorCount"
+        ]
+      },
+      "WarehouseStockDto": {
+        "type": "object",
+        "properties": {
+          "warehouseId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "warehouseCode": {
+            "type": "string",
+            "example": "WH-BKK-HQ"
+          },
+          "warehouseName": {
+            "type": "string"
+          },
+          "quantity": {
+            "type": "string",
+            "description": "Decimal string"
+          },
+          "totalValue": {
+            "type": "string",
+            "description": "Decimal string"
+          }
+        },
+        "required": [
+          "warehouseId",
+          "warehouseCode",
+          "warehouseName",
+          "quantity",
+          "totalValue"
+        ]
+      },
+      "ProductDetailDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "sku": {
+            "type": "string",
+            "example": "NB-DELL-5440"
+          },
+          "barcode": {
+            "type": "string",
+            "nullable": true,
+            "example": "8850000000017"
+          },
+          "name": {
+            "type": "string",
+            "example": "Dell Latitude 5440"
+          },
+          "nameTh": {
+            "type": "string",
+            "nullable": true
+          },
+          "itemType": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ItemType"
+              }
+            ]
+          },
+          "trackingType": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/TrackingType"
+              }
+            ]
+          },
+          "category": {
+            "$ref": "#/components/schemas/CategoryRefDto"
+          },
+          "unit": {
+            "$ref": "#/components/schemas/UnitRefDto"
+          },
+          "brand": {
+            "type": "string",
+            "nullable": true
+          },
+          "model": {
+            "type": "string",
+            "nullable": true
+          },
+          "unitPrice": {
+            "type": "string",
+            "description": "Decimal string",
+            "example": "32900"
+          },
+          "minStock": {
+            "type": "string",
+            "description": "Decimal string",
+            "example": "2"
+          },
+          "maxStock": {
+            "type": "string",
+            "nullable": true,
+            "description": "Decimal string"
+          },
+          "reorderPoint": {
+            "type": "string",
+            "nullable": true,
+            "description": "Decimal string"
+          },
+          "defaultSupplier": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SupplierRefDto"
+              }
+            ]
+          },
+          "warrantyMonths": {
+            "type": "number",
+            "nullable": true
+          },
+          "isAsset": {
+            "type": "boolean",
+            "description": "Each received unit becomes an asset (requires SERIALIZED)"
+          },
+          "isActive": {
+            "type": "boolean"
+          },
+          "hasImage": {
+            "type": "boolean"
+          },
+          "totalQuantity": {
+            "type": "string",
+            "description": "On hand in the warehouses the caller may view (decimal string)",
+            "example": "12"
+          },
+          "stockStatus": {
+            "description": "OUT_OF_STOCK when 0, LOW_STOCK when <= minStock",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/StockStatus"
+              }
+            ]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "version": {
+            "type": "string",
+            "description": "Opaque version for If-Match (also sent as ETag)"
+          },
+          "description": {
+            "type": "string",
+            "nullable": true
+          },
+          "specifications": {
+            "type": "object",
+            "additionalProperties": {
+              "oneOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "boolean"
+                }
+              ]
+            }
+          },
+          "imageUrl": {
+            "type": "string",
+            "nullable": true,
+            "description": "Signed image URL, valid ~1 hour"
+          },
+          "hasMovements": {
+            "type": "boolean",
+            "description": "Stock movements exist: trackingType, unit and isAsset are locked"
+          },
+          "stockByWarehouse": {
+            "description": "Only warehouses the caller may view",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WarehouseStockDto"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "sku",
+          "barcode",
+          "name",
+          "nameTh",
+          "itemType",
+          "trackingType",
+          "category",
+          "unit",
+          "brand",
+          "model",
+          "unitPrice",
+          "minStock",
+          "maxStock",
+          "reorderPoint",
+          "defaultSupplier",
+          "warrantyMonths",
+          "isAsset",
+          "isActive",
+          "hasImage",
+          "totalQuantity",
+          "stockStatus",
+          "createdAt",
+          "updatedAt",
+          "version",
+          "description",
+          "specifications",
+          "imageUrl",
+          "hasMovements",
+          "stockByWarehouse"
+        ]
+      },
+      "CreateProductDto": {
+        "type": "object",
+        "properties": {
+          "sku": {
+            "type": "string",
+            "example": "NB-LEN-T14",
+            "maxLength": 50
+          },
+          "barcode": {
+            "type": "string",
+            "nullable": true,
+            "example": "8850000000123",
+            "maxLength": 64
+          },
+          "name": {
+            "type": "string",
+            "example": "Lenovo ThinkPad T14",
+            "maxLength": 200
+          },
+          "nameTh": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 200
+          },
+          "description": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 2000
+          },
+          "categoryId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Item type is taken from the category"
+          },
+          "unitId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "trackingType": {
+            "default": "QUANTITY",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/TrackingType"
+              }
+            ]
+          },
+          "brand": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 100
+          },
+          "model": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 100
+          },
+          "specifications": {
+            "type": "object",
+            "additionalProperties": {
+              "oneOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "boolean"
+                }
+              ]
+            },
+            "description": "Up to 50 attributes; keys ≤ 100 chars, text values ≤ 500 chars",
+            "example": {
+              "cpu": "Intel Core i5-1345U",
+              "ramGb": 16
+            }
+          },
+          "unitPrice": {
+            "type": "string",
+            "example": "32900.00",
+            "description": "Reference price (decimal string)"
+          },
+          "minStock": {
+            "type": "string",
+            "example": "2"
+          },
+          "maxStock": {
+            "type": "string",
+            "nullable": true,
+            "example": "20"
+          },
+          "reorderPoint": {
+            "type": "string",
+            "nullable": true,
+            "example": "4"
+          },
+          "defaultSupplierId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid"
+          },
+          "warrantyMonths": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 0,
+            "maximum": 600
+          },
+          "isAsset": {
+            "type": "boolean",
+            "default": false,
+            "description": "Requires trackingType SERIALIZED"
+          }
+        },
+        "required": [
+          "sku",
+          "name",
+          "categoryId",
+          "unitId"
+        ]
+      },
+      "UpdateProductDto": {
+        "type": "object",
+        "properties": {
+          "sku": {
+            "type": "string",
+            "example": "NB-LEN-T14",
+            "maxLength": 50
+          },
+          "barcode": {
+            "type": "string",
+            "nullable": true,
+            "example": "8850000000123",
+            "maxLength": 64
+          },
+          "name": {
+            "type": "string",
+            "example": "Lenovo ThinkPad T14",
+            "maxLength": 200
+          },
+          "nameTh": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 200
+          },
+          "description": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 2000
+          },
+          "categoryId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Item type is taken from the category"
+          },
+          "unitId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "trackingType": {
+            "default": "QUANTITY",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/TrackingType"
+              }
+            ]
+          },
+          "brand": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 100
+          },
+          "model": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 100
+          },
+          "specifications": {
+            "type": "object",
+            "additionalProperties": {
+              "oneOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "boolean"
+                }
+              ]
+            },
+            "description": "Up to 50 attributes; keys ≤ 100 chars, text values ≤ 500 chars",
+            "example": {
+              "cpu": "Intel Core i5-1345U",
+              "ramGb": 16
+            }
+          },
+          "unitPrice": {
+            "type": "string",
+            "example": "32900.00",
+            "description": "Reference price (decimal string)"
+          },
+          "minStock": {
+            "type": "string",
+            "example": "2"
+          },
+          "maxStock": {
+            "type": "string",
+            "nullable": true,
+            "example": "20"
+          },
+          "reorderPoint": {
+            "type": "string",
+            "nullable": true,
+            "example": "4"
+          },
+          "defaultSupplierId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid"
+          },
+          "warrantyMonths": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 0,
+            "maximum": 600
+          },
+          "isAsset": {
+            "type": "boolean",
+            "default": false,
+            "description": "Requires trackingType SERIALIZED"
+          }
+        }
+      },
+      "LocationStockDto": {
+        "type": "object",
+        "properties": {
+          "warehouseId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "warehouseCode": {
+            "type": "string"
+          },
+          "warehouseName": {
+            "type": "string"
+          },
+          "locationId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "locationCode": {
+            "type": "string",
+            "example": "A-01-03-05"
+          },
+          "quantity": {
+            "type": "string",
+            "description": "Decimal string"
+          },
+          "avgCost": {
+            "type": "string",
+            "description": "Moving-average cost (decimal string)"
+          },
+          "totalValue": {
+            "type": "string",
+            "description": "Decimal string"
+          },
+          "lastMovementAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "warehouseId",
+          "warehouseCode",
+          "warehouseName",
+          "locationId",
+          "locationCode",
+          "quantity",
+          "avgCost",
+          "totalValue",
+          "lastMovementAt"
+        ]
+      },
+      "TransactionType": {
+        "type": "string",
+        "enum": [
+          "STOCK_IN",
+          "STOCK_OUT",
+          "TRANSFER",
+          "RETURN",
+          "ADJUSTMENT",
+          "COUNT_ADJUSTMENT",
+          "REVERSAL"
+        ]
+      },
+      "MovementDto": {
+        "type": "object",
+        "properties": {
+          "entryNo": {
+            "type": "string",
+            "description": "Ledger entry number (strictly increasing)"
+          },
+          "postedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "transactionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "transactionNo": {
+            "type": "string"
+          },
+          "transactionType": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/TransactionType"
+              }
+            ]
+          },
+          "direction": {
+            "type": "string",
+            "enum": [
+              "IN",
+              "OUT"
+            ]
+          },
+          "warehouseCode": {
+            "type": "string"
+          },
+          "locationCode": {
+            "type": "string"
+          },
+          "quantity": {
+            "type": "string",
+            "description": "Decimal string, always positive"
+          },
+          "quantityChange": {
+            "type": "string",
+            "description": "Signed decimal string"
+          },
+          "unitCost": {
+            "type": "string",
+            "description": "Decimal string"
+          },
+          "valueChange": {
+            "type": "string",
+            "description": "Signed decimal string"
+          },
+          "balanceQtyAfter": {
+            "type": "string",
+            "description": "Balance at the location after this entry"
+          },
+          "createdByName": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "entryNo",
+          "postedAt",
+          "transactionId",
+          "transactionNo",
+          "transactionType",
+          "direction",
+          "warehouseCode",
+          "locationCode",
+          "quantity",
+          "quantityChange",
+          "unitCost",
+          "valueChange",
+          "balanceQtyAfter",
+          "createdByName"
+        ]
+      },
+      "ImageUploadRequestDto": {
+        "type": "object",
+        "properties": {
+          "fileName": {
+            "type": "string",
+            "example": "laptop.jpg",
+            "maxLength": 200
+          },
+          "mimeType": {
+            "type": "string",
+            "enum": [
+              "image/jpeg",
+              "image/png",
+              "image/webp"
+            ]
+          },
+          "sizeBytes": {
+            "type": "number",
+            "maximum": 5242880
+          }
+        },
+        "required": [
+          "fileName",
+          "mimeType",
+          "sizeBytes"
+        ]
+      },
+      "ImageUploadTicketDto": {
+        "type": "object",
+        "properties": {
+          "uploadUrl": {
+            "type": "string",
+            "description": "PUT the file here (Content-Type = mimeType) within 2 hours"
+          },
+          "storagePath": {
+            "type": "string",
+            "example": "PRODUCT/<productId>/<uuid>.jpg"
+          },
+          "bucket": {
+            "type": "string"
+          },
+          "mimeType": {
+            "type": "string",
+            "example": "image/jpeg"
+          }
+        },
+        "required": [
+          "uploadUrl",
+          "storagePath",
+          "bucket",
+          "mimeType"
+        ]
+      },
+      "ConfirmImageDto": {
+        "type": "object",
+        "properties": {
+          "storagePath": {
+            "type": "string",
+            "description": "storagePath returned by POST /products/:id/image/upload-url"
+          },
+          "fileName": {
+            "type": "string",
+            "example": "laptop.jpg",
+            "maxLength": 200
+          }
+        },
+        "required": [
+          "storagePath",
+          "fileName"
         ]
       }
     }

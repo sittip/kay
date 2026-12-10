@@ -101,11 +101,10 @@ describe('Migration 0012 (user.read)', () => {
          ('INVENTORY_ADMIN', 'Inventory Admin', '["inventory.read"]', true),
          ('VIEWER', 'Viewer', '["inventory.read"]', true)`,
     );
-    runMigrations(db.url, 'up');
+    runMigrations(db.url, 'up', 1); // 0012 only
     expect(await perms('INVENTORY_ADMIN')).toEqual(['inventory.read', 'user.read']);
     expect(await perms('SUPER_ADMIN')).toEqual(['user.manage', 'user.read']);
     expect(await perms('VIEWER')).toEqual(['inventory.read']);
-    runMigrations(db.url, 'up'); // re-running is a no-op
     runMigrations(db.url, 'down', 1);
     expect(await perms('INVENTORY_ADMIN')).toEqual(['inventory.read']);
   });

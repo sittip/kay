@@ -185,14 +185,50 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List departments */
+        /** List departments (all roles; small list, not paginated) */
         get: operations["DepartmentsController_list"];
+        put?: never;
+        /** Create a department */
+        post: operations["DepartmentsController_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/departments/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Department; returns ETag */
+        get: operations["DepartmentsController_findOne"];
         put?: never;
         post?: never;
         delete?: never;
         options?: never;
         head?: never;
-        patch?: never;
+        /** Update a department (parent cannot be its own descendant) */
+        patch: operations["DepartmentsController_update"];
+        trace?: never;
+    };
+    "/api/v1/departments/{id}/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Activate / deactivate (blocked while it has active sub-departments or users) */
+        patch: operations["DepartmentsController_setStatus"];
         trace?: never;
     };
     "/api/v1/warehouses": {
@@ -212,6 +248,372 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/categories": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List categories as a flat list (all roles; not paginated) */
+        get: operations["CategoriesController_list"];
+        put?: never;
+        /** Create a category (a sub-category inherits the item type of its parent) */
+        post: operations["CategoriesController_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/categories/tree": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Categories as a tree (search is ignored so branches stay whole) */
+        get: operations["CategoriesController_tree"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/categories/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Category; returns ETag */
+        get: operations["CategoriesController_findOne"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update a category (item type is locked once it has products or sub-categories) */
+        patch: operations["CategoriesController_update"];
+        trace?: never;
+    };
+    "/api/v1/categories/{id}/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Activate / deactivate (blocked while it has active sub-categories or products) */
+        patch: operations["CategoriesController_setStatus"];
+        trace?: never;
+    };
+    "/api/v1/units": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List units of measure (all roles; not paginated) */
+        get: operations["UnitsController_list"];
+        put?: never;
+        /** Create a unit of measure */
+        post: operations["UnitsController_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/units/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Unit; returns ETag */
+        get: operations["UnitsController_findOne"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update a unit (allowDecimal can be switched off only while no product of the unit has fractional quantities) */
+        patch: operations["UnitsController_update"];
+        trace?: never;
+    };
+    "/api/v1/units/{id}/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Activate / deactivate (blocked while active products use it) */
+        patch: operations["UnitsController_setStatus"];
+        trace?: never;
+    };
+    "/api/v1/suppliers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List suppliers (paginated; search: code, name, tax id, contact, e-mail) */
+        get: operations["SuppliersController_list"];
+        put?: never;
+        /** Create a supplier */
+        post: operations["SuppliersController_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/suppliers/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Supplier; returns ETag */
+        get: operations["SuppliersController_findOne"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update a supplier */
+        patch: operations["SuppliersController_update"];
+        trace?: never;
+    };
+    "/api/v1/suppliers/{id}/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Activate / deactivate (products keep an inactive default supplier) */
+        patch: operations["SuppliersController_setStatus"];
+        trace?: never;
+    };
+    "/api/v1/products": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List products (search: SKU, barcode, name, Thai name, brand, model). Stock figures cover only warehouses the caller may view */
+        get: operations["ProductsController_list"];
+        put?: never;
+        /** Create a product (item type comes from the category) */
+        post: operations["ProductsController_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/products/lookup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Find one product by exact SKU or barcode (scanner input) */
+        get: operations["ProductsController_lookup"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/products/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Export products matching the list filters as .xlsx (max 50,000 rows; X-Export-Truncated: true when cut) */
+        get: operations["ProductsController_export"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/products/import/template": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Download the import template (.xlsx) with instructions and the valid codes */
+        get: operations["ProductsController_template"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/products/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Import products from .xlsx (≤ 5 MB, ≤ 5,000 rows). dryRun=true (default) only validates. With dryRun=false every row is written in one transaction, or none */
+        post: operations["ProductsController_importProducts"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/products/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Product with stock per warehouse (caller-visible) and a signed image URL; returns ETag */
+        get: operations["ProductsController_findOne"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update a product (trackingType, unit and isAsset are locked once stock movements exist) */
+        patch: operations["ProductsController_update"];
+        trace?: never;
+    };
+    "/api/v1/products/{id}/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Activate / deactivate (deactivation requires zero stock in every warehouse) */
+        patch: operations["ProductsController_setStatus"];
+        trace?: never;
+    };
+    "/api/v1/products/{id}/stock": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** On-hand stock per location (warehouses the caller may view) */
+        get: operations["ProductsController_stock"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/products/{id}/movements": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Stock ledger entries of the product, newest first */
+        get: operations["ProductsController_movements"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/products/{id}/image/upload-url": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Step 1/3: get a signed Supabase Storage URL to PUT the image to (JPEG/PNG/WebP ≤ 5 MB) */
+        post: operations["ProductsController_requestImageUpload"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/products/{id}/image": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Step 3/3: verify the uploaded object (real type, size, SHA-256) and set it as the product image */
+        put: operations["ProductsController_confirmImage"];
+        post?: never;
+        /** Remove the product image (the file is kept as history) */
+        delete: operations["ProductsController_removeImage"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -223,7 +625,7 @@ export interface components {
              * @example DUPLICATE_EMAIL
              * @enum {string}
              */
-            code: "VALIDATION_ERROR" | "MALFORMED_REQUEST" | "UNAUTHENTICATED" | "TOKEN_EXPIRED" | "USER_NOT_PROVISIONED" | "USER_INACTIVE" | "FORBIDDEN" | "WAREHOUSE_ACCESS_DENIED" | "NOT_FOUND" | "ROUTE_NOT_FOUND" | "DUPLICATE_VALUE" | "DUPLICATE_EMAIL" | "DUPLICATE_EMPLOYEE_CODE" | "REFERENCE_CONSTRAINT" | "INVALID_STATE" | "BUSINESS_RULE_VIOLATION" | "INSUFFICIENT_STOCK" | "CANNOT_MODIFY_SELF" | "LAST_SUPER_ADMIN" | "SUPER_ADMIN_PERMISSIONS_LOCKED" | "SYSTEM_ROLE_NAME_LOCKED" | "EMAIL_LINKED" | "ALREADY_LINKED" | "EMAIL_REQUIRED" | "PRECONDITION_FAILED" | "PAYLOAD_TOO_LARGE" | "TOO_MANY_REQUESTS" | "INVITE_FAILED" | "SUPABASE_NOT_CONFIGURED" | "SERVICE_BUSY" | "INTERNAL_ERROR";
+            code: "VALIDATION_ERROR" | "MALFORMED_REQUEST" | "UNAUTHENTICATED" | "TOKEN_EXPIRED" | "USER_NOT_PROVISIONED" | "USER_INACTIVE" | "FORBIDDEN" | "WAREHOUSE_ACCESS_DENIED" | "NOT_FOUND" | "ROUTE_NOT_FOUND" | "DUPLICATE_VALUE" | "DUPLICATE_EMAIL" | "DUPLICATE_EMPLOYEE_CODE" | "DUPLICATE_CODE" | "DUPLICATE_SKU" | "DUPLICATE_BARCODE" | "CATEGORY_CYCLE" | "CATEGORY_ITEM_TYPE_MISMATCH" | "DEPARTMENT_CYCLE" | "IN_USE" | "PRODUCT_FIELD_LOCKED" | "PRODUCT_HAS_STOCK" | "INACTIVE_REFERENCE" | "IMPORT_INVALID" | "INVALID_FILE" | "STORAGE_ERROR" | "REFERENCE_CONSTRAINT" | "INVALID_STATE" | "BUSINESS_RULE_VIOLATION" | "INSUFFICIENT_STOCK" | "CANNOT_MODIFY_SELF" | "LAST_SUPER_ADMIN" | "SUPER_ADMIN_PERMISSIONS_LOCKED" | "SYSTEM_ROLE_NAME_LOCKED" | "EMAIL_LINKED" | "ALREADY_LINKED" | "EMAIL_REQUIRED" | "PRECONDITION_FAILED" | "PAYLOAD_TOO_LARGE" | "TOO_MANY_REQUESTS" | "INVITE_FAILED" | "SUPABASE_NOT_CONFIGURED" | "SERVICE_BUSY" | "INTERNAL_ERROR";
             /** @example อีเมลนี้ถูกใช้แล้ว */
             message: string;
             /**
@@ -511,11 +913,51 @@ export interface components {
             id: string;
             /** @example IT */
             code: string;
+            /** @example Information Technology */
             name: string;
+            /** @example เทคโนโลยีสารสนเทศ */
             nameTh: string | null;
             /** Format: uuid */
             parentId: string | null;
+            parentCode: string | null;
+            /** @example CC-100 */
             costCenter: string | null;
+            isActive: boolean;
+            /** @description Active users in this department */
+            userCount: number;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+            /** @description Opaque version for If-Match (also sent as ETag) */
+            version: string;
+        };
+        CreateDepartmentDto: {
+            /** @example PUR */
+            code: string;
+            /** @example Purchasing */
+            name: string;
+            /** @example จัดซื้อ */
+            nameTh?: string | null;
+            /** Format: uuid */
+            parentId?: string | null;
+            /** @example CC-700 */
+            costCenter?: string | null;
+        };
+        UpdateDepartmentDto: {
+            /** @example PUR */
+            code?: string;
+            /** @example Purchasing */
+            name?: string;
+            /** @example จัดซื้อ */
+            nameTh?: string | null;
+            /** Format: uuid */
+            parentId?: string | null;
+            /** @example CC-700 */
+            costCenter?: string | null;
+        };
+        SetActiveDto: {
+            /** @example false */
             isActive: boolean;
         };
         WarehouseDto: {
@@ -533,6 +975,534 @@ export interface components {
             canOperate: boolean;
             /** @description Effective for the caller */
             canAdjust: boolean;
+        };
+        /** @enum {string} */
+        ItemType: "IT_EQUIPMENT" | "SPARE_PART" | "OFFICE_SUPPLY" | "CONSUMABLE" | "TOOL_EQUIPMENT";
+        CategoryDto: {
+            /** Format: uuid */
+            id: string;
+            /** @example IT-NB */
+            code: string;
+            /** @example Notebooks */
+            name: string;
+            /** @example โน้ตบุ๊ก */
+            nameTh: string | null;
+            itemType: components["schemas"]["ItemType"];
+            /** Format: uuid */
+            parentId: string | null;
+            parentCode: string | null;
+            description: string | null;
+            isActive: boolean;
+            /** @description Products directly in this category */
+            productCount: number;
+            /** @description Direct sub-categories */
+            childCount: number;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+            /** @description Opaque version for If-Match (also sent as ETag) */
+            version: string;
+        };
+        CategoryTreeNodeDto: {
+            /** Format: uuid */
+            id: string;
+            /** @example IT-NB */
+            code: string;
+            /** @example Notebooks */
+            name: string;
+            /** @example โน้ตบุ๊ก */
+            nameTh: string | null;
+            itemType: components["schemas"]["ItemType"];
+            /** Format: uuid */
+            parentId: string | null;
+            parentCode: string | null;
+            description: string | null;
+            isActive: boolean;
+            /** @description Products directly in this category */
+            productCount: number;
+            /** @description Direct sub-categories */
+            childCount: number;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+            /** @description Opaque version for If-Match (also sent as ETag) */
+            version: string;
+            children: components["schemas"]["CategoryTreeNodeDto"][];
+        };
+        CreateCategoryDto: {
+            /** @example IT-TAB */
+            code: string;
+            /** @example Tablets */
+            name: string;
+            /** @example แท็บเล็ต */
+            nameTh?: string | null;
+            /** @description Required for a root category; a sub-category inherits it from the parent */
+            itemType?: components["schemas"]["ItemType"];
+            /** Format: uuid */
+            parentId?: string | null;
+            description?: string | null;
+        };
+        UpdateCategoryDto: {
+            /** @example IT-TAB */
+            code?: string;
+            /** @example Tablets */
+            name?: string;
+            /** @example แท็บเล็ต */
+            nameTh?: string | null;
+            /** @description Required for a root category; a sub-category inherits it from the parent */
+            itemType?: components["schemas"]["ItemType"];
+            /** Format: uuid */
+            parentId?: string | null;
+            description?: string | null;
+        };
+        UnitDto: {
+            /** Format: uuid */
+            id: string;
+            /** @example PCS */
+            code: string;
+            /** @example Piece */
+            name: string;
+            /** @example ชิ้น */
+            nameTh: string | null;
+            /** @description Quantities may have decimals (e.g. metres of cable) */
+            allowDecimal: boolean;
+            isActive: boolean;
+            /** @description Products using this unit */
+            productCount: number;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+            /** @description Opaque version for If-Match (also sent as ETag) */
+            version: string;
+        };
+        CreateUnitDto: {
+            /** @example KG */
+            code: string;
+            /** @example Kilogram */
+            name: string;
+            /** @example กิโลกรัม */
+            nameTh?: string | null;
+            /** @default false */
+            allowDecimal: boolean;
+        };
+        UpdateUnitDto: {
+            /** @example KG */
+            code?: string;
+            /** @example Kilogram */
+            name?: string;
+            /** @example กิโลกรัม */
+            nameTh?: string | null;
+            /** @default false */
+            allowDecimal: boolean;
+        };
+        SupplierDto: {
+            /** Format: uuid */
+            id: string;
+            /** @example SUP-ITS */
+            code: string;
+            /** @example IT Supply Co., Ltd. */
+            name: string;
+            /** @example 0105500000011 */
+            taxId: string | null;
+            contactName: string | null;
+            phone: string | null;
+            email: string | null;
+            address: string | null;
+            /** @example Net 30 */
+            paymentTerms: string | null;
+            isActive: boolean;
+            /** @description Products with this default supplier */
+            productCount: number;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+            /** @description Opaque version for If-Match (also sent as ETag) */
+            version: string;
+        };
+        CreateSupplierDto: {
+            /** @example SUP-ABC */
+            code: string;
+            /** @example ABC Trading Co., Ltd. */
+            name: string;
+            /** @example 0105500000099 */
+            taxId?: string | null;
+            contactName?: string | null;
+            /** @example 02-000-0000 */
+            phone?: string | null;
+            /** @example sales@abc.example.com */
+            email?: string | null;
+            address?: string | null;
+            /** @example Net 30 */
+            paymentTerms?: string | null;
+        };
+        UpdateSupplierDto: {
+            /** @example SUP-ABC */
+            code?: string;
+            /** @example ABC Trading Co., Ltd. */
+            name?: string;
+            /** @example 0105500000099 */
+            taxId?: string | null;
+            contactName?: string | null;
+            /** @example 02-000-0000 */
+            phone?: string | null;
+            /** @example sales@abc.example.com */
+            email?: string | null;
+            address?: string | null;
+            /** @example Net 30 */
+            paymentTerms?: string | null;
+        };
+        /** @enum {string} */
+        TrackingType: "QUANTITY" | "SERIALIZED";
+        CategoryRefDto: {
+            /** Format: uuid */
+            id: string;
+            /** @example IT-NB */
+            code: string;
+            name: string;
+            nameTh: string | null;
+        };
+        UnitRefDto: {
+            /** Format: uuid */
+            id: string;
+            /** @example PCS */
+            code: string;
+            name: string;
+            nameTh: string | null;
+            allowDecimal: boolean;
+        };
+        SupplierRefDto: {
+            /** Format: uuid */
+            id: string;
+            /** @example SUP-ITS */
+            code: string;
+            name: string;
+            isActive: boolean;
+        };
+        /**
+         * @description OUT_OF_STOCK when 0, LOW_STOCK when <= minStock
+         * @enum {string}
+         */
+        StockStatus: "OUT_OF_STOCK" | "LOW_STOCK" | "NORMAL";
+        ProductDto: {
+            /** Format: uuid */
+            id: string;
+            /** @example NB-DELL-5440 */
+            sku: string;
+            /** @example 8850000000017 */
+            barcode: string | null;
+            /** @example Dell Latitude 5440 */
+            name: string;
+            nameTh: string | null;
+            itemType: components["schemas"]["ItemType"];
+            trackingType: components["schemas"]["TrackingType"];
+            category: components["schemas"]["CategoryRefDto"];
+            unit: components["schemas"]["UnitRefDto"];
+            brand: string | null;
+            model: string | null;
+            /**
+             * @description Decimal string
+             * @example 32900
+             */
+            unitPrice: string;
+            /**
+             * @description Decimal string
+             * @example 2
+             */
+            minStock: string;
+            /** @description Decimal string */
+            maxStock: string | null;
+            /** @description Decimal string */
+            reorderPoint: string | null;
+            defaultSupplier: components["schemas"]["SupplierRefDto"] | null;
+            warrantyMonths: number | null;
+            /** @description Each received unit becomes an asset (requires SERIALIZED) */
+            isAsset: boolean;
+            isActive: boolean;
+            hasImage: boolean;
+            /**
+             * @description On hand in the warehouses the caller may view (decimal string)
+             * @example 12
+             */
+            totalQuantity: string;
+            /** @description OUT_OF_STOCK when 0, LOW_STOCK when <= minStock */
+            stockStatus: components["schemas"]["StockStatus"];
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+            /** @description Opaque version for If-Match (also sent as ETag) */
+            version: string;
+        };
+        ImportErrorDto: {
+            /** @description Excel row number */
+            row: number;
+            /** @description Column key, e.g. sku */
+            column: string | null;
+            /** @example DUPLICATE_SKU */
+            code: string;
+            message: string;
+        };
+        ImportResultDto: {
+            dryRun: boolean;
+            /** @enum {string} */
+            mode: "create" | "upsert";
+            /** @description Data rows read (empty rows skipped) */
+            totalRows: number;
+            /** @description No errors: the file can be (or was) imported */
+            valid: boolean;
+            /** @description Rows that create a product */
+            toCreate: number;
+            /** @description Rows that update an existing product (upsert) */
+            toUpdate: number;
+            /** @description Rows identical to the existing product */
+            unchanged: number;
+            /** @description Saved (false for dry runs) */
+            committed: boolean;
+            /** @description At most 500 errors */
+            errors: components["schemas"]["ImportErrorDto"][];
+            errorCount: number;
+        };
+        WarehouseStockDto: {
+            /** Format: uuid */
+            warehouseId: string;
+            /** @example WH-BKK-HQ */
+            warehouseCode: string;
+            warehouseName: string;
+            /** @description Decimal string */
+            quantity: string;
+            /** @description Decimal string */
+            totalValue: string;
+        };
+        ProductDetailDto: {
+            /** Format: uuid */
+            id: string;
+            /** @example NB-DELL-5440 */
+            sku: string;
+            /** @example 8850000000017 */
+            barcode: string | null;
+            /** @example Dell Latitude 5440 */
+            name: string;
+            nameTh: string | null;
+            itemType: components["schemas"]["ItemType"];
+            trackingType: components["schemas"]["TrackingType"];
+            category: components["schemas"]["CategoryRefDto"];
+            unit: components["schemas"]["UnitRefDto"];
+            brand: string | null;
+            model: string | null;
+            /**
+             * @description Decimal string
+             * @example 32900
+             */
+            unitPrice: string;
+            /**
+             * @description Decimal string
+             * @example 2
+             */
+            minStock: string;
+            /** @description Decimal string */
+            maxStock: string | null;
+            /** @description Decimal string */
+            reorderPoint: string | null;
+            defaultSupplier: components["schemas"]["SupplierRefDto"] | null;
+            warrantyMonths: number | null;
+            /** @description Each received unit becomes an asset (requires SERIALIZED) */
+            isAsset: boolean;
+            isActive: boolean;
+            hasImage: boolean;
+            /**
+             * @description On hand in the warehouses the caller may view (decimal string)
+             * @example 12
+             */
+            totalQuantity: string;
+            /** @description OUT_OF_STOCK when 0, LOW_STOCK when <= minStock */
+            stockStatus: components["schemas"]["StockStatus"];
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+            /** @description Opaque version for If-Match (also sent as ETag) */
+            version: string;
+            description: string | null;
+            specifications: {
+                [key: string]: string | number | boolean;
+            };
+            /** @description Signed image URL, valid ~1 hour */
+            imageUrl: string | null;
+            /** @description Stock movements exist: trackingType, unit and isAsset are locked */
+            hasMovements: boolean;
+            /** @description Only warehouses the caller may view */
+            stockByWarehouse: components["schemas"]["WarehouseStockDto"][];
+        };
+        CreateProductDto: {
+            /** @example NB-LEN-T14 */
+            sku: string;
+            /** @example 8850000000123 */
+            barcode?: string | null;
+            /** @example Lenovo ThinkPad T14 */
+            name: string;
+            nameTh?: string | null;
+            description?: string | null;
+            /**
+             * Format: uuid
+             * @description Item type is taken from the category
+             */
+            categoryId: string;
+            /** Format: uuid */
+            unitId: string;
+            /** @default QUANTITY */
+            trackingType: components["schemas"]["TrackingType"];
+            brand?: string | null;
+            model?: string | null;
+            /**
+             * @description Up to 50 attributes; keys ≤ 100 chars, text values ≤ 500 chars
+             * @example {
+             *       "cpu": "Intel Core i5-1345U",
+             *       "ramGb": 16
+             *     }
+             */
+            specifications?: {
+                [key: string]: string | number | boolean;
+            };
+            /**
+             * @description Reference price (decimal string)
+             * @example 32900.00
+             */
+            unitPrice?: string;
+            /** @example 2 */
+            minStock?: string;
+            /** @example 20 */
+            maxStock?: string | null;
+            /** @example 4 */
+            reorderPoint?: string | null;
+            /** Format: uuid */
+            defaultSupplierId?: string | null;
+            warrantyMonths?: number | null;
+            /**
+             * @description Requires trackingType SERIALIZED
+             * @default false
+             */
+            isAsset: boolean;
+        };
+        UpdateProductDto: {
+            /** @example NB-LEN-T14 */
+            sku?: string;
+            /** @example 8850000000123 */
+            barcode?: string | null;
+            /** @example Lenovo ThinkPad T14 */
+            name?: string;
+            nameTh?: string | null;
+            description?: string | null;
+            /**
+             * Format: uuid
+             * @description Item type is taken from the category
+             */
+            categoryId?: string;
+            /** Format: uuid */
+            unitId?: string;
+            /** @default QUANTITY */
+            trackingType: components["schemas"]["TrackingType"];
+            brand?: string | null;
+            model?: string | null;
+            /**
+             * @description Up to 50 attributes; keys ≤ 100 chars, text values ≤ 500 chars
+             * @example {
+             *       "cpu": "Intel Core i5-1345U",
+             *       "ramGb": 16
+             *     }
+             */
+            specifications?: {
+                [key: string]: string | number | boolean;
+            };
+            /**
+             * @description Reference price (decimal string)
+             * @example 32900.00
+             */
+            unitPrice?: string;
+            /** @example 2 */
+            minStock?: string;
+            /** @example 20 */
+            maxStock?: string | null;
+            /** @example 4 */
+            reorderPoint?: string | null;
+            /** Format: uuid */
+            defaultSupplierId?: string | null;
+            warrantyMonths?: number | null;
+            /**
+             * @description Requires trackingType SERIALIZED
+             * @default false
+             */
+            isAsset: boolean;
+        };
+        LocationStockDto: {
+            /** Format: uuid */
+            warehouseId: string;
+            warehouseCode: string;
+            warehouseName: string;
+            /** Format: uuid */
+            locationId: string;
+            /** @example A-01-03-05 */
+            locationCode: string;
+            /** @description Decimal string */
+            quantity: string;
+            /** @description Moving-average cost (decimal string) */
+            avgCost: string;
+            /** @description Decimal string */
+            totalValue: string;
+            /** Format: date-time */
+            lastMovementAt: string | null;
+        };
+        /** @enum {string} */
+        TransactionType: "STOCK_IN" | "STOCK_OUT" | "TRANSFER" | "RETURN" | "ADJUSTMENT" | "COUNT_ADJUSTMENT" | "REVERSAL";
+        MovementDto: {
+            /** @description Ledger entry number (strictly increasing) */
+            entryNo: string;
+            /** Format: date-time */
+            postedAt: string;
+            /** Format: uuid */
+            transactionId: string;
+            transactionNo: string;
+            transactionType: components["schemas"]["TransactionType"];
+            /** @enum {string} */
+            direction: "IN" | "OUT";
+            warehouseCode: string;
+            locationCode: string;
+            /** @description Decimal string, always positive */
+            quantity: string;
+            /** @description Signed decimal string */
+            quantityChange: string;
+            /** @description Decimal string */
+            unitCost: string;
+            /** @description Signed decimal string */
+            valueChange: string;
+            /** @description Balance at the location after this entry */
+            balanceQtyAfter: string;
+            createdByName: string | null;
+        };
+        ImageUploadRequestDto: {
+            /** @example laptop.jpg */
+            fileName: string;
+            /** @enum {string} */
+            mimeType: "image/jpeg" | "image/png" | "image/webp";
+            sizeBytes: number;
+        };
+        ImageUploadTicketDto: {
+            /** @description PUT the file here (Content-Type = mimeType) within 2 hours */
+            uploadUrl: string;
+            /** @example PRODUCT/<productId>/<uuid>.jpg */
+            storagePath: string;
+            bucket: string;
+            /** @example image/jpeg */
+            mimeType: string;
+        };
+        ConfirmImageDto: {
+            /** @description storagePath returned by POST /products/:id/image/upload-url */
+            storagePath: string;
+            /** @example laptop.jpg */
+            fileName: string;
         };
     };
     responses: never;
@@ -1107,6 +2077,7 @@ export interface operations {
             query?: {
                 /** @description Default: only active departments */
                 includeInactive?: boolean;
+                /** @description Matches code, name or Thai name */
                 search?: string;
             };
             header?: never;
@@ -1121,6 +2092,189 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DepartmentDto"][];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    DepartmentsController_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateDepartmentDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DepartmentDto"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            /** @description DUPLICATE_CODE */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    DepartmentsController_findOne: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DepartmentDto"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    DepartmentsController_update: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description ETag from GET; 412 if the record changed since */
+                "If-Match"?: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateDepartmentDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DepartmentDto"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            /** @description DUPLICATE_CODE / DEPARTMENT_CYCLE */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    DepartmentsController_setStatus: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description ETag from GET; 412 if the record changed since */
+                "If-Match"?: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetActiveDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DepartmentDto"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            /** @description IN_USE */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
                 };
             };
         };
@@ -1143,6 +2297,1218 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["WarehouseDto"][];
+                };
+            };
+        };
+    };
+    CategoriesController_list: {
+        parameters: {
+            query?: {
+                /** @description Default: only active categories */
+                includeInactive?: boolean;
+                itemType?: components["schemas"]["ItemType"];
+                search?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CategoryDto"][];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    CategoriesController_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateCategoryDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CategoryDto"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            /** @description DUPLICATE_CODE */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    CategoriesController_tree: {
+        parameters: {
+            query?: {
+                /** @description Default: only active categories */
+                includeInactive?: boolean;
+                itemType?: components["schemas"]["ItemType"];
+                search?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CategoryTreeNodeDto"][];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    CategoriesController_findOne: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CategoryDto"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    CategoriesController_update: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description ETag from GET; 412 if the record changed since */
+                "If-Match"?: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateCategoryDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CategoryDto"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            /** @description DUPLICATE_CODE / CATEGORY_CYCLE / CATEGORY_ITEM_TYPE_MISMATCH / IN_USE */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    CategoriesController_setStatus: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description ETag from GET; 412 if the record changed since */
+                "If-Match"?: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetActiveDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CategoryDto"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            /** @description IN_USE */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    UnitsController_list: {
+        parameters: {
+            query?: {
+                /** @description Default: only active units */
+                includeInactive?: boolean;
+                search?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UnitDto"][];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    UnitsController_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateUnitDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UnitDto"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            /** @description DUPLICATE_CODE */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    UnitsController_findOne: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UnitDto"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    UnitsController_update: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description ETag from GET; 412 if the record changed since */
+                "If-Match"?: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateUnitDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UnitDto"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            /** @description DUPLICATE_CODE / IN_USE */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    UnitsController_setStatus: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description ETag from GET; 412 if the record changed since */
+                "If-Match"?: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetActiveDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UnitDto"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            /** @description IN_USE */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    SuppliersController_list: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description field:dir[,field:dir] e.g. fullName:asc,createdAt:desc */
+                sort?: string;
+                /** @description Free-text search */
+                search?: string;
+                /** @description Omit for all suppliers */
+                isActive?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["SupplierDto"][];
+                        meta: components["schemas"]["PageMetaDto"];
+                    };
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    SuppliersController_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateSupplierDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SupplierDto"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            /** @description DUPLICATE_CODE */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    SuppliersController_findOne: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SupplierDto"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    SuppliersController_update: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description ETag from GET; 412 if the record changed since */
+                "If-Match"?: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateSupplierDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SupplierDto"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            /** @description DUPLICATE_CODE */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    SuppliersController_setStatus: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description ETag from GET; 412 if the record changed since */
+                "If-Match"?: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetActiveDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SupplierDto"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            /** @description IN_USE */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    ProductsController_list: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description field:dir[,field:dir] e.g. fullName:asc,createdAt:desc */
+                sort?: string;
+                /** @description Free-text search */
+                search?: string;
+                itemType?: components["schemas"]["ItemType"];
+                /** @description Includes sub-categories */
+                categoryId?: string;
+                trackingType?: components["schemas"]["TrackingType"];
+                stockStatus?: components["schemas"]["StockStatus"];
+                /** @description Stock figures for this warehouse only (requires view access) */
+                warehouseId?: string;
+                /** @description Default supplier */
+                supplierId?: string;
+                /** @description Omit for active and inactive */
+                isActive?: boolean;
+                isAsset?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ProductDto"][];
+                        meta: components["schemas"]["PageMetaDto"];
+                    };
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    ProductsController_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateProductDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductDetailDto"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            /** @description DUPLICATE_SKU / DUPLICATE_BARCODE */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    ProductsController_lookup: {
+        parameters: {
+            query: {
+                /** @description Exact SKU or barcode (case-insensitive), e.g. from a scanner */
+                code: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductDto"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    ProductsController_export: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description field:dir[,field:dir] e.g. fullName:asc,createdAt:desc */
+                sort?: string;
+                /** @description Free-text search */
+                search?: string;
+                itemType?: components["schemas"]["ItemType"];
+                /** @description Includes sub-categories */
+                categoryId?: string;
+                trackingType?: components["schemas"]["TrackingType"];
+                stockStatus?: components["schemas"]["StockStatus"];
+                /** @description Stock figures for this warehouse only (requires view access) */
+                warehouseId?: string;
+                /** @description Default supplier */
+                supplierId?: string;
+                /** @description Omit for active and inactive */
+                isActive?: boolean;
+                isAsset?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": string;
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    ProductsController_template: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": string;
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    ProductsController_importProducts: {
+        parameters: {
+            query?: {
+                /** @description Validate only (default). Send false to save. */
+                dryRun?: boolean;
+                /** @description upsert updates products whose SKU exists */
+                mode?: "create" | "upsert";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    /** Format: binary */
+                    file: string;
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportResultDto"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            /** @description IMPORT_INVALID (details.errors lists row errors) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    ProductsController_findOne: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductDetailDto"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    ProductsController_update: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description ETag from GET /products/:id; 412 if the product changed since */
+                "If-Match"?: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateProductDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductDetailDto"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            /** @description DUPLICATE_SKU / DUPLICATE_BARCODE / PRODUCT_FIELD_LOCKED */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    ProductsController_setStatus: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description ETag from GET /products/:id; 412 if the product changed since */
+                "If-Match"?: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetActiveDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductDetailDto"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            /** @description PRODUCT_HAS_STOCK */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    ProductsController_stock: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LocationStockDto"][];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    ProductsController_movements: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description field:dir[,field:dir] e.g. fullName:asc,createdAt:desc */
+                sort?: string;
+                /** @description Free-text search */
+                search?: string;
+                warehouseId?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["MovementDto"][];
+                        meta: components["schemas"]["PageMetaDto"];
+                    };
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    ProductsController_requestImageUpload: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ImageUploadRequestDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImageUploadTicketDto"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    ProductsController_confirmImage: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description ETag from GET /products/:id; 412 if the product changed since */
+                "If-Match"?: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConfirmImageDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductDetailDto"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    ProductsController_removeImage: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description ETag from GET /products/:id; 412 if the product changed since */
+                "If-Match"?: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductDetailDto"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
                 };
             };
         };

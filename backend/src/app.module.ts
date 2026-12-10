@@ -10,9 +10,14 @@ import { EnvironmentVariables, validateEnv } from './config/env.validation';
 import { DatabaseModule } from './database/database.module';
 import { AuthModule } from './modules/auth/auth.module';
 import { JwtAuthGuard } from './modules/auth/jwt-auth.guard';
+import { CategoriesModule } from './modules/categories/categories.controller';
 import { DepartmentsModule } from './modules/departments/departments.controller';
 import { HealthModule } from './modules/health/health.module';
+import { ProductsModule } from './modules/products/products.controller';
 import { RolesModule } from './modules/roles/roles.module';
+import { StorageModule } from './modules/storage/storage.service';
+import { SuppliersModule } from './modules/suppliers/suppliers.controller';
+import { UnitsModule } from './modules/units/units.controller';
 import { UsersModule } from './modules/users/users.module';
 import { WarehousesModule } from './modules/warehouses/warehouses.controller';
 
@@ -36,8 +41,13 @@ import { WarehousesModule } from './modules/warehouses/warehouses.controller';
     HealthModule,
     UsersModule,
     RolesModule,
+    StorageModule,
     DepartmentsModule,
     WarehousesModule,
+    CategoriesModule,
+    UnitsModule,
+    SuppliersModule,
+    ProductsModule,
   ],
   providers: [
     // Global guards run in this order: rate limit -> authentication -> permissions -> warehouse scope.

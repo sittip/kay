@@ -12,7 +12,16 @@ export interface MappedError {
 const UNIQUE_CONSTRAINT_CODES: Record<string, ErrorCode> = {
   users_email_key: 'DUPLICATE_EMAIL',
   users_employee_code_key: 'DUPLICATE_EMPLOYEE_CODE',
+  departments_code_key: 'DUPLICATE_CODE',
+  categories_code_key: 'DUPLICATE_CODE',
+  units_code_key: 'DUPLICATE_CODE',
+  suppliers_code_key: 'DUPLICATE_CODE',
+  products_sku_key: 'DUPLICATE_SKU',
+  products_barcode_key: 'DUPLICATE_BARCODE',
 };
+
+/** HINTs raised by our triggers (check_violation) that carry their own error code. */
+const TRIGGER_HINT_CODES: readonly ErrorCode[] = ['INSUFFICIENT_STOCK', 'CATEGORY_CYCLE', 'CATEGORY_ITEM_TYPE_MISMATCH', 'DEPARTMENT_CYCLE'];
 
 const TRANSIENT_CODES: string[] = [
   PgErrorCode.DEADLOCK_DETECTED,
@@ -30,7 +39,7 @@ export function mapPgError(err: unknown): MappedError | null {
     case PgErrorCode.FOREIGN_KEY_VIOLATION:
       return { code: 'REFERENCE_CONSTRAINT', details: { constraint } };
     case PgErrorCode.CHECK_VIOLATION:
-      if (err.hint === 'INSUFFICIENT_STOCK') return { code: 'INSUFFICIENT_STOCK' };
+      if (err.hint && (TRIGGER_HINT_CODES as readonly string[]).includes(err.hint)) return { code: err.hint as ErrorCode };
       return { code: 'BUSINESS_RULE_VIOLATION', details: { constraint: constraint ?? null } };
     case PgErrorCode.NOT_NULL_VIOLATION:
       return { code: 'VALIDATION_ERROR', details: { column: (err as { column?: string }).column ?? null } };

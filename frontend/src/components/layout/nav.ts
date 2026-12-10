@@ -7,6 +7,7 @@ import {
   BarChart3,
   Boxes,
   ClipboardCheck,
+  Database,
   LayoutDashboard,
   Laptop,
   Package,
@@ -35,7 +36,7 @@ export const NAV: NavSection[] = [
   {
     label: 'nav.section.inventory',
     items: [
-      { to: '/products', label: 'nav.products', icon: Package, permissions: ['product.read'], phase: 4 },
+      { to: '/products', label: 'nav.products', icon: Package, permissions: ['product.read'] },
       { to: '/inventory', label: 'nav.inventory', icon: Boxes, permissions: ['inventory.read'], phase: 5 },
       { to: '/stock-in', label: 'nav.stockIn', icon: ArrowDownToLine, permissions: ['stock.in.create'], phase: 5 },
       { to: '/stock-out', label: 'nav.stockOut', icon: ArrowUpFromLine, permissions: ['stock.out.create', 'stock.out.self'], phase: 5 },
@@ -48,6 +49,8 @@ export const NAV: NavSection[] = [
   {
     label: 'nav.section.admin',
     items: [
+      // Every role may read master data (forms need it), but the page is for back-office staff.
+      { to: '/master-data', label: 'nav.masterData', icon: Database, permissions: ['master.manage', 'warehouse.read'] },
       { to: '/users', label: 'nav.users', icon: Users, permissions: ['user.read'] },
       { to: '/roles', label: 'nav.roles', icon: ShieldCheck, permissions: ['user.read', 'role.manage'] },
     ],

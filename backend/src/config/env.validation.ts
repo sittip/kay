@@ -17,6 +17,7 @@ export interface EnvironmentVariables {
   SUPABASE_JWT_ISSUER?: string;
   SUPABASE_SERVICE_ROLE_KEY?: string;
   SUPABASE_INVITE_REDIRECT_URL?: string;
+  SUPABASE_STORAGE_BUCKET: string;
   AUTH_LINK_BY_EMAIL: boolean;
   THROTTLE_TTL_MS: number;
   THROTTLE_LIMIT: number;
@@ -44,6 +45,10 @@ export const envValidationSchema = Joi.object<EnvironmentVariables>({
   SUPABASE_JWT_ISSUER: Joi.string().uri().allow('').optional(),
   SUPABASE_SERVICE_ROLE_KEY: Joi.string().allow('').optional(),
   SUPABASE_INVITE_REDIRECT_URL: Joi.string().uri().allow('').optional(),
+  // Private Supabase Storage bucket for attachments (product images, documents). Create it in the dashboard.
+  SUPABASE_STORAGE_BUCKET: Joi.string()
+    .pattern(/^[a-z0-9][a-z0-9._-]{1,62}$/)
+    .default('iams-files'),
   // Link a Supabase login to a pre-provisioned users row with the same e-mail on first sign-in.
   // Requires "Confirm email" enabled in Supabase Auth.
   AUTH_LINK_BY_EMAIL: Joi.boolean().default(true),

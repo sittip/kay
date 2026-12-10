@@ -25,3 +25,9 @@ export function assertVersion(ifMatch: string | undefined, currentVersion: strin
     throw new AppException('PRECONDITION_FAILED', { details: { currentVersion } });
   }
 }
+
+/** Sets the ETag response header from body.version and returns the body (controller helper). */
+export function withEtag<T extends { version: string }>(res: { setHeader(name: string, value: string): unknown }, body: T): T {
+  res.setHeader('ETag', formatEtag(body.version));
+  return body;
+}

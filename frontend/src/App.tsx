@@ -5,6 +5,10 @@ import { AppShell } from '@/components/layout/AppShell';
 import { COMING_SOON } from '@/components/layout/nav';
 import { LoginPage } from '@/pages/auth/LoginPage';
 import { SetPasswordPage } from '@/pages/auth/SetPasswordPage';
+import { MasterDataPage } from '@/pages/master-data/MasterDataPage';
+import { ProductDetailPage } from '@/pages/products/ProductDetailPage';
+import { ProductFormPage } from '@/pages/products/ProductFormPage';
+import { ProductsPage } from '@/pages/products/ProductsPage';
 import { ProfilePage } from '@/pages/ProfilePage';
 import { RolesPage } from '@/pages/roles/RolesPage';
 import { ComingSoonPage, DashboardPage, NotFoundPage } from '@/pages/SimplePages';
@@ -20,6 +24,46 @@ export function App() {
         <Route element={<AppShell />}>
           <Route index element={<DashboardPage />} />
           <Route path="profile" element={<ProfilePage />} />
+          <Route
+            path="products"
+            element={
+              <RequirePermission any={['product.read']}>
+                <ProductsPage />
+              </RequirePermission>
+            }
+          />
+          <Route
+            path="products/new"
+            element={
+              <RequirePermission any={['product.manage']}>
+                <ProductFormPage />
+              </RequirePermission>
+            }
+          />
+          <Route
+            path="products/:id"
+            element={
+              <RequirePermission any={['product.read']}>
+                <ProductDetailPage />
+              </RequirePermission>
+            }
+          />
+          <Route
+            path="products/:id/edit"
+            element={
+              <RequirePermission any={['product.manage']}>
+                <ProductFormPage />
+              </RequirePermission>
+            }
+          />
+          <Route
+            path="master-data"
+            element={
+              <RequirePermission any={['master.read']}>
+                <MasterDataPage />
+              </RequirePermission>
+            }
+          />
           <Route
             path="users"
             element={

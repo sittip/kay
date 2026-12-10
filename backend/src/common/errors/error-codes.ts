@@ -27,6 +27,51 @@ export const ERROR_DEFINITIONS = {
   DUPLICATE_VALUE: { status: 409, th: 'ข้อมูลซ้ำกับที่มีอยู่แล้ว', en: 'A record with the same value already exists' },
   DUPLICATE_EMAIL: { status: 409, th: 'อีเมลนี้ถูกใช้แล้ว', en: 'This e-mail address is already in use' },
   DUPLICATE_EMPLOYEE_CODE: { status: 409, th: 'รหัสพนักงานนี้ถูกใช้แล้ว', en: 'This employee code is already in use' },
+  DUPLICATE_CODE: { status: 409, th: 'รหัสนี้ถูกใช้แล้ว', en: 'This code is already in use' },
+  DUPLICATE_SKU: { status: 409, th: 'รหัสสินค้า (SKU) นี้ถูกใช้แล้ว', en: 'This SKU is already in use' },
+  DUPLICATE_BARCODE: { status: 409, th: 'บาร์โค้ดนี้ถูกใช้แล้ว', en: 'This barcode is already in use' },
+  CATEGORY_CYCLE: {
+    status: 409,
+    th: 'ไม่สามารถย้ายหมวดหมู่ไปอยู่ใต้หมวดหมู่ย่อยของตนเองได้',
+    en: 'A category cannot be moved under its own sub-category',
+  },
+  CATEGORY_ITEM_TYPE_MISMATCH: {
+    status: 409,
+    th: 'หมวดหมู่ย่อยต้องเป็นกลุ่มสินค้าเดียวกับหมวดหมู่แม่',
+    en: 'A sub-category must have the same item type as its parent',
+  },
+  DEPARTMENT_CYCLE: {
+    status: 409,
+    th: 'ไม่สามารถย้ายแผนกไปอยู่ใต้แผนกย่อยของตนเองได้',
+    en: 'A department cannot be moved under its own sub-department',
+  },
+  IN_USE: {
+    status: 409,
+    th: 'ข้อมูลนี้ยังถูกใช้งานอยู่ จึงปิดการใช้งานไม่ได้',
+    en: 'This record is still in use and cannot be deactivated',
+  },
+  PRODUCT_FIELD_LOCKED: {
+    status: 409,
+    th: 'สินค้านี้มีความเคลื่อนไหวแล้ว จึงเปลี่ยน {field} ไม่ได้',
+    en: 'The product already has stock movements, so {field} cannot be changed',
+  },
+  PRODUCT_HAS_STOCK: {
+    status: 409,
+    th: 'สินค้านี้ยังมียอดคงเหลือ จึงปิดการใช้งานไม่ได้',
+    en: 'The product still has stock on hand and cannot be deactivated',
+  },
+  INACTIVE_REFERENCE: {
+    status: 422,
+    th: '{field} ที่เลือกถูกปิดการใช้งานแล้ว',
+    en: 'The selected {field} is inactive',
+  },
+  IMPORT_INVALID: {
+    status: 422,
+    th: 'ไฟล์นำเข้ามีข้อผิดพลาด {count} รายการ ไม่มีการบันทึกข้อมูลใด ๆ',
+    en: 'The import file has {count} error(s); nothing was saved',
+  },
+  INVALID_FILE: { status: 400, th: 'ไฟล์ไม่ถูกต้องหรือไม่รองรับ', en: 'The file is invalid or not supported' },
+  STORAGE_ERROR: { status: 502, th: 'ติดต่อระบบจัดเก็บไฟล์ไม่สำเร็จ', en: 'The file storage service failed' },
   REFERENCE_CONSTRAINT: {
     status: 409,
     th: 'ข้อมูลอ้างอิงไม่ถูกต้อง หรือยังถูกใช้งานอยู่',
