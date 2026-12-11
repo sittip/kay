@@ -1,6 +1,7 @@
 // File: backend/src/modules/assets/assets.service.ts
 // Read side of asset management: list (scope = warehouses I can view + assets I hold), stats,
-// lookup by scan, detail with current assignment / open repair, timeline, assignments and repairs.
+// lookup by scan, detail with current assignment / active repair request, timeline and assignments.
+// Repair requests themselves live in the repairs module (V3-C).
 import { Injectable } from '@nestjs/common';
 import { accessibleWarehouseIds, AuthUser, canAccessWarehouse, hasPermission } from '../../common/auth/auth-user';
 import { Page, toPage } from '../../common/dto/pagination.dto';
@@ -19,8 +20,10 @@ import {
   type AssetEventType,
   type AssetStatus,
   type DisposalMethod,
-  type RepairStatus,
+  type RetirementCode,
 } from './asset-rules';
+import { loadAssetRepairs } from '../repairs/repairs.service';
+import type { RepairSummaryDto } from '../repairs/dto/repair.dto';
 import {
   AssetActionsDto,
   AssetAssignmentDto,
@@ -29,8 +32,6 @@ import {
   AssetHistoryDto,
   AssetStatsDto,
   ListAssetsQueryDto,
-  ListRepairsQueryDto,
-  RepairDto,
 } from './dto/asset.dto';
 
 export const TODAY_BKK = `(now() AT TIME ZONE 'Asia/Bangkok')::date`;
@@ -43,12 +44,6 @@ const ASSET_SORTS = {
   purchaseDate: 'a.purchase_date',
   updatedAt: 'a.updated_at',
   sku: 'p.sku',
-};
-
-const REPAIR_SORTS = {
-  sentAt: 'r.sent_at',
-  repairNo: 'r.repair_no',
-  completedAt: 'r.completed_at',
 };
 
 export const ASSET_FROM = `
@@ -70,7 +65,7 @@ export const ASSET_COLUMNS = `
   a.supplier_id, s.name AS supplier_name, to_char(a.purchase_date, 'YYYY-MM-DD') AS purchase_date,
   to_char(a.warranty_start, 'YYYY-MM-DD') AS warranty_start,
   to_char(a.warranty_end, 'YYYY-MM-DD') AS warranty_end, a.disposed_at, a.disposal_method,
-  a.disposal_reason, a.notes, a.version::text AS version,
+  a.disposal_reason, a.retired_at, a.retirement_code, a.retirement_note, a.notes, a.version::text AS version,
   a.created_at, a.updated_at, a.receipt_transaction_id`;
 
 export interface AssetRow {
@@ -105,51 +100,14 @@ export interface AssetRow {
   disposed_at: Date | null;
   disposal_method: DisposalMethod | null;
   disposal_reason: string | null;
+  retired_at: Date | null;
+  retirement_code: RetirementCode | null;
+  retirement_note: string | null;
   notes: string | null;
   version: string;
   created_at: Date;
   updated_at: Date;
   receipt_transaction_id: string | null;
-}
-
-const REPAIR_SELECT = `
-  SELECT r.id, r.repair_no, r.status, r.asset_id, a.asset_code::text AS asset_code, a.serial_number::text AS serial_number,
-         p.sku::text AS sku, p.name AS product_name, p.name_th AS product_name_th, a.warehouse_id, w.code::text AS warehouse_code,
-         r.status_before, r.problem, r.vendor_name, r.supplier_id, s.name AS supplier_name, r.is_warranty_claim, r.sent_at,
-         r.completed_at, r.result, r.condition_after,
-         cb.full_name AS created_by_name, xb.full_name AS completed_by_name
-    FROM asset_repairs r
-    JOIN assets a ON a.id = r.asset_id
-    JOIN products p ON p.id = a.product_id
-    LEFT JOIN warehouses w ON w.id = a.warehouse_id
-    LEFT JOIN suppliers s ON s.id = r.supplier_id
-    JOIN users cb ON cb.id = r.created_by
-    LEFT JOIN users xb ON xb.id = r.completed_by`;
-
-interface RepairRow {
-  id: string;
-  repair_no: string;
-  status: RepairStatus;
-  asset_id: string;
-  asset_code: string;
-  serial_number: string;
-  sku: string;
-  product_name: string;
-  product_name_th: string | null;
-  warehouse_id: string | null;
-  warehouse_code: string | null;
-  status_before: AssetStatus | null;
-  problem: string;
-  vendor_name: string | null;
-  supplier_id: string | null;
-  supplier_name: string | null;
-  is_warranty_claim: boolean;
-  sent_at: Date;
-  completed_at: Date | null;
-  result: string | null;
-  condition_after: AssetCondition | null;
-  created_by_name: string;
-  completed_by_name: string | null;
 }
 
 const ASSIGNMENT_SELECT = `
@@ -215,7 +173,7 @@ export class AssetsService {
     const where = new Where();
     this.scope(user, where);
     if (query.status) where.add((p) => `a.status = ${p}::asset_status`, query.status);
-    else if (!query.includeInactive) where.clauses.push(`a.status NOT IN ('DISPOSED', 'LOST')`);
+    else if (!query.includeInactive) where.clauses.push(`a.status NOT IN ('DISPOSED', 'RETIRED')`);
     if (query.condition) where.add((p) => `a.condition = ${p}::asset_condition`, query.condition);
     if (query.productId) where.add((p) => `a.product_id = ${p}`, query.productId);
     if (query.itemType) where.add((p) => `p.item_type = ${p}::item_type`, query.itemType);
@@ -266,8 +224,8 @@ export class AssetsService {
     const days = `$${where.params.length}`;
     const { rows } = await this.db.query<{ status: AssetStatus; total: number; expiring: number; expired: number; overdue: number }>(
       `SELECT a.status, count(*)::int AS total,
-              count(*) FILTER (WHERE a.status NOT IN ('DISPOSED', 'LOST') AND a.warranty_end BETWEEN ${TODAY_BKK} AND ${TODAY_BKK} + ${days}::int)::int AS expiring,
-              count(*) FILTER (WHERE a.status NOT IN ('DISPOSED', 'LOST') AND a.warranty_end < ${TODAY_BKK})::int AS expired,
+              count(*) FILTER (WHERE a.status NOT IN ('DISPOSED', 'RETIRED') AND a.warranty_end BETWEEN ${TODAY_BKK} AND ${TODAY_BKK} + ${days}::int)::int AS expiring,
+              count(*) FILTER (WHERE a.status NOT IN ('DISPOSED', 'RETIRED') AND a.warranty_end < ${TODAY_BKK})::int AS expired,
               count(*) FILTER (WHERE a.status = 'ASSIGNED' AND EXISTS (
                 SELECT 1 FROM asset_assignments aa WHERE aa.asset_id = a.id AND aa.returned_at IS NULL
                    AND aa.expected_return_at < ${TODAY_BKK}))::int AS overdue
@@ -287,7 +245,8 @@ export class AssetsService {
       warrantyExpired += r.expired;
       overdueReturns += r.overdue;
     }
-    return { total, byStatus, warrantyExpiring, warrantyExpired, openRepairs: byStatus.IN_REPAIR, overdueReturns, warrantyAlertDays: clock.alertDays };
+    const openRepairs = byStatus.REPAIR_REQUESTED + byStatus.UNDER_REPAIR + byStatus.WAITING_PARTS + byStatus.REPAIRED;
+    return { total, byStatus, warrantyExpiring, warrantyExpired, openRepairs, overdueReturns, warrantyAlertDays: clock.alertDays };
   }
 
   /** Scan / type-in lookup: QR payload, asset code, barcode or serial number (up to 10 matches). */
@@ -299,7 +258,7 @@ export class AssetsService {
     where.add((p) => `(a.qr_code = ${p} OR a.asset_code = ${p}::citext OR a.barcode = ${p}::citext OR a.serial_number = ${p}::citext)`, value);
     const { rows } = await this.db.query<AssetRow>(
       `SELECT ${ASSET_COLUMNS} ${ASSET_FROM} ${where.sql}
-        ORDER BY (a.status IN ('DISPOSED', 'LOST')), a.asset_code
+        ORDER BY (a.status IN ('DISPOSED', 'RETIRED')), a.asset_code
         LIMIT 10`,
       where.params,
     );
@@ -309,10 +268,10 @@ export class AssetsService {
   async findOne(user: AuthUser, id: string): Promise<AssetDetailDto> {
     const clock = await this.clock(this.db);
     const row = await this.requireReadable(user, id);
-    const [{ rows: receipt }, { rows: assignments }, { rows: repairs }, { rows: disposal }] = await Promise.all([
+    const [{ rows: receipt }, { rows: assignments }, repairs, { rows: disposal }] = await Promise.all([
       this.db.query<{ transaction_no: string }>('SELECT transaction_no FROM stock_transactions WHERE id = $1', [row.receipt_transaction_id]),
       this.db.query<AssignmentRow>(`${ASSIGNMENT_SELECT} WHERE aa.asset_id = $1 AND aa.returned_at IS NULL`, [id]),
-      this.db.query<RepairRow>(`${REPAIR_SELECT} WHERE r.asset_id = $1 AND r.status IN ('OPEN', 'IN_PROGRESS')`, [id]),
+      loadAssetRepairs(this.db, id),
       this.db.query<{ id: string; transaction_no: string }>(
         `SELECT t.id, t.transaction_no FROM asset_history ah JOIN stock_transactions t ON t.id = ah.transaction_id
           WHERE ah.asset_id = $1 AND ah.event_type = 'DISPOSED' ORDER BY ah.occurred_at DESC LIMIT 1`,
@@ -324,7 +283,7 @@ export class AssetsService {
       receiptTransactionId: row.receipt_transaction_id,
       receiptTransactionNo: receipt[0]?.transaction_no ?? null,
       currentAssignment: assignments[0] ? toAssignmentDto(assignments[0]) : null,
-      openRepair: repairs[0] ? toRepairDto(repairs[0]) : null,
+      activeRepair: repairs.find((r) => r.status !== 'CLOSED' && r.status !== 'CANCELLED') ?? null,
       disposalTransactionId: disposal[0]?.id ?? null,
       disposalTransactionNo: disposal[0]?.transaction_no ?? null,
       actions: this.actions(user, row),
@@ -365,7 +324,7 @@ export class AssetsService {
          LEFT JOIN users fh ON fh.id = ah.from_holder_id
          LEFT JOIN users th ON th.id = ah.to_holder_id
          LEFT JOIN stock_transactions t ON t.id = ah.transaction_id
-         LEFT JOIN asset_repairs r ON r.id = ah.repair_id
+         LEFT JOIN repair_requests r ON r.id = ah.repair_id
          JOIN users pb ON pb.id = ah.performed_by
         WHERE ah.asset_id = $1
         ORDER BY ah.occurred_at DESC, ah.id DESC
@@ -400,42 +359,9 @@ export class AssetsService {
     return rows.map(toAssignmentDto);
   }
 
-  async assetRepairs(user: AuthUser, id: string): Promise<RepairDto[]> {
+  async assetRepairs(user: AuthUser, id: string): Promise<RepairSummaryDto[]> {
     await this.requireReadable(user, id);
-    const { rows } = await this.db.query<RepairRow>(`${REPAIR_SELECT} WHERE r.asset_id = $1 ORDER BY r.sent_at DESC, r.repair_no DESC`, [id]);
-    return rows.map(toRepairDto);
-  }
-
-  async listRepairs(user: AuthUser, query: ListRepairsQueryDto): Promise<Page<RepairDto>> {
-    const where = new Where();
-    const ids = accessibleWarehouseIds(user, 'view');
-    if (ids !== 'ALL') where.add((p) => `a.warehouse_id = ANY(${p}::uuid[])`, ids);
-    if (query.status) where.add((p) => `r.status = ${p}::repair_status`, query.status);
-    if (query.open) where.clauses.push(`r.status IN ('OPEN', 'IN_PROGRESS')`);
-    if (query.warehouseId) where.add((p) => `a.warehouse_id = ${p}`, query.warehouseId);
-    if (query.assetId) where.add((p) => `r.asset_id = ${p}`, query.assetId);
-    if (query.search?.trim()) {
-      where.add(
-        (p) => `(r.repair_no ILIKE ${p} OR a.asset_code ILIKE ${p} OR a.serial_number ILIKE ${p} OR p.sku ILIKE ${p}
-                 OR p.name ILIKE ${p} OR p.name_th ILIKE ${p} OR r.vendor_name ILIKE ${p} OR s.name ILIKE ${p})`,
-        likePattern(query.search),
-      );
-    }
-    const from = REPAIR_SELECT.slice(REPAIR_SELECT.indexOf('FROM asset_repairs'));
-    const { rows: count } = await this.db.query<{ total: number }>(`SELECT count(*)::int AS total ${from} ${where.sql}`, where.params);
-    const orderBy = buildOrderBy(query.sort, REPAIR_SORTS, 'sentAt:desc', 'r.id');
-    const params = [...where.params, query.pageSize, (query.page - 1) * query.pageSize];
-    const { rows } = await this.db.query<RepairRow>(
-      `${REPAIR_SELECT} ${where.sql} ORDER BY ${orderBy} LIMIT $${params.length - 1} OFFSET $${params.length}`,
-      params,
-    );
-    return toPage(rows.map(toRepairDto), count[0].total, query);
-  }
-
-  async findRepair(id: string, client: Queryable = this.db): Promise<RepairDto> {
-    const { rows } = await client.query<RepairRow>(`${REPAIR_SELECT} WHERE r.id = $1`, [id]);
-    if (!rows[0]) throw notFound('Repair', id);
-    return toRepairDto(rows[0]);
+    return loadAssetRepairs(this.db, id);
   }
 
   // ----------------------------------------------------------------------------------------- helpers
@@ -450,21 +376,20 @@ export class AssetsService {
     return rows[0];
   }
 
-  actions(user: AuthUser, row: Pick<AssetRow, 'status' | 'warehouse_id'>): AssetActionsDto {
+  actions(user: AuthUser, row: Pick<AssetRow, 'status' | 'warehouse_id' | 'current_holder_id'>): AssetActionsDto {
     const operate = row.warehouse_id !== null && canAccessWarehouse(user, row.warehouse_id, 'operate');
     const adjust = row.warehouse_id !== null && canAccessWarehouse(user, row.warehouse_id, 'adjust');
-    // Repairs move no stock: view access is enough (same rule as AssetLifecycleService).
+    // Reporting a repair moves no stock: staff who can see the warehouse, or the holder of the asset.
     const view = row.warehouse_id !== null && canAccessWarehouse(user, row.warehouse_id, 'view');
     const byStatus = availableActions(row.status);
     const manage = hasPermission(user, 'asset.manage') && operate;
-    const repair = hasPermission(user, 'asset.repair') && view;
+    const dispose = hasPermission(user, 'asset.dispose') && adjust;
+    const reporter = hasPermission(user, 'repair.request') && (view || row.current_holder_id === user.id);
     return {
       edit: manage && row.status !== 'DISPOSED',
-      repair: repair && byStatus.repair,
-      completeRepair: repair && row.status === 'IN_REPAIR',
-      markDamaged: manage && byStatus.markDamaged,
-      markInStock: manage && byStatus.markInStock,
-      dispose: hasPermission(user, 'asset.dispose') && adjust && byStatus.dispose,
+      repair: reporter && byStatus.repair,
+      retire: dispose && byStatus.retire,
+      dispose: dispose && byStatus.dispose,
     };
   }
 
@@ -548,6 +473,9 @@ export function toAssetDto(r: AssetRow, clock: Clock): AssetDto {
     disposedAt: iso(r.disposed_at),
     disposalMethod: r.disposal_method,
     disposalReason: r.disposal_reason,
+    retiredAt: iso(r.retired_at),
+    retirementCode: r.retirement_code,
+    retirementNote: r.retirement_note,
     notes: r.notes,
     version: r.version,
     createdAt: r.created_at.toISOString(),
@@ -575,33 +503,5 @@ function toAssignmentDto(r: AssignmentRow): AssetAssignmentDto {
     conditionOnIssue: r.condition_on_issue,
     conditionOnReturn: r.condition_on_return,
     remarks: r.remarks,
-  };
-}
-
-function toRepairDto(r: RepairRow): RepairDto {
-  return {
-    id: r.id,
-    repairNo: r.repair_no,
-    status: r.status,
-    assetId: r.asset_id,
-    assetCode: r.asset_code,
-    serialNumber: r.serial_number,
-    sku: r.sku,
-    productName: r.product_name,
-    productNameTh: r.product_name_th,
-    warehouseId: r.warehouse_id,
-    warehouseCode: r.warehouse_code,
-    statusBefore: r.status_before,
-    problem: r.problem,
-    vendorName: r.vendor_name,
-    supplierId: r.supplier_id,
-    supplierName: r.supplier_name,
-    isWarrantyClaim: r.is_warranty_claim,
-    sentAt: r.sent_at.toISOString(),
-    completedAt: iso(r.completed_at),
-    result: r.result,
-    conditionAfter: r.condition_after,
-    createdByName: r.created_by_name,
-    completedByName: r.completed_by_name,
   };
 }

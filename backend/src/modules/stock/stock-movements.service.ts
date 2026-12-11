@@ -14,11 +14,16 @@ import { CreateAdjustmentDto, CreateReturnDto, CreateTransferDto, ReturnableItem
 import { StockWarningDto } from './dto/stock-document.dto';
 import { CreateResult, StockDocumentsService } from './stock-documents.service';
 import { balanceKey, EngineLine, StockEngine, touchedKeys } from './stock-engine.service';
+import { REPAIR_ASSET_STATUSES, TRANSFERABLE_FROM } from '../assets/asset-rules';
 import { assertAssetLines, isSerialized, loadStockSettings, requestHash } from './stock-rules';
 import { AssetHistoryEntry, LockedAsset, StockSupport, ValidationIssue } from './stock-support.service';
 
-/** Statuses in which an asset physically sits in its slot and can be moved or written off. */
-const SHELF_STATUSES = ['IN_STOCK', 'DAMAGED'];
+/** Assets that can be counted lost by an adjustment: in the store, on their slot. */
+const SHELF_STATUSES = ['IN_STOCK'];
+/** Assets a transfer moves without an override: in the store or back from repair (on their slot). */
+const TRANSFERABLE: readonly string[] = TRANSFERABLE_FROM;
+/** Assets in repair on their slot: a transfer moves them only with asset.override and a reason. */
+const IN_REPAIR: readonly string[] = REPAIR_ASSET_STATUSES.filter((s) => s !== 'REPAIRED');
 
 interface IssuedLineRow {
   id: string;
@@ -100,8 +105,13 @@ export class StockMovementsService {
         let asset: LockedAsset | undefined;
         if (product.tracking_type === 'SERIALIZED') {
           asset = assets.get(line.assetId!.toLowerCase());
-          if (!asset || asset.product_id !== product.id || !SHELF_STATUSES.includes(asset.status) || asset.warehouse_id !== fromWarehouseId || !asset.location_id) {
+          const movable = asset && (TRANSFERABLE.includes(asset.status) || IN_REPAIR.includes(asset.status));
+          if (!asset || !movable || asset.product_id !== product.id || asset.warehouse_id !== fromWarehouseId || !asset.location_id) {
             throw new AppException('ASSET_NOT_AVAILABLE', { details: { lines: [i], assetId: line.assetId, status: asset?.status ?? null } });
+          }
+          // Moving an asset that is being repaired is an exception: asset.override and a written reason.
+          if (IN_REPAIR.includes(asset.status) && (!hasPermission(actor, 'asset.override') || !dto.overrideReason)) {
+            throw new AppException('ASSET_IN_REPAIR', { details: { lines: [i], assetId: asset.id, assetCode: asset.asset_code, status: asset.status } });
           }
           fromLocationId = asset.location_id;
         } else {
@@ -160,6 +170,14 @@ export class StockMovementsService {
           line.to!.locationId,
           actor.id,
         ]);
+        const override = IN_REPAIR.includes(asset.status);
+        if (override) {
+          // The active repair request follows its asset to the new warehouse.
+          await client.query(`UPDATE repair_requests SET warehouse_id = $2, version = version + 1 WHERE asset_id = $1 AND status NOT IN ('CLOSED', 'CANCELLED')`, [
+            asset.id,
+            toWarehouseId,
+          ]);
+        }
         history.push({
           assetId: asset.id,
           eventType: 'TRANSFERRED',
@@ -171,7 +189,7 @@ export class StockMovementsService {
           toLocationId: line.to!.locationId,
           condition: asset.condition,
           transactionId: header.id,
-          details: { transactionNo: header.transactionNo },
+          details: { transactionNo: header.transactionNo, ...(override ? { overrideReason: dto.overrideReason } : {}) },
         });
       }
       await this.support.assetHistory(client, actor.id, history);
@@ -189,6 +207,7 @@ export class StockMovementsService {
             lines: posted.lines.length,
             assetsMoved: history.length,
             totalQuantity: posted.totalQuantity,
+            overrideReason: history.some((h) => h.details?.overrideReason) ? dto.overrideReason : undefined,
             warnings: warnings.map((w) => w.code),
           },
           actorId: actor.id,
@@ -342,8 +361,8 @@ export class StockMovementsService {
       for (const line of posted.lines) {
         if (!line.assetId) continue;
         const asset = assets.get(line.assetId)!;
-        const damaged = line.condition === 'DAMAGED' || line.condition === 'BROKEN';
-        const status = damaged ? 'DAMAGED' : 'IN_STOCK';
+        // V3: a returned asset is IN_STOCK whatever its condition; a broken one is then reported for repair.
+        const status = 'IN_STOCK';
         await client.query(
           `UPDATE assets SET status = $2, condition = $3, warehouse_id = $4, location_id = $5, current_holder_id = NULL, current_department_id = NULL,
                              version = version + 1, updated_by = $6
@@ -523,7 +542,7 @@ export class StockMovementsService {
           if (assetLines.has(id)) issues.push({ field: `lines.${i}.assetId`, messages: ['the same asset appears twice in this document'] });
           assetLines.set(id, i);
           if (!newQty.equals(0) && !newQty.equals(1)) issues.push({ field: `lines.${i}.newQuantity`, messages: ['an asset line is 0 (lost) or 1 (found)'] });
-          else if (newQty.equals(0) && line.reasonCode !== 'LOST') issues.push({ field: `lines.${i}.reasonCode`, messages: ['a lost asset needs reasonCode LOST (use disposal to write off a damaged asset)'] });
+          else if (newQty.equals(0) && line.reasonCode !== 'LOST') issues.push({ field: `lines.${i}.reasonCode`, messages: ['a lost asset needs reasonCode LOST (use retire / dispose to write off a damaged asset)'] });
           else if (newQty.equals(1) && line.reasonCode !== 'FOUND') issues.push({ field: `lines.${i}.reasonCode`, messages: ['a found asset needs reasonCode FOUND'] });
           if (newQty.equals(1) && !line.locationId) issues.push({ field: `lines.${i}.locationId`, messages: ['locationId (the slot the asset is put into) is required'] });
           if (line.expectedQuantity !== undefined) issues.push({ field: `lines.${i}.expectedQuantity`, messages: ['expectedQuantity is only for quantity products'] });
@@ -555,7 +574,7 @@ export class StockMovementsService {
           asset.product_id === products.get(line.productId.toLowerCase())!.id &&
           (lost
             ? SHELF_STATUSES.includes(asset.status) && asset.warehouse_id === warehouseId && asset.location_id
-            : asset.status === 'LOST' && (asset.warehouse_id === null || asset.warehouse_id === warehouseId));
+            : asset.status === 'RETIRED' && asset.retirement_code === 'LOST' && (asset.warehouse_id === null || asset.warehouse_id === warehouseId));
         if (!ok) throw new AppException('ASSET_NOT_AVAILABLE', { details: { lines: [i], assetId: line.assetId, status: asset?.status ?? null } });
         if (lost) {
           assetMoves.set(i, { asset: asset!, from: asset!.location_id! });
@@ -632,20 +651,25 @@ export class StockMovementsService {
         if (!line.assetId) continue;
         const asset = assets.get(line.assetId)!;
         if (line.from) {
-          await client.query(`UPDATE assets SET status = 'LOST', location_id = NULL, version = version + 1, updated_by = $2 WHERE id = $1`, [asset.id, actor.id]);
+          await client.query(
+            `UPDATE assets SET status = 'RETIRED', location_id = NULL, retired_at = now(), retirement_code = 'LOST', retirement_note = $3,
+                               version = version + 1, updated_by = $2
+              WHERE id = $1`,
+            [asset.id, actor.id, dto.lines[line.requestIndex].reason],
+          );
         } else {
-          await client.query(`UPDATE assets SET status = 'IN_STOCK', warehouse_id = $2, location_id = $3, version = version + 1, updated_by = $4 WHERE id = $1`, [
-            asset.id,
-            warehouseId,
-            line.to!.locationId,
-            actor.id,
-          ]);
+          await client.query(
+            `UPDATE assets SET status = 'IN_STOCK', warehouse_id = $2, location_id = $3, retired_at = NULL, retirement_code = NULL, retirement_note = NULL,
+                               version = version + 1, updated_by = $4
+              WHERE id = $1`,
+            [asset.id, warehouseId, line.to!.locationId, actor.id],
+          );
         }
         history.push({
           assetId: asset.id,
           eventType: 'ADJUSTED',
           fromStatus: asset.status,
-          toStatus: line.from ? 'LOST' : 'IN_STOCK',
+          toStatus: line.from ? 'RETIRED' : 'IN_STOCK',
           fromWarehouseId: line.from ? warehouseId : null,
           toWarehouseId: line.to ? warehouseId : null,
           fromLocationId: line.from?.locationId ?? null,

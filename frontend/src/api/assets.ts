@@ -1,6 +1,6 @@
 // File: frontend/src/api/assets.ts
-// React Query hooks for Phase 7: assets (list, stats, lookup, detail, timeline) and their lifecycle
-// (edit, repairs, IN_STOCK <-> DAMAGED, disposal).
+// React Query hooks for assets (list, stats, lookup, detail, timeline) and their lifecycle: edit
+// (condition included), retirement and disposal. Repairs live in ./repairs (V3 Repair Management).
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, ifMatch, type Schemas, unwrap } from './client';
 import type { paths } from './schema';
@@ -11,26 +11,34 @@ export type AssetDetail = Schemas['AssetDetailDto'];
 export type AssetHistoryEntry = Schemas['AssetHistoryDto'];
 export type AssetAssignment = Schemas['AssetAssignmentDto'];
 export type AssetStats = Schemas['AssetStatsDto'];
-export type Repair = Schemas['RepairDto'];
+export type AssetRepair = Schemas['RepairSummaryDto'];
 export type AssetStatus = Asset['status'];
 export type AssetCondition = Asset['condition'];
 export type WarrantyState = Asset['warrantyState'];
-export type RepairStatus = Repair['status'];
 export type DisposalMethod = Schemas['DisposeAssetDto']['method'];
 export type UpdateAssetBody = Schemas['UpdateAssetDto'];
-export type SendToRepairBody = Schemas['SendToRepairDto'];
-export type CompleteRepairBody = Schemas['CompleteRepairDto'];
-export type ChangeStatusBody = Schemas['ChangeAssetStatusDto'];
+export type RetireBody = Schemas['RetireAssetDto'];
+export type RetirementCode = RetireBody['code'];
 export type DisposeBody = Schemas['DisposeAssetDto'];
 
 export type AssetListParams = NonNullable<paths['/api/v1/assets']['get']['parameters']['query']>;
-export type RepairListParams = NonNullable<paths['/api/v1/repairs']['get']['parameters']['query']>;
 
-export const ASSET_STATUSES: AssetStatus[] = ['IN_STOCK', 'ASSIGNED', 'IN_REPAIR', 'DAMAGED', 'LOST', 'DISPOSED'];
+export const ASSET_STATUSES: AssetStatus[] = [
+  'IN_STOCK',
+  'ASSIGNED',
+  'REPAIR_REQUESTED',
+  'UNDER_REPAIR',
+  'WAITING_PARTS',
+  'REPAIRED',
+  'RETIRED',
+  'DISPOSED',
+];
+/** The four statuses of an asset with an active repair request. */
+export const REPAIR_ASSET_STATUSES: AssetStatus[] = ['REPAIR_REQUESTED', 'UNDER_REPAIR', 'WAITING_PARTS', 'REPAIRED'];
+export const RETIREMENT_CODES: RetirementCode[] = ['UNREPAIRABLE', 'OBSOLETE', 'LOST', 'OTHER'];
 export const ASSET_CONDITIONS: AssetCondition[] = ['NEW', 'GOOD', 'FAIR', 'DAMAGED', 'BROKEN'];
 export const WARRANTY_STATES: WarrantyState[] = ['ACTIVE', 'EXPIRING', 'EXPIRED', 'NONE'];
 export const DISPOSAL_METHODS: DisposalMethod[] = ['SOLD', 'SCRAPPED', 'DONATED', 'WRITTEN_OFF'];
-export const REPAIR_STATUSES: RepairStatus[] = ['OPEN', 'IN_PROGRESS', 'COMPLETED', 'CANCELLED'];
 
 export const assetKeys = {
   list: (params: AssetListParams) => ['assets', 'list', params] as const,
@@ -40,7 +48,6 @@ export const assetKeys = {
   assignments: (id: string) => ['assets', 'assignments', id] as const,
   repairs: (id: string) => ['assets', 'repairs', id] as const,
   byIds: (ids: string[]) => ['assets', 'byIds', ids] as const,
-  repairList: (params: RepairListParams) => ['repairs', params] as const,
 };
 
 export function useAssets(params: AssetListParams, enabled = true) {
@@ -101,14 +108,6 @@ export function useAssetsByIds(ids: string[]) {
   });
 }
 
-export function useRepairs(params: RepairListParams) {
-  return useQuery({
-    queryKey: assetKeys.repairList(params),
-    queryFn: () => unwrap(api.GET('/api/v1/repairs', { params: { query: params } })),
-    placeholderData: keepPreviousData,
-  });
-}
-
 export function lookupAsset(code: string) {
   return unwrap(api.GET('/api/v1/assets/lookup', { params: { query: { code } } }));
 }
@@ -137,36 +136,12 @@ export function useUpdateAsset(id: string) {
   });
 }
 
-export function useSendToRepair(id: string) {
+/** Retirement posts an ADJUSTMENT OUT (the asset leaves the shelf): one Idempotency-Key per dialog. */
+export function useRetireAsset(id: string) {
   const invalidate = useAssetInvalidate();
   return useMutation({
-    mutationFn: (body: SendToRepairBody) => unwrap(api.POST('/api/v1/assets/{id}/repairs', { params: { path: { id } }, body })),
-    onSuccess: () => invalidate(true),
-  });
-}
-
-export function useCompleteRepair() {
-  const invalidate = useAssetInvalidate();
-  return useMutation({
-    mutationFn: ({ repairId, body }: { repairId: string; body: CompleteRepairBody }) =>
-      unwrap(api.PATCH('/api/v1/repairs/{id}/complete', { params: { path: { id: repairId } }, body })),
-    onSuccess: () => invalidate(true),
-  });
-}
-
-export function useCancelRepair() {
-  const invalidate = useAssetInvalidate();
-  return useMutation({
-    mutationFn: ({ repairId, reason }: { repairId: string; reason: string }) =>
-      unwrap(api.PATCH('/api/v1/repairs/{id}/cancel', { params: { path: { id: repairId } }, body: { reason } })),
-    onSuccess: () => invalidate(true),
-  });
-}
-
-export function useChangeAssetStatus(id: string) {
-  const invalidate = useAssetInvalidate();
-  return useMutation({
-    mutationFn: (body: ChangeStatusBody) => unwrap(api.POST('/api/v1/assets/{id}/status', { params: { path: { id } }, body })),
+    mutationFn: ({ body, key }: { body: RetireBody; key: string }) =>
+      unwrap(api.POST('/api/v1/assets/{id}/retire', { params: { path: { id }, header: { 'Idempotency-Key': key } }, body })),
     onSuccess: () => invalidate(true),
   });
 }

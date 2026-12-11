@@ -59,7 +59,7 @@ describe('mapPgError', () => {
     expect(mapPgError(pgError('23505', { constraint: 'uq_asset_product_serial' }))?.code).toBe('DUPLICATE_SERIAL');
     expect(mapPgError(pgError('23505', { constraint: 'stock_transactions_idempotency_key_key' }))?.code).toBe('IDEMPOTENCY_KEY_REUSED');
     expect(mapPgError(pgError('23505', { constraint: 'assets_barcode_key' }))?.code).toBe('DUPLICATE_BARCODE');
-    expect(mapPgError(pgError('23505', { constraint: 'uq_asset_open_repair' }))?.code).toBe('INVALID_ASSET_TRANSITION');
+    expect(mapPgError(pgError('23505', { constraint: 'uq_repair_active_asset' }))?.code).toBe('REPAIR_ALREADY_OPEN');
     expect(mapPgError(pgError('23514', { hint: 'INVALID_ASSET_TRANSITION' }))?.code).toBe('INVALID_ASSET_TRANSITION');
     expect(mapPgError(pgError('23505', { constraint: 'stock_transactions_reversal_of_id_key' }))?.code).toBe('ALREADY_REVERSED');
     expect(mapPgError(pgError('23505', { constraint: 'uq_counts_open_scope' }))?.code).toBe('COUNT_SCOPE_BUSY');

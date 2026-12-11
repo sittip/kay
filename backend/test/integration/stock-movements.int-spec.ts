@@ -66,8 +66,8 @@ describe('HTTP: transfers, returns, adjustments, reversals, stock counts', () =>
   const issue = async (lines: Body[], warehouseId = hq) =>
     (await postDoc('stock-out', ADMIN, { warehouseId, requesterId: employeeId, purpose: 'test', lines }).then(status(201))).body;
   const asset = (id: string) =>
-    one<{ status: string; warehouse_id: string | null; location_id: string | null; current_holder_id: string | null; condition: string; voided_at: Date | null }>(
-      'SELECT status, warehouse_id, location_id, current_holder_id, condition, voided_at FROM assets WHERE id = $1',
+    one<{ status: string; warehouse_id: string | null; location_id: string | null; current_holder_id: string | null; condition: string; voided_at: Date | null; retirement_code: string | null }>(
+      'SELECT status, warehouse_id, location_id, current_holder_id, condition, voided_at, retirement_code FROM assets WHERE id = $1',
       [id],
     );
   const freshSlot = async (warehouseId: string, exclude: string[]) =>
@@ -323,13 +323,13 @@ describe('HTTP: transfers, returns, adjustments, reversals, stock counts', () =>
       expect(await balance(mouse, slot)).toEqual({ q: '4' });
     });
 
-    it('returns an asset: closes the assignment, DAMAGED for a broken one', async () => {
+    it('returns an asset: closes the assignment, keeps a broken one IN_STOCK with its condition', async () => {
       const { assetId } = await receiveAsset(slots[9], 'RTN-NB-1');
       const out = await issue([{ productId: notebook, assetId }]);
       const doc = (
         await postDoc('returns', STAFF_BKK, { warehouseId: hq, requesterId: employeeId, lines: [{ referenceItemId: out.items[0].id, toLocationId: slots[9], condition: 'BROKEN', remarks: 'จอแตก' }] }).then(status(201))
       ).body;
-      expect(await asset(assetId)).toMatchObject({ status: 'DAMAGED', condition: 'BROKEN', location_id: slots[9], current_holder_id: null });
+      expect(await asset(assetId)).toMatchObject({ status: 'IN_STOCK', condition: 'BROKEN', location_id: slots[9], current_holder_id: null });
       const assignment = await one<{ return_transaction_id: string; condition_on_return: string }>(
         'SELECT return_transaction_id, condition_on_return FROM asset_assignments WHERE asset_id = $1',
         [assetId],
@@ -338,7 +338,7 @@ describe('HTTP: transfers, returns, adjustments, reversals, stock counts', () =>
       const again = await postDoc('returns', STAFF_BKK, { warehouseId: hq, requesterId: employeeId, lines: [{ referenceItemId: out.items[0].id, toLocationId: slots[9], condition: 'GOOD' }] });
       expect(again.status).toBe(409);
       // Make it usable again for the tests below
-      await http().post(`/api/v1/assets/${assetId}/status`).set(await as(ADMIN)).send({ status: 'IN_STOCK', condition: 'FAIR', reason: 'ซ่อมเองแล้ว' }).expect(200);
+      await http().patch(`/api/v1/assets/${assetId}`).set(await as(ADMIN)).send({ condition: 'FAIR' }).expect(200);
     });
   });
 
@@ -376,7 +376,7 @@ describe('HTTP: transfers, returns, adjustments, reversals, stock counts', () =>
       const { assetId } = await receiveAsset(slots[11], 'ADJ-NB-1');
       const lost = await postDoc('adjustments', ADMIN, { warehouseId: hq, lines: [{ productId: notebook, assetId, newQuantity: '0', reasonCode: 'LOST', reason: 'หายจากชั้นวาง' }] }).then(status(201));
       expect(lost.body.items[0]).toMatchObject({ assetId, fromLocationId: slots[11], qtyBefore: '1', qtyAfter: '0', reasonCode: 'LOST' });
-      expect(await asset(assetId)).toMatchObject({ status: 'LOST', location_id: null, warehouse_id: hq });
+      expect(await asset(assetId)).toMatchObject({ status: 'RETIRED', retirement_code: 'LOST', location_id: null, warehouse_id: hq });
       const wrongReason = await postDoc('adjustments', ADMIN, { warehouseId: hq, lines: [{ productId: notebook, assetId, newQuantity: '1', locationId: slots[11], reasonCode: 'OTHER', reason: 'เจอ' }] });
       expect(wrongReason.status).toBe(400);
       const found = await postDoc('adjustments', ADMIN, { warehouseId: hq, lines: [{ productId: notebook, assetId, newQuantity: '1', locationId: slots[11], reasonCode: 'FOUND', reason: 'เจอในห้องประชุม' }] }).then(status(201));
@@ -518,7 +518,7 @@ describe('HTTP: transfers, returns, adjustments, reversals, stock counts', () =>
       expect(posted.body).toMatchObject({ adjustedLines: 1, notes: [], count: { status: 'POSTED' } });
       expect(posted.body.transactionNo).toMatch(/^CNA-/);
       expect(await balance(mouse, slot)).toEqual({ q: '5' });
-      expect(await asset(assetId)).toMatchObject({ status: 'LOST', location_id: null });
+      expect(await asset(assetId)).toMatchObject({ status: 'RETIRED', retirement_code: 'LOST', location_id: null });
       const adj = await one<{ reason_code: string; stock_count_id: string }>(`SELECT reason_code, stock_count_id FROM stock_adjustments WHERE transaction_id = $1`, [posted.body.transactionId]);
       expect(adj).toEqual({ reason_code: 'COUNT_VARIANCE', stock_count_id: id });
 
@@ -559,7 +559,7 @@ describe('HTTP: transfers, returns, adjustments, reversals, stock counts', () =>
 
       // The count adjustment can be reversed like any document
       await http().post(`/api/v1/stock-transactions/${ok.transactionId}/reverse`).set(await as(ADMIN)).set('Idempotency-Key', randomUUID()).send({ reason: 'นับผิดรอบ' }).then(status(201));
-      expect(await asset(assetId)).toMatchObject({ status: 'LOST' });
+      expect(await asset(assetId)).toMatchObject({ status: 'RETIRED', retirement_code: 'LOST' });
     });
 
     it('enforces the life cycle: reopen, cancel, no changes after cancel', async () => {
@@ -620,9 +620,17 @@ describe('HTTP: transfers, returns, adjustments, reversals, stock counts', () =>
 
     it('lets a technician repair assets in any warehouse but not move stock or change the register', async () => {
       const { assetId } = await receiveAsset(cnxSlot, `TC-SN-${randomUUID().slice(0, 8)}`, cnx);
-      const repair = (await http().post(`/api/v1/assets/${assetId}/repairs`).set(await as(TECHNICIAN)).send({ problem: 'เปิดไม่ติด' }).expect(201)).body;
-      expect((await asset(assetId)).status).toBe('IN_REPAIR');
-      await http().patch(`/api/v1/repairs/${repair.id}/complete`).set(await as(TECHNICIAN)).send({ result: 'เปลี่ยนอะแดปเตอร์', conditionAfter: 'GOOD' }).expect(200);
+      const repair = (
+        await http().post('/api/v1/repairs').set(await as(TECHNICIAN)).send({ assetId, problemType: 'HARDWARE_FAILURE', problemDetail: 'เปิดไม่ติด' }).expect(201)
+      ).body;
+      expect((await asset(assetId)).status).toBe('REPAIR_REQUESTED');
+      for (const step of ['receive', 'start']) {
+        await http().post(`/api/v1/repairs/${repair.id}/${step}`).set(await as(TECHNICIAN)).send({}).expect(200);
+      }
+      expect((await asset(assetId)).status).toBe('UNDER_REPAIR');
+      await http().post(`/api/v1/repairs/${repair.id}/complete`).set(await as(TECHNICIAN)).send({ outcome: 'REPAIRED', result: 'เปลี่ยนอะแดปเตอร์', conditionAfter: 'GOOD' }).expect(200);
+      expect((await asset(assetId)).status).toBe('REPAIRED');
+      await http().post(`/api/v1/repairs/${repair.id}/close`).set(await as(TECHNICIAN)).send({}).expect(200);
       expect((await asset(assetId)).status).toBe('IN_STOCK');
 
       await postDoc('stock-out', TECHNICIAN, { warehouseId: cnx, requesterId: employeeId, purpose: 'test', lines: [{ productId: notebook, assetId }] }).then(status(403));

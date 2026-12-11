@@ -6,7 +6,9 @@ import { COMING_SOON, DOCUMENT_READERS } from '@/components/layout/nav';
 import { AssetDetailPage } from '@/pages/assets/AssetDetailPage';
 import { AssetLabelsPage } from '@/pages/assets/AssetLabelsPage';
 import { AssetsPage } from '@/pages/assets/AssetsPage';
-import { RepairsPage } from '@/pages/assets/RepairsPage';
+import { NewRepairPage } from '@/pages/repairs/NewRepairPage';
+import { RepairDetailPage } from '@/pages/repairs/RepairDetailPage';
+import { RepairsPage } from '@/pages/repairs/RepairsPage';
 import { LoginPage } from '@/pages/auth/LoginPage';
 import { SetPasswordPage } from '@/pages/auth/SetPasswordPage';
 import { MasterDataPage } from '@/pages/master-data/MasterDataPage';
@@ -34,6 +36,9 @@ import { UsersPage } from '@/pages/users/UsersPage';
 import { LabelsPage } from '@/pages/warehouses/LabelsPage';
 import { WarehouseDetailPage } from '@/pages/warehouses/WarehouseDetailPage';
 import { WarehousesPage } from '@/pages/warehouses/WarehousesPage';
+
+/** Anyone who reports, reads or works on repairs. */
+const REPAIR_PERMISSIONS = ['repair.read', 'repair.request', 'repair.manage', 'repair.assign', 'repair.close'];
 
 export function App() {
   return (
@@ -216,8 +221,24 @@ export function App() {
           <Route
             path="repairs"
             element={
-              <RequirePermission any={['asset.read']}>
+              <RequirePermission any={REPAIR_PERMISSIONS}>
                 <RepairsPage />
+              </RequirePermission>
+            }
+          />
+          <Route
+            path="repairs/new"
+            element={
+              <RequirePermission any={['repair.request']}>
+                <NewRepairPage />
+              </RequirePermission>
+            }
+          />
+          <Route
+            path="repairs/:id"
+            element={
+              <RequirePermission any={REPAIR_PERMISSIONS}>
+                <RepairDetailPage />
               </RequirePermission>
             }
           />

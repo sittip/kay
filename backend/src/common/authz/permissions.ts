@@ -9,6 +9,10 @@
 //   can_adjust  -> stock.adjust.create, stock.count.post, asset.dispose
 // asset.issue: issue / return / transfer of serialized assets only (Asset Officer); the general
 // stock.out.create / stock.return.create / stock.transfer.create also cover quantity lines.
+// asset.override: transfer an asset that is in repair (a reason is required and audited).
+// Repairs (V3-C): repair.request (report a broken asset; own assets for employees), repair.read (all
+// repair requests of viewable warehouses), repair.manage (receive / start / wait for parts / complete /
+// log), repair.assign (assign a technician), repair.close (close a completed job).
 
 export const PERMISSIONS = [
   'user.read',
@@ -38,8 +42,13 @@ export const PERMISSIONS = [
   'asset.read.own',
   'asset.manage',
   'asset.issue',
-  'asset.repair',
   'asset.dispose',
+  'asset.override',
+  'repair.request',
+  'repair.read',
+  'repair.manage',
+  'repair.assign',
+  'repair.close',
   'dashboard.read',
   'report.read',
   'report.export',
@@ -69,7 +78,8 @@ export const ROLE_PERMISSIONS: Readonly<Record<RoleCode, readonly Permission[]>>
     'stock.count.manage',
     'stock.count.post', // effective only where user_warehouse_access.can_adjust = true
     'asset.read',
-    'asset.repair',
+    'repair.request',
+    'repair.read',
     'dashboard.read',
     'report.read',
     'report.export',
@@ -82,20 +92,34 @@ export const ROLE_PERMISSIONS: Readonly<Record<RoleCode, readonly Permission[]>>
     'asset.read',
     'asset.manage',
     'asset.issue', // issue / return / move assets; operate access to the warehouse still required
-    'asset.repair',
     'asset.dispose', // effective only where user_warehouse_access.can_adjust = true
+    'repair.request',
+    'repair.read',
+    'repair.assign',
+    'repair.close',
     'dashboard.read',
     'report.read',
     'report.export',
   ],
-  TECHNICIAN: ['master.read', 'product.read', 'warehouse.read', 'asset.read', 'asset.repair', 'dashboard.read'],
-  EMPLOYEE: ['master.read', 'product.read', 'inventory.read', 'stock.out.self', 'asset.read.own'],
+  TECHNICIAN: [
+    'master.read',
+    'product.read',
+    'warehouse.read',
+    'asset.read',
+    'repair.request',
+    'repair.read',
+    'repair.manage',
+    'repair.close',
+    'dashboard.read',
+  ],
+  EMPLOYEE: ['master.read', 'product.read', 'inventory.read', 'stock.out.self', 'asset.read.own', 'repair.request'],
   VIEWER: [
     'master.read',
     'product.read',
     'warehouse.read',
     'inventory.read',
     'asset.read',
+    'repair.read',
     'dashboard.read',
     'report.read',
   ],

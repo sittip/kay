@@ -4,33 +4,42 @@ import {
   ASSET_TRANSITIONS,
   availableActions,
   canTransition,
-  conditionForStatus,
   daysBetween,
+  isInRepair,
   parseWarrantyAlertDays,
-  statusAfterRepair,
+  REPAIR_ASSET_STATUSES,
+  serviceStatus,
   warrantyState,
 } from './asset-rules';
 
 describe('asset state machine', () => {
-  it('matches the documented transitions exactly (docs/05 §5.0 + manual IN_STOCK <-> DAMAGED)', () => {
+  it('matches the documented V3 transitions exactly (docs/05 §5.0)', () => {
     const allowed = ASSET_STATUSES.flatMap((from) => ASSET_STATUSES.filter((to) => canTransition(from, to)).map((to) => `${from}->${to}`));
     expect(allowed.sort()).toEqual(
       [
         'IN_STOCK->ASSIGNED',
-        'IN_STOCK->IN_REPAIR',
-        'IN_STOCK->DAMAGED',
-        'IN_STOCK->LOST',
+        'IN_STOCK->REPAIR_REQUESTED',
+        'IN_STOCK->RETIRED',
         'IN_STOCK->DISPOSED',
         'ASSIGNED->IN_STOCK',
-        'ASSIGNED->DAMAGED',
-        'ASSIGNED->LOST',
-        'IN_REPAIR->IN_STOCK',
-        'IN_REPAIR->DAMAGED',
-        'DAMAGED->IN_STOCK',
-        'DAMAGED->IN_REPAIR',
-        'DAMAGED->DISPOSED',
-        'DAMAGED->LOST',
-        'LOST->IN_STOCK',
+        'ASSIGNED->REPAIR_REQUESTED',
+        'REPAIR_REQUESTED->UNDER_REPAIR',
+        'REPAIR_REQUESTED->WAITING_PARTS',
+        'REPAIR_REQUESTED->REPAIRED',
+        'REPAIR_REQUESTED->IN_STOCK',
+        'REPAIR_REQUESTED->ASSIGNED',
+        'UNDER_REPAIR->WAITING_PARTS',
+        'UNDER_REPAIR->REPAIRED',
+        'UNDER_REPAIR->IN_STOCK',
+        'UNDER_REPAIR->ASSIGNED',
+        'WAITING_PARTS->UNDER_REPAIR',
+        'WAITING_PARTS->REPAIRED',
+        'WAITING_PARTS->IN_STOCK',
+        'WAITING_PARTS->ASSIGNED',
+        'REPAIRED->IN_STOCK',
+        'REPAIRED->ASSIGNED',
+        'RETIRED->IN_STOCK',
+        'RETIRED->DISPOSED',
       ].sort(),
     );
   });
@@ -43,30 +52,19 @@ describe('asset state machine', () => {
   it('offers actions only where the state machine allows them', () => {
     for (const s of ASSET_STATUSES) {
       const a = availableActions(s);
-      expect(a.repair).toBe(canTransition(s, 'IN_REPAIR'));
+      expect(a.repair).toBe(canTransition(s, 'REPAIR_REQUESTED'));
+      if (a.retire) expect(canTransition(s, 'RETIRED')).toBe(true);
       expect(a.dispose).toBe(canTransition(s, 'DISPOSED'));
-      if (a.markDamaged) expect(canTransition(s, 'DAMAGED')).toBe(true);
-      if (a.markInStock) expect(canTransition(s, 'IN_STOCK')).toBe(true);
     }
-    expect(availableActions('ASSIGNED')).toEqual({ repair: false, markDamaged: false, markInStock: false, dispose: false });
-  });
-});
-
-describe('conditions', () => {
-  it('maps repair results to the next status', () => {
-    expect(statusAfterRepair('GOOD')).toBe('IN_STOCK');
-    expect(statusAfterRepair('FAIR')).toBe('IN_STOCK');
-    expect(statusAfterRepair('DAMAGED')).toBe('DAMAGED');
-    expect(statusAfterRepair('BROKEN')).toBe('DAMAGED');
+    expect(availableActions('ASSIGNED')).toEqual({ repair: true, retire: false, dispose: false });
+    expect(availableActions('UNDER_REPAIR')).toEqual({ repair: false, retire: false, dispose: false });
   });
 
-  it('defaults and validates the condition of a manual status change', () => {
-    expect(conditionForStatus('DAMAGED', undefined)).toBe('DAMAGED');
-    expect(conditionForStatus('DAMAGED', 'BROKEN')).toBe('BROKEN');
-    expect(conditionForStatus('DAMAGED', 'GOOD')).toBeNull();
-    expect(conditionForStatus('IN_STOCK', undefined)).toBe('GOOD');
-    expect(conditionForStatus('IN_STOCK', 'FAIR')).toBe('FAIR');
-    expect(conditionForStatus('IN_STOCK', 'BROKEN')).toBeNull();
+  it('knows the repair statuses and where a repaired asset goes back to', () => {
+    expect(ASSET_STATUSES.filter(isInRepair)).toEqual(['REPAIR_REQUESTED', 'UNDER_REPAIR', 'WAITING_PARTS', 'REPAIRED']);
+    expect(serviceStatus(null)).toBe('IN_STOCK');
+    expect(serviceStatus('u1')).toBe('ASSIGNED');
+    for (const s of REPAIR_ASSET_STATUSES) expect(canTransition(s, 'IN_STOCK') && canTransition(s, 'ASSIGNED')).toBe(true);
   });
 });
 

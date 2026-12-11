@@ -19,7 +19,8 @@ Schema (`docs/database/schema.sql`) → OpenAPI → `frontend/src/types/api.ts` 
 | **V3-0. Change spec** ✅ | วิเคราะห์ MASTER PROMPT V3, ข้อสมมติ, ลำดับ phase | `docs/12-v3-change-spec.md`, guard test ห้ามข้อมูลการเงิน (DB catalog, OpenAPI, ข้อความหน้าจอ) | guard test ผ่านทั้ง backend unit/integration และ frontend vitest | — |
 | **V3-A. ตัดข้อมูลการเงิน** ✅ | ลบราคา/ต้นทุน/มูลค่าทั้งระบบ | migration 0019 (ทำลายข้อมูล — ต้อง backup), ledger trigger แบบจำนวน, API/DTO, หน้าจอ, dashboard แบบจำนวน (+โอนย้ายรายเดือน), รายงาน `stock-summary` แทน `stock-valuation`, seed, import/export Excel, k6 | backend unit 152 + integration 194; frontend vitest 102; Playwright e2e 26 | — |
 | **V3-B. บทบาทและเมนู** ✅ | 7 บทบาท (+ASSET_OFFICER, TECHNICIAN), `asset.issue`, Sidebar 6 เมนู | permission matrix, migration 0020, seed ผู้ใช้ 2 คน, เส้น API เบิก/คืน/โอนรองรับ asset-only, ซ่อมใช้สิทธิ์คลังระดับดู, sidebar แบบกลุ่มกางได้, ปุ่มเข้าหน้าคลังจากสต็อกคงเหลือ | backend unit 155 + integration 196; frontend vitest 104; Playwright e2e 28 | — |
-| V3-C → V3-E | Repair Management, เลขเอกสารรายปี + 26 รายงาน, hardening + 2.0.0 | ดู `docs/12-v3-change-spec.md` | ⏳ | — |
+| **V3-C. Repair Management** ✅ | ใบแจ้งซ่อม REP-YYYY-######, 7 สถานะ, ช่าง, บันทึกซ่อม/อะไหล่, ไฟล์ก่อน/หลังซ่อม, SLA/overdue, แจ้งเตือนในระบบ, สถานะครุภัณฑ์ 8 สถานะ, ปลดระวาง | migration 0021 (ย้ายข้อมูลเดิม), `repair.*` + `asset.override`, หน้าแจ้งซ่อม/รายละเอียด/กระดิ่งแจ้งเตือน, โอนย้ายระหว่างซ่อมต้อง override | backend unit 161 + integration 206; frontend vitest 107; Playwright e2e 28 | — |
+| V3-D → V3-E | เลขเอกสารรายปี + Dashboard + 26 รายงาน, hardening + 2.0.0 | ดู `docs/12-v3-change-spec.md` | ⏳ | — |
 
 รวมประมาณ **~19 สัปดาห์** สำหรับทีม 2–3 คน (ปรับตามทีมจริง)
 

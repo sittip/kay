@@ -308,6 +308,12 @@ export class ConfirmAttachmentDto {
   @IsString()
   @MaxLength(300)
   description?: string | null;
+
+  @ApiPropertyOptional({ enum: ['BEFORE', 'AFTER'], nullable: true, description: 'Repair photos: before / after the repair' })
+  @IsOptional()
+  @EmptyToNull()
+  @IsIn(['BEFORE', 'AFTER'])
+  tag?: 'BEFORE' | 'AFTER' | null;
 }
 
 export class RequesterQueryDto {
@@ -338,6 +344,7 @@ export class AttachmentDto {
   @ApiProperty() sizeBytes!: number;
   @ApiProperty() checksumSha256!: string;
   @ApiProperty({ nullable: true, type: String }) description!: string | null;
+  @ApiProperty({ nullable: true, enum: ['BEFORE', 'AFTER'] }) tag!: 'BEFORE' | 'AFTER' | null;
   @ApiProperty({ format: 'date-time' }) uploadedAt!: string;
   @ApiProperty({ format: 'uuid' }) uploadedById!: string;
   @ApiProperty() uploadedByName!: string;

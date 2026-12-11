@@ -19,25 +19,29 @@ stateDiagram-v2
 stateDiagram-v2
   [*] --> IN_STOCK : Stock In (serial received)
   IN_STOCK --> ASSIGNED : Stock Out to employee
-  ASSIGNED --> IN_STOCK : Return (GOOD / FAIR / NEW)
-  ASSIGNED --> DAMAGED : Return (DAMAGED / BROKEN)
-  IN_STOCK --> IN_REPAIR : Send to repair
-  DAMAGED --> IN_REPAIR : Send to repair
-  IN_REPAIR --> IN_STOCK : Repair completed OK
-  IN_REPAIR --> DAMAGED : Cannot repair
+  ASSIGNED --> IN_STOCK : Return (any condition)
+  IN_STOCK --> REPAIR_REQUESTED : Repair request (REP-YYYY-######)
+  ASSIGNED --> REPAIR_REQUESTED : Repair request by holder / staff
+  REPAIR_REQUESTED --> UNDER_REPAIR : Start repair
+  REPAIR_REQUESTED --> WAITING_PARTS
+  REPAIR_REQUESTED --> REPAIRED
+  UNDER_REPAIR --> WAITING_PARTS : Waiting for parts
+  WAITING_PARTS --> UNDER_REPAIR : Parts arrived
+  UNDER_REPAIR --> REPAIRED : Completed (REPAIRED)
+  WAITING_PARTS --> REPAIRED : Completed (REPAIRED)
+  REPAIRED --> IN_STOCK : Close (no holder)
+  REPAIRED --> ASSIGNED : Close (back to holder)
+  REPAIR_REQUESTED --> IN_STOCK : Cancel / not repaired
+  UNDER_REPAIR --> ASSIGNED : Cancel / not repaired (holder)
   IN_STOCK --> IN_STOCK : Transfer (slot / warehouse)
-  IN_STOCK --> LOST : Adjustment (LOST)
-  IN_STOCK --> DAMAGED : Mark damaged (no stock movement)
-  DAMAGED --> IN_STOCK : Mark usable (no stock movement)
-  ASSIGNED --> LOST : Reported lost by holder
-  DAMAGED --> LOST : Adjustment (LOST)
-  DAMAGED --> DISPOSED : Dispose
-  IN_STOCK --> DISPOSED : Dispose
-  LOST --> IN_STOCK : Adjustment (FOUND)
+  IN_STOCK --> RETIRED : Retire / Adjustment LOST (ADJ OUT)
+  RETIRED --> IN_STOCK : Adjustment FOUND (LOST only) / reversal
+  RETIRED --> DISPOSED : Dispose (no stock movement)
+  IN_STOCK --> DISPOSED : Dispose (ADJ OUT)
   DISPOSED --> [*]
 ```
 
-> บังคับโดยฐานข้อมูล (migration 0016, `fn_asset_transition_allowed` + `trg_asset_status_transition`): การเปลี่ยนสถานะนอกแผนภาพถูกปฏิเสธด้วย `INVALID_ASSET_TRANSITION` แม้เขียน SQL ตรง; `DISPOSED` เป็นสถานะสุดท้าย; เข้า `IN_REPAIR` ได้เฉพาะเมื่อมีใบส่งซ่อมที่เปิดอยู่ และออกได้เมื่อปิดใบซ่อมแล้วเท่านั้น
+> บังคับโดยฐานข้อมูล (migration 0021, `fn_asset_transition_allowed` + `trg_asset_status_transition`): อนุญาต 23 การเปลี่ยนสถานะ (แผนภาพย่อบางเส้น: ทุกสถานะซ่อม `REPAIR_REQUESTED / UNDER_REPAIR / WAITING_PARTS` ออกไป `IN_STOCK` หรือ `ASSIGNED` ได้เมื่อยกเลิกหรือซ่อมไม่ได้) นอกนั้นถูกปฏิเสธด้วย `INVALID_ASSET_TRANSITION` แม้เขียน SQL ตรง; เข้า 4 สถานะซ่อมได้เฉพาะเมื่อมีใบแจ้งซ่อมที่ยังไม่ปิด/ยกเลิก และกลับ `IN_STOCK / ASSIGNED` ได้เมื่อไม่มีใบแจ้งซ่อมที่ยัง active; `DISPOSED` เป็นสถานะสุดท้าย; V3 ไม่มีสถานะ DAMAGED / LOST — สภาพเครื่องอยู่ที่ `condition`, ของหายเป็น `RETIRED` + `retirement_code = LOST`
 
 ## 5.1 Stock In (รับสินค้าจาก Supplier)
 
@@ -223,16 +227,50 @@ flowchart LR
 4. UPDATE เอกสารเดิม `POSTED → REVERSED` (trigger อนุญาตเฉพาะการเปลี่ยนนี้); กลับรายการครั้งที่สอง (รวมพร้อมกัน 6 คำขอ) ⇒ `409 ALREADY_REVERSED`
 5. audit log → COMMIT
 
-## 5.9 Asset Lifecycle: Repair & Disposal ✅ (Phase 7)
+## 5.9 Asset Lifecycle: Retire & Disposal ✅ (Phase 7, V3-C)
 
-ทุกการเปลี่ยนแปลงล็อกแถว asset (`FOR UPDATE`) ก่อนเสมอ — ลำดับเดียวกับการเบิก (asset → balance) จึงไม่เกิด deadlock และคำขอที่แข่งกันบน asset เดียวกัน (เบิก / ส่งซ่อม / จำหน่าย) สำเร็จได้เพียงรายการเดียว ที่เหลือได้ 409
+ทุกการเปลี่ยนแปลงล็อกแถว asset (`FOR UPDATE`) ก่อนเสมอ — ลำดับเดียวกับการเบิก (asset → balance) จึงไม่เกิด deadlock และคำขอที่แข่งกันบน asset เดียวกัน (เบิก / แจ้งซ่อม / จำหน่าย) สำเร็จได้เพียงรายการเดียว ที่เหลือได้ 409
 
-- **ส่งซ่อม** (`asset.repair` + operate): asset ต้องอยู่ในคลัง (IN_STOCK/DAMAGED) → `asset_repairs` OPEN (`RPR-YYYYMM-#####`, `status_before`) → status IN_REPAIR (ยอดยังอยู่ที่ slot เดิม แต่ไม่ถูกนับเป็นพร้อมจ่าย); history `REPAIR_SENT`
-- **ซ่อมเสร็จ**: ค่าซ่อม, ผล, สภาพหลังซ่อม → GOOD/FAIR/NEW = IN_STOCK, DAMAGED/BROKEN = DAMAGED; history `REPAIR_COMPLETED`
-- **ยกเลิกการซ่อม**: กลับเป็นสถานะก่อนส่งซ่อม (`status_before`); history `STATUS_CHANGED`
-- **แจ้งชำรุด / กลับมาใช้งานได้** (`asset.manage`): IN_STOCK ↔ DAMAGED พร้อมสภาพที่สอดคล้อง ไม่กระทบยอด
-- **จำหน่าย** (`asset.dispose` + adjust): IN_STOCK/DAMAGED → เอกสาร ADJUSTMENT OUT (`ADJ-YYYYMM-#####`, ผ่าน Stock Engine, ต้องมี `Idempotency-Key`) + `stock_adjustments` (before/after, reason DAMAGED หรือ OTHER) + asset DISPOSED, `disposal_method/value/reason`, location = NULL; history `DISPOSED`
-- **แจ้งเตือนประกัน**: `asset.warranty_alert_days` (ค่าเริ่มต้น 60) — สถานะ EXPIRING / EXPIRED ในรายการ, ตัวกรอง และ `/assets/stats`
+- **แก้ไขสภาพ** (`asset.manage`, `PATCH /assets/:id` พร้อม `If-Match`): `condition` NEW/GOOD/FAIR/DAMAGED/BROKEN ไม่เปลี่ยนสถานะ ไม่กระทบยอด
+- **ปลดระวาง** (`asset.dispose` + adjust, `Idempotency-Key`): IN_STOCK → เอกสาร ADJUSTMENT OUT (เหตุผล LOST/DAMAGED/OTHER ตามรหัส) → `RETIRED` + `retired_at`, `retirement_code` (UNREPAIRABLE / OBSOLETE / LOST / OTHER), `retirement_note`; history `RETIRED`
+- **จำหน่าย** (`asset.dispose` + adjust, `Idempotency-Key`): จาก IN_STOCK → ADJUSTMENT OUT + DISPOSED; จาก RETIRED → DISPOSED โดยไม่มีการเคลื่อนไหวสต็อก (ตัดยอดไปแล้วตอนปลดระวาง; key + hash เก็บใน history เพื่อ replay); history `DISPOSED`
+- **ปรับยอด LOST / FOUND**: LOST → `RETIRED/LOST`; FOUND รับได้เฉพาะ `RETIRED` ที่รหัส LOST แล้วล้างข้อมูลปลดระวาง; ตรวจนับก็ใช้กฎเดียวกัน
+- **แจ้งเตือนประกัน**: `asset.warranty_alert_days` (ค่าเริ่มต้น 60) — ไม่นับ RETIRED / DISPOSED
+
+## 5.9.1 Repair Management ✅ (V3-C)
+
+```mermaid
+stateDiagram-v2
+  [*] --> REPAIR_REQUESTED : แจ้งซ่อม (repair.request)
+  REPAIR_REQUESTED --> RECEIVED : รับเรื่อง (repair.manage / repair.assign)
+  RECEIVED --> UNDER_REPAIR : เริ่มซ่อม (repair.manage)
+  UNDER_REPAIR --> WAITING_PARTS : รออะไหล่
+  WAITING_PARTS --> UNDER_REPAIR : อะไหล่มาแล้ว
+  UNDER_REPAIR --> COMPLETED : ซ่อมเสร็จ (REPAIRED / NOT_REPAIRED)
+  WAITING_PARTS --> COMPLETED
+  COMPLETED --> CLOSED : ปิดงาน (repair.close)
+  REPAIR_REQUESTED --> CANCELLED : ยกเลิก (ผู้แจ้งได้เฉพาะสถานะนี้)
+  RECEIVED --> CANCELLED
+  UNDER_REPAIR --> CANCELLED
+  WAITING_PARTS --> CANCELLED
+  CLOSED --> [*]
+  CANCELLED --> [*]
+```
+
+| สถานะใบแจ้งซ่อม | สถานะครุภัณฑ์ |
+|---|---|
+| REPAIR_REQUESTED, RECEIVED | REPAIR_REQUESTED |
+| UNDER_REPAIR | UNDER_REPAIR |
+| WAITING_PARTS | WAITING_PARTS |
+| COMPLETED + REPAIRED | REPAIRED (รอปิดงาน, โอนย้ายได้) |
+| COMPLETED + NOT_REPAIRED, CLOSED, CANCELLED | กลับผู้ถือครอง (`ASSIGNED`) หรือชั้นวาง (`IN_STOCK`) |
+
+1. **แจ้งซ่อม** `POST /repairs`: ล็อก asset → ต้อง IN_STOCK / ASSIGNED (ไม่งั้น `REPAIR_ALREADY_OPEN` / `INVALID_ASSET_TRANSITION`) → ผู้แจ้งต้องเป็นผู้ถือครอง หรือเจ้าหน้าที่ที่ดูคลังนั้นได้ (นอกขอบเขต = 404) → เลข `REP-YYYY-######` (ปีไทย-กรุงเทพ, ต่อเนื่องทั้งปี) → `due_at` = เวลาแจ้ง + SLA ตามความเร่งด่วน (`repair.sla_hours`: URGENT 24 / HIGH 72 / NORMAL 168 / LOW 336 ชม.) → status history + asset history `REPAIR_REQUESTED` + audit → แจ้งเตือนผู้มี `repair.manage / repair.assign` ของคลังนั้น
+2. ใบแจ้งซ่อมที่ยัง active มีได้ใบเดียวต่อ asset (`uq_repair_active_asset`) — แจ้งพร้อมกัน 10 คำขอสำเร็จ 1
+3. ทุกขั้นล็อก asset → ใบแจ้งซ่อม (`FOR UPDATE`) ตรวจสิทธิ์และสถานะ (`REPAIR_INVALID_STATUS`) แล้วบันทึก status history, asset history (`REPAIR_UPDATED / REPAIR_COMPLETED / REPAIR_CLOSED`), audit `REPAIR.<ACTION>` และแจ้งเตือนผู้แจ้ง/ช่างที่ได้รับมอบหมาย/ผู้ปิดงาน (ไม่แจ้งผู้ทำรายการเอง)
+4. **บันทึกการซ่อม** (`repair.manage`): สิ่งที่ตรวจพบ, วิธีแก้, ผล, หมายเหตุ, อะไหล่ (ชื่อ, จำนวน > 0, หน่วย, สินค้าอ้างอิง — **ไม่มีราคา**)
+5. **รูป/ไฟล์**: signed upload เดียวกับเอกสารสต็อก, tag `BEFORE / AFTER`, ผู้แจ้งแนบได้ระหว่างที่ยังไม่ปิด
+6. การซ่อมไม่ขยับสต็อก: ยอดยังอยู่ที่ slot เดิม (หรือยังอยู่กับผู้ถือครอง) แต่เบิกไม่ได้; **โอนย้าย** ได้เมื่อ REPAIRED หรือ (สถานะซ่อมอื่น) ต้องมี `asset.override` + `overrideReason` (ไม่งั้น `ASSET_IN_REPAIR`) — คลังของใบแจ้งซ่อมย้ายตามทรัพย์สิน
 
 ## 5.10 Location Management
 

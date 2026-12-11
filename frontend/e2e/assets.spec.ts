@@ -1,5 +1,6 @@
-// Phase 7: asset register, repair cycle (send -> completed as broken), disposal with an ADJUSTMENT
-// document, asset QR labels, and the employee's view of their own assets — real API and database.
+// Asset register and V3 Repair Management: report → receive → start → log with parts → complete (not
+// repaired) → close, then retire (ADJUSTMENT document) and dispose; QR labels; the employee's own
+// assets and their own repair request — real API and database.
 import { expect, type Page, test } from '@playwright/test';
 import { E2E } from './config';
 import { goTo, menuLink } from './nav';
@@ -24,39 +25,84 @@ async function openAsset(page: Page, serial: string) {
   await expect(page).toHaveURL(/\/assets\/[0-9a-f-]{36}$/);
 }
 
-test('asset lifecycle: repair, broken, dispose with an adjustment document, QR label', async ({ page }) => {
+test('asset lifecycle: repair request workflow, retire with an adjustment document, dispose, QR label', async ({ page }) => {
   await login(page, 'inventory.admin@example.com');
   await openAsset(page, 'UPS1K-0002');
   const code = (await page.locator('h1 .font-mono').textContent())!.trim();
   await expect(page.getByText('พร้อมใช้ (ในคลัง)').first()).toBeVisible();
   await expect(page.getByTestId('timeline-entry').first()).toContainText('รับเข้าคลัง');
 
-  // Send to repair: client validation first, then the API.
-  await page.getByRole('button', { name: 'ส่งซ่อม' }).click();
-  const repairDialog = page.getByRole('dialog', { name: 'ส่งซ่อม' });
-  await repairDialog.getByRole('button', { name: 'ส่งซ่อม' }).click();
-  await expect(repairDialog.getByText('ต้องมีอย่างน้อย 3 ตัวอักษร')).toBeVisible();
-  await repairDialog.getByLabel(/อาการเสีย/).fill('แบตเตอรี่เสื่อม สำรองไฟไม่ได้');
-  await repairDialog.getByLabel('ร้านซ่อม (ระบุเอง)').fill('ศูนย์ UPS พระราม 9');
-  await repairDialog.getByRole('button', { name: 'ส่งซ่อม' }).click();
-  await expect(repairDialog).toBeHidden();
-  await expect(page.getByText(/อยู่ระหว่างซ่อม \(RPR-\d{6}-\d{5}\)/)).toBeVisible();
-  await expect(page.getByRole('button', { name: 'จำหน่ายออก' })).toBeHidden();
-  await expect(page.getByTestId('timeline-entry').first()).toContainText('ส่งซ่อม');
+  // Report a repair from the asset page: client validation first, then the API.
+  await page.getByRole('link', { name: 'แจ้งซ่อม', exact: true }).click();
+  await expect(page).toHaveURL(/\/repairs\/new\?assetId=/);
+  await expect(page.getByTestId('repair-asset-card')).toContainText(code);
+  await page.getByRole('button', { name: 'ส่งใบแจ้งซ่อม' }).click();
+  await expect(page.getByText('ต้องมีอย่างน้อย 3 ตัวอักษร')).toBeVisible();
+  await page.getByLabel(/ประเภทปัญหา/).selectOption('POWER_FAILURE');
+  await page.getByLabel(/ความเร่งด่วน/).selectOption('HIGH');
+  await page.getByLabel(/อาการเสีย/).fill('แบตเตอรี่เสื่อม สำรองไฟไม่ได้');
+  await page.getByRole('button', { name: 'ส่งใบแจ้งซ่อม' }).click();
+  await expect(page).toHaveURL(/\/repairs\/[0-9a-f-]{36}$/);
+  await expect(page.locator('h1')).toContainText(/REP-\d{4}-\d{6}/);
+  await expect(page.locator('h1')).toContainText('แจ้งซ่อม');
+  await expect(page.locator('h1')).toContainText('ด่วน');
 
-  // Completed but broken -> DAMAGED.
-  await page.getByRole('button', { name: 'ซ่อมเสร็จ' }).click();
-  const complete = page.getByRole('dialog', { name: 'ซ่อมเสร็จ' });
-  await complete.getByLabel(/สภาพหลังซ่อม/).selectOption('BROKEN');
-  await expect(complete.getByText('สถานะหลังบันทึก: ชำรุด')).toBeVisible();
-  await complete.getByLabel('ผลการซ่อม').fill('บอร์ดชาร์จไหม้ ไม่คุ้มซ่อม');
+  // Workflow: receive and hand it to the technician, then start with an external shop.
+  await page.getByRole('button', { name: 'รับเรื่อง', exact: true }).click();
+  const receive = page.getByRole('dialog', { name: /^รับเรื่อง · REP-/ });
+  const technician = receive.getByLabel('ช่างผู้รับผิดชอบ');
+  await expect(technician.locator('option', { hasText: 'Chatchai Fix' })).toHaveCount(1);
+  await technician.selectOption((await technician.locator('option', { hasText: 'Chatchai Fix' }).getAttribute('value'))!);
+  await receive.getByRole('button', { name: 'รับเรื่อง' }).click();
+  await expect(receive).toBeHidden();
+  await expect(page.locator('h1')).toContainText('รับเรื่องแล้ว');
+
+  await page.getByRole('button', { name: 'เริ่มซ่อม', exact: true }).click();
+  const start = page.getByRole('dialog', { name: /^เริ่มซ่อม · REP-/ });
+  await start.getByLabel('ร้าน/ศูนย์ซ่อมภายนอก').fill('ศูนย์ UPS พระราม 9');
+  await start.getByRole('button', { name: 'เริ่มซ่อม' }).click();
+  await expect(start).toBeHidden();
+  await expect(page.locator('h1')).toContainText('กำลังซ่อม');
+
+  // A repair log with a replaced part (quantity only, no price).
+  await page.getByRole('button', { name: 'เพิ่มบันทึก' }).click();
+  const logForm = page.getByRole('form', { name: 'เพิ่มบันทึก' });
+  await logForm.getByLabel('สิ่งที่ตรวจพบ').fill('บอร์ดชาร์จไหม้');
+  await logForm.getByRole('button', { name: 'เพิ่มอะไหล่' }).click();
+  await logForm.getByTestId('part-0').getByLabel('ชื่ออะไหล่').fill('แบตเตอรี่ 12V 9Ah');
+  await logForm.getByTestId('part-0').getByLabel('จำนวน').fill('2');
+  await logForm.getByRole('button', { name: 'บันทึก' }).click();
+  await expect(page.getByTestId('repair-log').first()).toContainText('แบตเตอรี่ 12V 9Ah × 2');
+
+  // Completed, but not repairable: the asset goes back on the shelf as broken.
+  await page.getByRole('button', { name: 'ซ่อมเสร็จ', exact: true }).click();
+  const complete = page.getByRole('dialog', { name: /^ซ่อมเสร็จ · REP-/ });
+  await complete.getByLabel(/ผลการซ่อม/).first().selectOption('NOT_REPAIRED');
+  await complete.getByLabel(/รายละเอียดผลการซ่อม/).fill('บอร์ดชาร์จไหม้ ไม่คุ้มซ่อม');
   await complete.getByRole('button', { name: 'ซ่อมเสร็จ' }).click();
   await expect(complete).toBeHidden();
-  await expect(page.locator('h1').getByText('ชำรุด').first()).toBeVisible();
+  await page.getByRole('button', { name: 'ปิดงาน', exact: true }).click();
+  const closeDialog = page.getByRole('dialog', { name: /^ปิดงาน · REP-/ });
+  await expect(closeDialog).toContainText('ทรัพย์สินจะกลับเป็น "พร้อมใช้ (ในคลัง)"');
+  await closeDialog.getByRole('button', { name: 'ปิดงาน' }).click();
+  await expect(closeDialog).toBeHidden();
+  await expect(page.locator('h1')).toContainText('ปิดงาน');
+  await expect(page.getByTestId('repair-status-entry')).toHaveCount(5);
+
+  // Back to the asset: in stock, broken; retire it (ADJUSTMENT OUT) then dispose without stock.
+  await page.getByRole('link', { name: code }).click();
+  await expect(page.locator('h1')).toContainText('เสีย/ใช้งานไม่ได้');
   await page.getByRole('tab', { name: 'การซ่อม' }).click();
   await expect(page.getByText('บอร์ดชาร์จไหม้ ไม่คุ้มซ่อม').first()).toBeVisible();
+  await page.getByRole('button', { name: 'ปลดระวาง' }).click();
+  const retire = page.getByRole('dialog', { name: 'ปลดระวาง' });
+  await retire.getByLabel(/เหตุผลการปลดระวาง/).selectOption('UNREPAIRABLE');
+  await retire.getByLabel(/^เหตุผล/).last().fill('ซ่อมไม่คุ้ม รอจำหน่าย');
+  await retire.getByRole('button', { name: 'ปลดระวาง' }).click();
+  await expect(retire).toBeHidden();
+  await expect(page.locator('h1')).toContainText('ปลดระวาง');
+  await expect(page.getByRole('link', { name: 'แจ้งซ่อม', exact: true })).toBeHidden();
 
-  // Dispose: the code must be typed to confirm.
   await page.getByRole('button', { name: 'จำหน่ายออก' }).click();
   const dispose = page.getByRole('dialog', { name: 'จำหน่ายออก' });
   await dispose.getByLabel(/วิธีจำหน่าย/).selectOption('SOLD');
@@ -68,9 +114,10 @@ test('asset lifecycle: repair, broken, dispose with an adjustment document, QR l
   await dispose.getByRole('button', { name: 'ยืนยันจำหน่าย' }).click();
   await expect(dispose).toBeHidden();
   await expect(page.getByText('ทรัพย์สินนี้ถูกจำหน่ายแล้ว')).toBeVisible();
-  await expect(page.getByRole('button', { name: 'ส่งซ่อม' })).toBeHidden();
 
-  // The adjustment document is a normal stock document.
+  // The retirement posted a normal adjustment document (linked from the timeline).
+  await page.getByRole('tab', { name: 'ประวัติ' }).click();
+  await expect(page.getByTestId('timeline-entry').nth(1)).toContainText('ปลดระวาง');
   await page.getByRole('link', { name: /^ADJ-\d{6}-\d{5}$/ }).first().click();
   await expect(page).toHaveURL(/\/stock-transactions\/[0-9a-f-]{36}$/);
   await expect(page.getByText('ปรับปรุงยอด').first()).toBeVisible();
@@ -90,7 +137,7 @@ test('employee sees only the assets they hold', async ({ page }) => {
   await login(page, 'somchai@example.com');
   await goTo(page, 'จัดการครุภัณฑ์');
   await expect(page.getByText('ทรัพย์สินที่คุณถือครองอยู่')).toBeVisible();
-  await expect(await menuLink(page, 'งานแจ้งซ่อม')).toHaveCount(0);
+  await expect(await menuLink(page, 'งานแจ้งซ่อม')).toHaveCount(1);
   const rows = page.getByRole('table', { name: 'ทรัพย์สิน' }).getByRole('row');
   await expect(rows.filter({ hasText: 'DL5440-0001' })).toHaveCount(1);
   await expect(rows.filter({ hasText: 'P2425H-0001' })).toHaveCount(1);
@@ -98,8 +145,23 @@ test('employee sees only the assets they hold', async ({ page }) => {
 
   await rows.filter({ hasText: 'DL5440-0001' }).getByRole('link', { name: /^AST-/ }).click();
   await expect(page.getByText('เบิกใช้งาน').first()).toBeVisible();
-  await expect(page.getByRole('button', { name: 'ส่งซ่อม' })).toBeHidden();
   await expect(page.getByRole('button', { name: 'แก้ไข' })).toBeHidden();
+  await expect(page.getByRole('button', { name: 'ปลดระวาง' })).toBeHidden();
+
+  // They report their own device, then cancel while it is still new: it stays with them.
+  await page.getByRole('link', { name: 'แจ้งซ่อม', exact: true }).click();
+  await page.getByLabel(/อาการเสีย/).fill('จอกะพริบเป็นระยะ');
+  await page.getByLabel(/ประเภทปัญหา/).selectOption('DISPLAY_PROBLEM');
+  await page.getByRole('button', { name: 'ส่งใบแจ้งซ่อม' }).click();
+  await expect(page).toHaveURL(/\/repairs\/[0-9a-f-]{36}$/);
+  await expect(page.getByRole('button', { name: 'รับเรื่อง', exact: true })).toBeHidden();
+  await page.getByRole('button', { name: 'ยกเลิกใบแจ้งซ่อม' }).click();
+  const cancel = page.getByRole('dialog', { name: /^ยกเลิกใบแจ้งซ่อม · REP-/ });
+  await cancel.getByLabel(/เหตุผลที่ยกเลิก/).fill('รีสตาร์ทแล้วหาย');
+  await cancel.getByRole('button', { name: 'ยกเลิกใบแจ้งซ่อม' }).click();
+  await expect(cancel).toBeHidden();
+  await expect(page.locator('h1')).toContainText('ยกเลิก');
+  await expect(page.getByText('เบิกใช้งาน').first()).toBeVisible();
 });
 
 test('scanning: an asset QR or serial number opens the asset', async ({ page }) => {

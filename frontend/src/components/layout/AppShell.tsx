@@ -9,6 +9,7 @@ import { useI18n } from '@/i18n/I18nProvider';
 import type { Locale } from '@/i18n/messages';
 import { cn, initials } from '@/lib/utils';
 import { BrandMark } from './BrandMark';
+import { NotificationBell } from './NotificationBell';
 import { activeNav, visibleNav } from './nav';
 
 export function LanguageSwitch({ className }: { className?: string }) {
@@ -159,6 +160,7 @@ export function AppShell() {
               </ol>
             )}
           </nav>
+          <NotificationBell />
           <LanguageSwitch />
           <span className="hidden h-6 w-px bg-border sm:block" aria-hidden />
           <button

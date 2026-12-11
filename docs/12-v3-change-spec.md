@@ -45,7 +45,7 @@ V3 เปลี่ยนทิศทางของระบบจาก Phase 1
 | **V3-0** | เอกสารนี้ + guard test ห้ามข้อมูลการเงิน (DB, OpenAPI, ข้อความหน้าจอ) | ✅ |
 | **V3-A** | ลบราคา/ต้นทุน/มูลค่าทั้งระบบ (migration 0019, ledger แบบจำนวนอย่างเดียว, API, หน้าจอ, รายงาน, dashboard, seed, import/export) | ✅ |
 | **V3-B** | 7 บทบาท + permission ใหม่ + Sidebar 6 เมนู (ซ่อน Warehouse & Location ไว้ในหน้าที่เกี่ยวข้อง) | ✅ |
-| V3-C | Repair Management (schema 5 ตาราง, state machine, API, หน้าจอ, แจ้งเตือน, ย้ายข้อมูลซ่อมเดิม, สถานะครุภัณฑ์ใหม่) | ⏳ |
+| **V3-C** | Repair Management (schema 5 ตาราง, state machine, API, หน้าจอ, แจ้งเตือน, ย้ายข้อมูลซ่อมเดิม, สถานะครุภัณฑ์ใหม่) | ✅ |
 | V3-D | เลขเอกสารรายปี, Dashboard และรายงาน 26 รายการ | ⏳ |
 | V3-E | security/concurrency/load test, ops, เอกสาร 01–11, UAT ใหม่, เวอร์ชัน 2.0.0 | ⏳ |
 
@@ -56,8 +56,8 @@ V3 เปลี่ยนทิศทางของระบบจาก Phase 1
 | SUPER_ADMIN | ทุกสิทธิ์ (ล็อกไว้ ป้องกันล็อกตัวเองออก) | ALL |
 | INVENTORY_ADMIN | ทุกอย่างยกเว้นจัดการผู้ใช้/บทบาท/ตั้งค่า | ALL |
 | WAREHOUSE_STAFF | รับ เบิก คืน โอน ตรวจนับ ปรับยอด (ตามสิทธิ์คลัง) | ASSIGNED |
-| ASSET_OFFICER | ทะเบียนครุภัณฑ์ (`asset.manage`), เบิก/คืน/ย้ายครุภัณฑ์ (`asset.issue`), ส่งซ่อม, จำหน่าย, รายงาน | VIEW_ALL (ปฏิบัติงาน/ปรับยอดตามที่กำหนด) |
-| TECHNICIAN | ดูครุภัณฑ์, ส่งซ่อม/บันทึกผล (`asset.repair`) | VIEW_ALL |
+| ASSET_OFFICER | ทะเบียนครุภัณฑ์ (`asset.manage`), เบิก/คืน/ย้ายครุภัณฑ์ (`asset.issue`), แจ้งซ่อม/ดู/มอบหมาย/ปิดงาน (`repair.request/read/assign/close`), ปลดระวาง/จำหน่าย, รายงาน | VIEW_ALL (ปฏิบัติงาน/ปรับยอดตามที่กำหนด) |
+| TECHNICIAN | ดูครุภัณฑ์, รับงาน/ซ่อม/บันทึก/ปิดงาน (`repair.request/read/manage/close`) | VIEW_ALL |
 | EMPLOYEE | เบิกให้ตนเอง, ดูครุภัณฑ์ของตน | ASSIGNED |
 | VIEWER | ดูอย่างเดียว | VIEW_ALL |
 
@@ -66,10 +66,24 @@ V3 เปลี่ยนทิศทางของระบบจาก Phase 1
 | # | ประเด็น | สิ่งที่ทำ |
 |---|---|---|
 | B1 | เจ้าหน้าที่ครุภัณฑ์ "เบิกและคืนครุภัณฑ์" แต่ไม่ควรเบิกวัสดุทั่วไป | permission ใหม่ `asset.issue`: ใช้เส้น API เบิก/คืน/โอนเดิม แต่ทุกบรรทัดต้องเป็นครุภัณฑ์รายชิ้น ไม่งั้นตอบ `403 FORBIDDEN` (`reason: ASSET_ONLY`); รายการค้างคืนแสดงเฉพาะครุภัณฑ์ |
-| B2 | ช่างต้องรับงานซ่อมได้ทุกคลัง | การซ่อมไม่ขยับสต็อก จึงใช้สิทธิ์คลังระดับ "ดู" แทน "ปฏิบัติงาน" (มีผลกับทุกบทบาทที่มี `asset.repair`) |
+| B2 | ช่างต้องรับงานซ่อมได้ทุกคลัง | การซ่อมไม่ขยับสต็อก จึงใช้สิทธิ์คลังระดับ "ดู" แทน "ปฏิบัติงาน" (V3-C: ทุก permission `repair.*`) |
 | B3 | บทบาทใหม่ในฐานข้อมูลเดิม | bootstrap เพิ่ม system role ที่ยังไม่มี; migration `0020_v3_roles` เพิ่ม `asset.issue` ให้ INVENTORY_ADMIN ที่มีอยู่ |
 | B4 | ห้ามเมนูหลัก Warehouse & Location | Sidebar 6 เมนู: กลุ่ม "จัดการคลังสินค้า" และ "ผู้ใช้และการตั้งค่า" กางเมนูย่อยได้; หน้าคลังและตำแหน่งยังอยู่ครบ เข้าได้จากปุ่มบนหน้าสต็อกคงเหลือและจากกลุ่มตั้งค่า |
-| B5 | permission ของโมดูลแจ้งซ่อม (`repair.*`) | ยังไม่เพิ่มใน V3-B — มาพร้อม schema และ API ใน V3-C |
+| B5 | permission ของโมดูลแจ้งซ่อม (`repair.*`) | เพิ่มใน V3-C (ดูข้อ 4.1) แทน `asset.repair` เดิม |
+
+## 4.1 Repair Management (V3-C)
+
+| # | ประเด็น | สิ่งที่ทำ |
+|---|---|---|
+| C1 | ย้ายสถานะครุภัณฑ์เดิม (migration 0021) | `IN_REPAIR` → `UNDER_REPAIR`; `DAMAGED` → `IN_STOCK` + condition `DAMAGED`; `LOST` → `RETIRED` + `retirement_code = LOST` |
+| C2 | งานซ่อมเดิม (`asset_repairs`) | ย้ายเป็น `repair_requests` เลขใหม่ `REP-YYYY-######` เก็บเลข RPR ใน `legacy_no` พร้อมประวัติสถานะ 1 แถว; ค่าซ่อมไม่มีแล้ว (V3-A) |
+| C3 | สถานะใบแจ้งซ่อม ↔ สถานะครุภัณฑ์ | REPAIR_REQUESTED/RECEIVED → REPAIR_REQUESTED; UNDER_REPAIR → UNDER_REPAIR; WAITING_PARTS → WAITING_PARTS; COMPLETED+REPAIRED → REPAIRED; CLOSED / CANCELLED → กลับผู้ถือครองหรือชั้นวาง (ASSIGNED / IN_STOCK); trigger ตรวจให้ตรงกันเสมอ |
+| C4 | การแจ้งซ่อมไม่ขยับสต็อก | ไม่มี ledger; ครุภัณฑ์คงอยู่กับผู้ถือหรือ slot เดิม (balance ไม่เปลี่ยน) |
+| C5 | SLA | setting `repair.sla_hours` (URGENT 24, HIGH 72, NORMAL 168, LOW 336 ชั่วโมง) → `due_at`; ใบที่ active เลย `due_at` = overdue |
+| C6 | แจ้งเตือน | in-app: ใบใหม่ → ผู้มี `repair.assign`/`repair.manage` ที่เห็นคลังนั้น; มอบหมาย → ช่าง; ทุกการเปลี่ยนสถานะ → ผู้แจ้ง (+ ช่างที่รับงาน); ซ่อมเสร็จ → ผู้มี `repair.close` ด้วย; กระดิ่งบนหน้าเว็บ poll ทุก 60 วินาที |
+| C7 | โอนย้ายครุภัณฑ์ระหว่างซ่อม | ห้าม (`409 ASSET_IN_REPAIR`) ยกเว้นผู้มี `asset.override` พร้อม `overrideReason`; ฟอร์มโอนใช้ `availability?purpose=transfer` |
+| C8 | ปลดระวาง | `POST /assets/:id/retire` (IN_STOCK → RETIRED + ADJUSTMENT OUT); จำหน่ายจาก RETIRED ไม่สร้างเอกสารซ้ำ; ปรับยอดเหตุผล LOST → RETIRED/LOST |
+| C9 | แก้สถานะด้วยมือ | ตัด `POST /assets/:id/status`; สภาพแก้ผ่าน `PATCH /assets/:id` |
 
 ## 5. Guard tests (บังคับใช้ถาวรใน CI)
 

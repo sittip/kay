@@ -94,7 +94,7 @@ export const NAV: NavSection[] = [
     label: 'nav.main.repairs',
     icon: Wrench,
     single: true,
-    items: [{ to: '/repairs', label: 'nav.main.repairs', icon: Wrench, permissions: ['asset.read'] }],
+    items: [{ to: '/repairs', label: 'nav.main.repairs', icon: Wrench, permissions: ['repair.read', 'repair.request', 'repair.manage', 'repair.assign', 'repair.close'] }],
   },
   {
     key: 'reports',

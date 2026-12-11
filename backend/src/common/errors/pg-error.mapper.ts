@@ -25,7 +25,7 @@ const UNIQUE_CONSTRAINT_CODES: Record<string, ErrorCode> = {
   uq_asset_product_serial: 'DUPLICATE_SERIAL',
   stock_transactions_idempotency_key_key: 'IDEMPOTENCY_KEY_REUSED',
   assets_barcode_key: 'DUPLICATE_BARCODE',
-  uq_asset_open_repair: 'INVALID_ASSET_TRANSITION',
+  uq_repair_active_asset: 'REPAIR_ALREADY_OPEN',
   stock_transactions_reversal_of_id_key: 'ALREADY_REVERSED',
   uq_counts_open_scope: 'COUNT_SCOPE_BUSY',
   uq_asset_open_assignment: 'ASSET_NOT_AVAILABLE',

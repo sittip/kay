@@ -207,7 +207,7 @@ PostgreSQL error → API code ถูก map ใน `AllExceptionsFilter` (เช
 | Method | Path | Permission | หมายเหตุ |
 |---|---|---|---|
 | GET | `/inventory/balances` | `inventory.read` 🏭 | page/pageSize, filter: warehouseId, locationId (รวม subtree), productId, categoryId (รวมหมวดย่อย), itemType, search, includeZero |
-| GET | `/inventory/availability?productId=&warehouseId=` | `inventory.read` 🏭 | ยอดคงเหลือต่อ slot (เฉพาะ slot ที่เปิด) + assets `IN_STOCK` + `totalQuantity` — ใช้ในฟอร์มเบิก |
+| GET | `/inventory/availability?productId=&warehouseId=` | `inventory.read` 🏭 | ยอดคงเหลือต่อ slot (เฉพาะ slot ที่เปิด) + assets (`status`) + `totalQuantity`; `purpose=issue` (ค่าเริ่มต้น, IN_STOCK) หรือ `transfer` (+ REPAIRED และทรัพย์สินระหว่างซ่อมที่อยู่บน slot) |
 | GET | `/inventory/ledger` | `inventory.read` 🏭 | movement เรียง `entry_no DESC`, filter: warehouseId, productId, locationId, transactionType, dateFrom/To (เวลาไทย) |
 
 > ค้นหา "สินค้านี้อยู่ที่ไหน" ใช้ `/inventory/balances?search=` (ไม่มี endpoint `/inventory/search` แยก)
@@ -300,7 +300,8 @@ Idempotency-Key: 5f0c2c1e-8a4b-4b7e-9d1e-2f6a7c3b9e10
 ```
 - โอนระหว่าง slot ในคลังเดียวกัน: `fromWarehouseId = toWarehouseId`; ต้นทาง = ปลายทาง ⇒ `400`
 - ทั้งเอกสารอยู่ใน transaction เดียว — ล้มกลางทาง ไม่มีอะไรเปลี่ยน
-- asset ต้อง `IN_STOCK` หรือ `DAMAGED` ในคลังต้นทาง (ไม่ใช่ ⇒ `409 ASSET_NOT_AVAILABLE`); ประวัติ `TRANSFERRED`; audit `TRANSFER.POST`
+- asset ต้อง `IN_STOCK` หรือ `REPAIRED` ในคลังต้นทาง (ไม่ใช่ ⇒ `409 ASSET_NOT_AVAILABLE`); ประวัติ `TRANSFERRED`; audit `TRANSFER.POST`
+- V3-C: asset ระหว่างซ่อม (REPAIR_REQUESTED / UNDER_REPAIR / WAITING_PARTS) โอนได้เฉพาะผู้มี `asset.override` พร้อม `overrideReason` (≥ 3 ตัวอักษร, ระดับเอกสาร) ⇒ ไม่เช่นนั้น `409 ASSET_IN_REPAIR`; สถานะซ่อมไม่เปลี่ยน
 
 #### Return — `POST /returns` ✅ (Phase 8)
 
@@ -369,30 +370,60 @@ Idempotency-Key: 5f0c2c1e-8a4b-4b7e-9d1e-2f6a7c3b9e10
 
 > **การเคลื่อนไหวระหว่างนับ:** เมื่อบันทึกการนับบรรทัดใด ระบบอ่านยอด ณ ขณะนั้น (`FOR SHARE`) เก็บเป็น `book_qty`; ผลต่าง = `counted_qty − book_qty` และตอน post ปรับจากยอดปัจจุบันด้วยผลต่างนั้น (ไม่ต่ำกว่า 0 — note `CLAMPED_TO_ZERO`) — การเคลื่อนไหวก่อนหรือหลังการนับบรรทัดนั้นจึงไม่หายและไม่ถูกนับซ้ำ; asset ที่ย้ายระหว่างนับ ⇒ note `ASSET_MOVED`; สถานะเปลี่ยนตาม trigger ในฐานข้อมูล (`COUNT_INVALID_STATUS`)
 
-### 2.8 Assets ✅ (Phase 7)
+### 2.8 Assets ✅ (Phase 7, V3-C)
 
 | Method | Path | Permission | หมายเหตุ |
 |---|---|---|---|
-| GET | `/assets` | `asset.read` 🏭 / `asset.read.own` (เฉพาะที่ตนถือ) | page/pageSize/sort, filter: status, condition, productId, categoryId, itemType, warehouseId, locationId (subtree), holderId, departmentId, warranty (`ACTIVE/EXPIRING/EXPIRED/NONE`), mine, includeInactive (DISPOSED/LOST), search (code/serial/barcode/สินค้า/ผู้ถือ) |
-| GET | `/assets/stats?warehouseId=` | ↑ | จำนวนต่อสถานะ, ประกันใกล้หมด/หมด, งานซ่อมเปิด, เกินกำหนดคืน |
+| GET | `/assets` | `asset.read` 🏭 / `asset.read.own` (เฉพาะที่ตนถือ) | page/pageSize/sort, filter: status, condition, productId, categoryId, itemType, warehouseId, locationId (subtree), holderId, departmentId, warranty (`ACTIVE/EXPIRING/EXPIRED/NONE`), mine, includeInactive (RETIRED/DISPOSED), search (code/serial/barcode/สินค้า/ผู้ถือ) |
+| GET | `/assets/stats?warehouseId=` | ↑ | จำนวนต่อสถานะ (8 สถานะ V3), ประกันใกล้หมด/หมด, ทรัพย์สินในสถานะซ่อม, เกินกำหนดคืน |
 | GET | `/assets/lookup?code=` | ↑ | สแกน QR `AST:<code>` / asset code / barcode / serial → สูงสุด 10 รายการ |
-| GET | `/assets/:id` | ↑ (นอก scope = 404) | รายละเอียด + current assignment + open repair + เอกสารรับเข้า/จำหน่าย + `actions` ที่ผู้ใช้ทำได้; `ETag` |
-| PATCH | `/assets/:id` | `asset.manage` 🏭 operate | barcode, purchaseDate, warrantyStart/End, notes (ไม่ใช่สถานะ/ตำแหน่ง); `If-Match` → 412; barcode ซ้ำ 409 |
+| GET | `/assets/:id` | ↑ (นอก scope = 404) | รายละเอียด + current assignment + `activeRepair` + ข้อมูลปลดระวาง (`retiredAt/retirementCode/retirementNote`) + เอกสารรับเข้า/จำหน่าย + `actions {edit, repair, retire, dispose}`; `ETag` |
+| PATCH | `/assets/:id` | `asset.manage` 🏭 operate | barcode, condition, purchaseDate, warrantyStart/End, notes (ไม่ใช่สถานะ/ตำแหน่ง); `If-Match` → 412; barcode ซ้ำ 409 |
 | GET | `/assets/:id/history` | ↑ | timeline จาก `asset_history` (ใหม่สุดก่อน, `limit` ≤ 500) |
 | GET | `/assets/:id/assignments` | ↑ | ผู้ถือครองทั้งหมด + เอกสารเบิก/คืน + overdue |
-| GET | `/assets/:id/repairs` | ↑ | ประวัติการซ่อม |
-| POST | `/assets/:id/repairs` | `asset.repair` 🏭 operate | `{problem, vendorName?, supplierId?, isWarrantyClaim?}` IN_STOCK/DAMAGED → IN_REPAIR (ไม่เกิด ledger) → `201 RepairDto` |
-| POST | `/assets/:id/status` | `asset.manage` 🏭 operate | `{status: IN_STOCK|DAMAGED, condition?, reason}` ไม่กระทบยอด; LOST ทำผ่าน `/adjustments` (Phase 8) |
-| POST | `/assets/:id/dispose` | `asset.dispose` 🏭 adjust | `{method: SOLD|SCRAPPED|DONATED|WRITTEN_OFF, value?, reason}` + `Idempotency-Key` → DISPOSED + ADJUSTMENT OUT → `201 {asset, transactionId, transactionNo}` (replay `200`) |
-| GET | `/repairs` | `asset.read` 🏭 | filter: open, status, warehouseId, assetId, search |
-| PATCH | `/repairs/:id/complete` | `asset.repair` 🏭 operate | `{conditionAfter, cost?, result?}` → IN_STOCK หรือ DAMAGED (DAMAGED/BROKEN) |
-| PATCH | `/repairs/:id/cancel` | `asset.repair` 🏭 operate | `{reason}` → สถานะก่อนส่งซ่อม |
+| GET | `/assets/:id/repairs` | ↑ | ใบแจ้งซ่อมของทรัพย์สิน (`RepairSummaryDto[]`, ใหม่สุดก่อน) |
+| POST | `/assets/:id/retire` | `asset.dispose` 🏭 adjust | `{code: UNREPAIRABLE|OBSOLETE|LOST|OTHER, reason, note?}` + `Idempotency-Key`; IN_STOCK → RETIRED + ADJUSTMENT OUT → `201 {asset, transactionId, transactionNo}` (replay `200`) |
+| POST | `/assets/:id/dispose` | `asset.dispose` 🏭 adjust | `{method: SOLD|SCRAPPED|DONATED|WRITTEN_OFF, reason}` + `Idempotency-Key`; IN_STOCK → ADJUSTMENT OUT, RETIRED → ไม่มีเอกสาร (`transactionId/No = null`) → DISPOSED (replay `200`) |
 
-ข้อผิดพลาด: `409 INVALID_ASSET_TRANSITION` (`details.from/to`), `409 REPAIR_NOT_OPEN`, `409 ASSET_NOT_AVAILABLE` (เบิก asset ที่ไม่ใช่ IN_STOCK)
+V3 ตัด `POST /assets/:id/status` และ `POST /assets/:id/repairs` ออก: สภาพแก้ผ่าน `PATCH`, การซ่อมทั้งหมดอยู่ที่ `/repairs` (2.8.1)
+
+ข้อผิดพลาด: `409 INVALID_ASSET_TRANSITION` (`details.from/to`), `409 ASSET_NOT_AVAILABLE` (เบิก asset ที่ไม่ใช่ IN_STOCK), `409 ASSET_IN_REPAIR` (โอนย้ายทรัพย์สินระหว่างซ่อมโดยไม่มี override)
 
 **ป้าย QR ทรัพย์สิน:** สร้างและพิมพ์ที่ frontend (`/assets/labels?ids=…`, A4 3 คอลัมน์, สูงสุด 60 ป้าย) เหมือนป้ายตำแหน่ง — ไม่มี endpoint PNG ฝั่ง server; ปุ่ม **สแกน** รับ `AST:` และ serial ด้วย
 
 > การจ่าย/คืน asset ทำผ่าน `/stock-out` และ `/returns` เท่านั้น เพื่อให้ ledger และ assignment ตรงกันเสมอ
+
+### 2.8.1 Repair Management ✅ (V3-C)
+
+ผู้เห็นใบแจ้งซ่อม: `repair.read` = ทุกใบของคลังที่ดูได้; ทุกคน = ใบที่ตนแจ้งหรือได้รับมอบหมาย (นอกขอบเขต = 404). การซ่อมไม่ขยับสต็อก จึงใช้สิทธิ์คลังระดับ "ดู"
+
+| Method | Path | Permission | หมายเหตุ |
+|---|---|---|---|
+| GET | `/repairs` | `repair.*` ใดก็ได้ | page/pageSize/sort (`reportedAt, repairNo, priority, dueAt, status, completedAt`), filter: status, active, overdue, mine, assignedToMe, priority, problemType, warehouseId, assetId, technicianId, search |
+| GET | `/repairs/stats?warehouseId=` | `repair.read` | จำนวนต่อสถานะ, เกินกำหนด, ชั่วโมงเฉลี่ยจนซ่อมเสร็จ, ทรัพย์สินที่ซ่อมบ่อย 10 อันดับ |
+| GET | `/repairs/technicians?search=&warehouseId=` | `repair.assign` / `repair.manage` | ผู้ใช้ที่มี `repair.manage` พร้อมจำนวนงานค้าง |
+| POST | `/repairs` | `repair.request` | `{assetId, problemType, priority?, problemDetail}` → `201 RepairDetailDto` (`REP-YYYY-######`, `dueAt` ตาม SLA); ผู้ถือครองหรือเจ้าหน้าที่ที่ดูคลังได้ |
+| GET | `/repairs/:id` | ↑ | รายละเอียด + `statusHistory` + `logs` (อะไหล่) + `actions` + ผู้ถือครองของทรัพย์สิน; `ETag` |
+| POST | `/repairs/:id/receive` | `repair.manage` / `repair.assign` | `{technicianId?, remark?}` REPAIR_REQUESTED → RECEIVED (ช่างรับเองถ้าไม่ระบุ) |
+| POST | `/repairs/:id/assign` | `repair.assign` | `{technicianId, remark?}` ระหว่างที่ยัง active |
+| POST | `/repairs/:id/start` | `repair.manage` | `{vendorName?, supplierId?, isWarrantyClaim?, remark?}` RECEIVED / WAITING_PARTS → UNDER_REPAIR |
+| POST | `/repairs/:id/wait-parts` | `repair.manage` | UNDER_REPAIR → WAITING_PARTS |
+| POST | `/repairs/:id/complete` | `repair.manage` | `{outcome: REPAIRED|NOT_REPAIRED, conditionAfter, result, remark?}` → COMPLETED |
+| POST | `/repairs/:id/close` | `repair.close` | COMPLETED → CLOSED (ทรัพย์สินกลับผู้ถือครอง / ชั้นวาง) |
+| POST | `/repairs/:id/cancel` | `repair.manage` / `repair.assign` / ผู้แจ้ง (เฉพาะ REPAIR_REQUESTED) | `{reason}` → CANCELLED |
+| POST | `/repairs/:id/logs` | `repair.manage` | `{inspectedAt?, findings?, actionTaken?, result?, remarks?, parts?: [{partName, quantity > 0, unit?, productId?}]}` (≤ 50 อะไหล่, ไม่มีราคา) → `201` |
+| GET / POST / DELETE | `/repairs/:id/attachments` (+ `/upload-url`, `/:attachmentId`) | อ่าน: ผู้เห็นใบ; เขียน: ช่าง/ผู้มอบหมาย/ผู้แจ้ง ระหว่างยังไม่ปิด | signed upload แบบเดียวกับเอกสารสต็อก + `tag: BEFORE|AFTER` |
+
+ข้อผิดพลาด: `409 REPAIR_ALREADY_OPEN` (มีใบที่ยัง active), `409 REPAIR_INVALID_STATUS` (`details.repairNo/status`), `409 INVALID_ASSET_TRANSITION`, `422` อะไหล่จำนวน ≤ 0 จากฐานข้อมูล
+
+### 2.8.2 Notifications ✅ (V3-C, in-app)
+
+| Method | Path | หมายเหตุ |
+|---|---|---|
+| GET | `/notifications?unread=&page=&pageSize=` | ของผู้ใช้ปัจจุบัน ใหม่สุดก่อน |
+| GET | `/notifications/unread-count` | `{unread}` — หน้าเว็บ poll ทุก 60 วินาที |
+| POST | `/notifications/:id/read` | `200 NotificationDto` (ของคนอื่น = 404) |
+| POST | `/notifications/read-all` | `204` |
 
 ### 2.9 Attachments
 
@@ -472,7 +503,8 @@ stock.in.create  stock.out.create  stock.out.self
 stock.transfer.create  stock.return.create
 stock.adjust.create  stock.reverse
 stock.count.manage  stock.count.post
-asset.read  asset.read.own  asset.manage  asset.repair  asset.dispose
+asset.read  asset.read.own  asset.manage  asset.issue  asset.dispose  asset.override
+repair.request  repair.read  repair.manage  repair.assign  repair.close
 dashboard.read  report.read  report.export
 ```
 

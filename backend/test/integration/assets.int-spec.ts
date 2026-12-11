@@ -1,13 +1,14 @@
 // File: backend/test/integration/assets.int-spec.ts
 // Asset management through the real HTTP pipeline: list / stats / lookup / detail scoping
-// (asset.read vs asset.read.own), editing with If-Match, repairs (send / complete / cancel),
-// manual status changes, disposal (ADJUSTMENT OUT, idempotent), every state-machine transition
-// against the database trigger, and races: concurrent issue of one asset, issue vs repair vs
-// dispose, concurrent completion of one repair. Stock invariants are checked after every test.
+// (asset.read vs asset.read.own), editing with If-Match (condition included), retirement and disposal
+// (ADJUSTMENT OUT, idempotent; a retired asset is disposed without stock), every V3 state-machine
+// transition against the database trigger, and races: concurrent issue of one asset, issue vs repair
+// request vs dispose. The repair workflow itself: repairs.int-spec.ts. Stock invariants are checked
+// after every test.
 import { randomUUID } from 'node:crypto';
 import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
-import { ASSET_STATUSES, canTransition, type AssetStatus } from '../../src/modules/assets/asset-rules';
+import { ASSET_STATUSES, canTransition, isInRepair, type AssetStatus } from '../../src/modules/assets/asset-rules';
 import { DatabaseService, TxClient } from '../../src/database/database.service';
 import { checkIntegrity } from '../../src/database/integrity';
 import { SEED_ADMIN_EMAIL } from '../../src/database/seeds/data/users';
@@ -72,12 +73,13 @@ describe('HTTP: asset management', () => {
       .set(await as(email))
       .set('Idempotency-Key', key)
       .send({ warehouseId: hq, requesterId, purpose: 'ใช้งาน', lines: [{ productId: notebook, assetId }] });
-  const sendRepair = async (assetId: string, email = ADMIN, body: Body = { problem: 'เปิดไม่ติด' }) =>
-    http().post(`/api/v1/assets/${assetId}/repairs`).set(await as(email)).send(body);
-  const completeRepair = async (repairId: string, body: Body, email = ADMIN) =>
-    http().patch(`/api/v1/repairs/${repairId}/complete`).set(await as(email)).send(body);
-  const changeStatus = async (assetId: string, body: Body, email = ADMIN) =>
-    http().post(`/api/v1/assets/${assetId}/status`).set(await as(email)).send(body);
+  const sendRepair = async (assetId: string, email = ADMIN, body: Body = {}) =>
+    http()
+      .post('/api/v1/repairs')
+      .set(await as(email))
+      .send({ assetId, problemType: 'HARDWARE_FAILURE', problemDetail: 'เปิดไม่ติด', ...body });
+  const retire = async (assetId: string, body: Body, email = ADMIN, key = randomUUID()) =>
+    http().post(`/api/v1/assets/${assetId}/retire`).set(await as(email)).set('Idempotency-Key', key).send(body);
   const dispose = async (assetId: string, body: Body, email = ADMIN, key = randomUUID()) =>
     http().post(`/api/v1/assets/${assetId}/dispose`).set(await as(email)).set('Idempotency-Key', key).send(body);
 
@@ -138,8 +140,8 @@ describe('HTTP: asset management', () => {
         holderId: null,
         warrantyState: 'ACTIVE',
         currentAssignment: null,
-        openRepair: null,
-        actions: { edit: true, repair: true, completeRepair: false, markDamaged: true, markInStock: false, dispose: true },
+        activeRepair: null,
+        actions: { edit: true, repair: true, retire: true, dispose: true },
       });
       expect(detail.body.assetCode).toMatch(/^AST-\d{6}$/);
       expect(detail.body.qrCode).toBe(`AST:${detail.body.assetCode}`);
@@ -185,20 +187,24 @@ describe('HTTP: asset management', () => {
       const detail = await http().get(`/api/v1/assets/${held}`).set(await as(EMPLOYEE)).then(status(200));
       expect(detail.body).toMatchObject({ status: 'ASSIGNED', holderId: somchai, locationId: null });
       expect(detail.body.currentAssignment).toMatchObject({ assigneeId: somchai, returnedAt: null, overdue: false });
-      expect(detail.body.actions).toEqual({ edit: false, repair: false, completeRepair: false, markDamaged: false, markInStock: false, dispose: false });
+      // The holder may report their device for repair, nothing else.
+      expect(detail.body.actions).toEqual({ edit: false, repair: true, retire: false, dispose: false });
 
       await http().get(`/api/v1/assets/${other}`).set(await as(EMPLOYEE)).then(status(404));
       await http().get(`/api/v1/assets/${other}/history`).set(await as(EMPLOYEE)).then(status(404));
       const lookup = await http().get('/api/v1/assets/lookup').query({ code: other }).set(await as(EMPLOYEE)).then(status(200));
       expect(lookup.body).toEqual([]);
-      await http().get('/api/v1/repairs').set(await as(EMPLOYEE)).then(status(403));
+      // Employees see only their own repair requests (none yet).
+      const ownRepairs = await http().get('/api/v1/repairs').set(await as(EMPLOYEE)).then(status(200));
+      expect(ownRepairs.body.meta.total).toBe(0);
+      await sendRepair(other, EMPLOYEE).then(status(404)); // not theirs
 
       // staff of Chiang Mai cannot see Bangkok assets at all.
       await http().get(`/api/v1/assets/${other}`).set(await as(STAFF_CNX)).then(status(404));
       await sendRepair(other, STAFF_CNX).then(status(404));
       // viewer reads everything but changes nothing.
       await http().get(`/api/v1/assets/${other}`).set(await as(VIEWER)).then(status(200));
-      await sendRepair(other, VIEWER).then(status(403));
+      await sendRepair(other, VIEWER).then(status(403)); // no repair.request
       await http().patch(`/api/v1/assets/${other}`).set(await as(VIEWER)).send({ notes: 'x' }).then(status(403));
 
       const assignments = await http().get(`/api/v1/assets/${held}/assignments`).set(await as(ADMIN)).then(status(200));
@@ -240,104 +246,63 @@ describe('HTTP: asset management', () => {
     });
   });
 
-  // --- repairs --------------------------------------------------------------------------------------
+  // --- condition and retirement ---------------------------------------------------------------------
 
-  describe('repairs', () => {
-    it('sends to repair, blocks issuing, completes as damaged, repairs again and returns to stock', async () => {
+  describe('condition and retirement', () => {
+    it('edits the condition without changing the status', async () => {
+      const [a] = await receive(1);
+      const res = await http().patch(`/api/v1/assets/${a}`).set(await as(INV_ADMIN)).send({ condition: 'DAMAGED' }).then(status(200));
+      expect(res.body).toMatchObject({ status: 'IN_STOCK', condition: 'DAMAGED' });
+      await http().patch(`/api/v1/assets/${a}`).set(await as(INV_ADMIN)).send({ condition: 'MELTED' }).then(status(400));
+      await http().post(`/api/v1/assets/${a}/status`).set(await as(ADMIN)).send({ status: 'DAMAGED', reason: 'ตกพื้น' }).then(status(404));
+    });
+
+    it('retires an asset with an ADJUSTMENT OUT, then disposes it without stock, idempotently', async () => {
       const [a] = await receive(1);
       const qtyBefore = await balanceQty();
+      const key = randomUUID();
+      const res = await retire(a, { code: 'UNREPAIRABLE', reason: 'เมนบอร์ดเสีย ซ่อมไม่คุ้ม', note: 'รอจำหน่าย' }, INV_ADMIN, key).then(status(201));
+      expect(res.body.transactionNo).toMatch(/^ADJ-\d{6}-\d{5}$/);
+      expect(res.body.asset).toMatchObject({
+        status: 'RETIRED',
+        locationId: null,
+        retirementCode: 'UNREPAIRABLE',
+        actions: { edit: true, repair: false, retire: false, dispose: true },
+      });
+      expect(res.body.asset.retiredAt).not.toBeNull();
+      expect(Number(await balanceQty())).toBe(Number(qtyBefore) - 1);
+      const adj = await one<{ reason_code: string }>(`SELECT reason_code FROM stock_adjustments WHERE asset_id = $1`, [a]);
+      expect(adj.reason_code).toBe('DAMAGED');
+      const replay = await retire(a, { code: 'UNREPAIRABLE', reason: 'เมนบอร์ดเสีย ซ่อมไม่คุ้ม', note: 'รอจำหน่าย' }, INV_ADMIN, key).then(status(200));
+      expect(replay.body.transactionId).toBe(res.body.transactionId);
+      const twice = await retire(a, { code: 'OBSOLETE', reason: 'ตกรุ่น' }).then(status(409));
+      expect(twice.body.code).toBe('INVALID_ASSET_TRANSITION');
+      await sendRepair(a).then(status(409));
+      const hidden = await http().get('/api/v1/assets').query({ search: res.body.asset.serialNumber }).set(await as(ADMIN)).then(status(200));
+      expect(hidden.body.meta.total).toBe(0);
 
-      const sent = await sendRepair(a, STAFF_BKK, { problem: 'จอไม่ติด', supplierId: supplier, isWarrantyClaim: true }).then(status(201));
-      expect(sent.body).toMatchObject({ status: 'OPEN', assetId: a, statusBefore: 'IN_STOCK', isWarrantyClaim: true, supplierId: supplier });
-      expect(sent.body.repairNo).toMatch(/^RPR-\d{6}-\d{5}$/);
-      expect(await assetRow(a)).toMatchObject({ status: 'IN_REPAIR', location_id: slot });
-      expect(await balanceQty()).toBe(qtyBefore); // still on the books of its slot
-
-      const avail = await http().get('/api/v1/inventory/availability').query({ productId: notebook, warehouseId: hq }).set(await as(ADMIN)).then(status(200));
-      expect(avail.body.assets.map((x: Body) => x.id)).not.toContain(a);
-      const blocked = await issue(a, somchai).then(status(409));
-      expect(blocked.body.code).toBe('ASSET_NOT_AVAILABLE');
-      const again = await sendRepair(a).then(status(409));
-      expect(again.body.code).toBe('INVALID_ASSET_TRANSITION');
-      const dispose1 = await dispose(a, { method: 'SCRAPPED', reason: 'ซ่อมไม่ได้' }).then(status(409));
-      expect(dispose1.body.code).toBe('INVALID_ASSET_TRANSITION');
-
-      const detail = await http().get(`/api/v1/assets/${a}`).set(await as(STAFF_BKK)).then(status(200));
-      expect(detail.body.openRepair).toMatchObject({ id: sent.body.id });
-      expect(detail.body.actions).toMatchObject({ repair: false, completeRepair: true, dispose: false });
-
-      const broken = await completeRepair(sent.body.id, { conditionAfter: 'BROKEN', result: 'เมนบอร์ดเสีย' }, STAFF_BKK).then(status(200));
-      expect(broken.body).toMatchObject({ status: 'COMPLETED', conditionAfter: 'BROKEN', result: 'เมนบอร์ดเสีย' });
-      expect(await assetRow(a)).toMatchObject({ status: 'DAMAGED', condition: 'BROKEN' });
-      const closed = await completeRepair(sent.body.id, { conditionAfter: 'GOOD' }).then(status(409));
-      expect(closed.body.code).toBe('REPAIR_NOT_OPEN');
-
-      const second = await sendRepair(a).then(status(201));
-      expect(second.body.statusBefore).toBe('DAMAGED');
-      await completeRepair(second.body.id, { conditionAfter: 'GOOD' }).then(status(200));
-      expect(await assetRow(a)).toMatchObject({ status: 'IN_STOCK', condition: 'GOOD' });
-
-      const repairs = await http().get(`/api/v1/assets/${a}/repairs`).set(await as(ADMIN)).then(status(200));
-      expect(repairs.body.map((r: Body) => r.id)).toEqual([second.body.id, sent.body.id]);
-      const listed = await http().get('/api/v1/repairs').query({ assetId: a }).set(await as(VIEWER)).then(status(200));
-      expect(listed.body.meta.total).toBe(2);
-
+      const disposeKey = randomUUID();
+      const disposed = await dispose(a, { method: 'SCRAPPED', reason: 'ทำลายซาก' }, INV_ADMIN, disposeKey).then(status(201));
+      expect(disposed.body).toMatchObject({ transactionId: null, transactionNo: null, asset: { status: 'DISPOSED', retirementCode: 'UNREPAIRABLE' } });
+      expect(Number(await balanceQty())).toBe(Number(qtyBefore) - 1); // no second stock movement
+      const again = await dispose(a, { method: 'SCRAPPED', reason: 'ทำลายซาก' }, INV_ADMIN, disposeKey).then(status(200));
+      expect(again.headers['idempotent-replay']).toBe('true');
       const history = await http().get(`/api/v1/assets/${a}/history`).set(await as(ADMIN)).then(status(200));
       expect(history.body.map((h: Body) => `${h.eventType}:${h.fromStatus ?? ''}>${h.toStatus ?? ''}`)).toEqual([
-        'REPAIR_COMPLETED:IN_REPAIR>IN_STOCK',
-        'REPAIR_SENT:DAMAGED>IN_REPAIR',
-        'REPAIR_COMPLETED:IN_REPAIR>DAMAGED',
-        'REPAIR_SENT:IN_STOCK>IN_REPAIR',
+        'DISPOSED:RETIRED>DISPOSED',
+        'RETIRED:IN_STOCK>RETIRED',
         'RECEIVED:>IN_STOCK',
       ]);
-      expect(history.body[1].repairNo).toBe(second.body.repairNo);
-
-      await issue(a, somchai).then(status(201)); // usable again
     });
 
-    it('cancels a repair back to the previous status', async () => {
-      const [a] = await receive(1);
-      await changeStatus(a, { status: 'DAMAGED', reason: 'ตกพื้น' }).then(status(200));
-      const sent = await sendRepair(a).then(status(201));
-      const cancelled = await http().patch(`/api/v1/repairs/${sent.body.id}/cancel`).set(await as(ADMIN)).send({ reason: 'ส่งผิดเครื่อง' }).then(status(200));
-      expect(cancelled.body).toMatchObject({ status: 'CANCELLED', result: 'ส่งผิดเครื่อง' });
-      expect(await assetRow(a)).toMatchObject({ status: 'DAMAGED' });
-      await http().patch(`/api/v1/repairs/${sent.body.id}/cancel`).set(await as(ADMIN)).send({ reason: 'อีกครั้ง' }).then(status(409));
-      await http().patch(`/api/v1/repairs/${randomUUID()}/cancel`).set(await as(ADMIN)).send({ reason: 'ไม่มี' }).then(status(404));
-    });
-
-    it('validates repair requests', async () => {
-      const [a] = await receive(1);
-      const bad = await sendRepair(a, ADMIN, { problem: 'x' }).then(status(400));
-      expect(bad.body.code).toBe('VALIDATION_ERROR');
-      await sendRepair(randomUUID()).then(status(404));
-      const missingSupplier = await sendRepair(a, ADMIN, { problem: 'พัง', supplierId: randomUUID() }).then(status(400));
-      expect(missingSupplier.body.details[0].field).toBe('supplierId');
-      expect(await assetRow(a)).toMatchObject({ status: 'IN_STOCK' });
-    });
-  });
-
-  // --- manual status --------------------------------------------------------------------------------
-
-  describe('manual status', () => {
-    it('moves IN_STOCK <-> DAMAGED only, with matching conditions', async () => {
-      const [a] = await receive(1);
-      const damaged = await changeStatus(a, { status: 'DAMAGED', reason: 'จอแตก' }).then(status(200));
-      expect(damaged.body).toMatchObject({ status: 'DAMAGED', condition: 'DAMAGED', actions: { markInStock: true, markDamaged: false, repair: true } });
-      const twice = await changeStatus(a, { status: 'DAMAGED', reason: 'จอแตก' }).then(status(409));
-      expect(twice.body.code).toBe('INVALID_ASSET_TRANSITION');
-      const mismatch = await changeStatus(a, { status: 'IN_STOCK', condition: 'BROKEN', reason: 'ซ่อมเอง' }).then(status(400));
-      expect(mismatch.body.details[0].field).toBe('condition');
-      await changeStatus(a, { status: 'IN_STOCK', condition: 'FAIR', reason: 'ตรวจแล้วใช้ได้' }).then(status(200));
-      expect(await assetRow(a)).toMatchObject({ status: 'IN_STOCK', condition: 'FAIR' });
-      await changeStatus(a, { status: 'LOST', reason: 'หาไม่เจอ' }).then(status(400));
-      await changeStatus(a, { status: 'DAMAGED', reason: 'x' }).then(status(400)); // reason too short
-      await changeStatus(a, { status: 'DAMAGED', reason: 'ตกพื้น' }, STAFF_BKK).then(status(403)); // no asset.manage
-
-      const [held] = await receive(1);
+    it('refuses retirement of assigned assets and without asset.dispose', async () => {
+      const [a, held] = await receive(2);
       await issue(held, somchai).then(status(201));
-      const assigned = await changeStatus(held, { status: 'DAMAGED', reason: 'แจ้งเสีย' }).then(status(409));
+      const assigned = await retire(held, { code: 'LOST', reason: 'หาย' }).then(status(409));
       expect(assigned.body.code).toBe('INVALID_ASSET_TRANSITION');
+      await retire(a, { code: 'LOST', reason: 'หาย' }, STAFF_BKK).then(status(403));
+      await retire(a, { code: 'BROKEN', reason: 'หาย' }).then(status(400));
+      expect(await assetRow(a)).toMatchObject({ status: 'IN_STOCK' });
     });
   });
 
@@ -346,7 +311,7 @@ describe('HTTP: asset management', () => {
   describe('dispose', () => {
     it('posts an ADJUSTMENT OUT, removes the asset from its slot and replays idempotently', async () => {
       const [a] = await receive(1);
-      await changeStatus(a, { status: 'DAMAGED', condition: 'BROKEN', reason: 'น้ำหก' }).then(status(200));
+      await http().patch(`/api/v1/assets/${a}`).set(await as(ADMIN)).send({ condition: 'BROKEN' }).then(status(200));
       const qtyBefore = await balanceQty();
       const key = randomUUID();
 
@@ -359,7 +324,7 @@ describe('HTTP: asset management', () => {
         disposalMethod: 'SOLD',
         disposalReason: 'ขายซาก',
         disposalTransactionId: res.body.transactionId,
-        actions: { edit: false, repair: false, dispose: false },
+        actions: { edit: false, repair: false, retire: false, dispose: false },
       });
       expect(Number(await balanceQty())).toBe(Number(qtyBefore) - 1);
 
@@ -379,7 +344,6 @@ describe('HTTP: asset management', () => {
       expect(reused.body.code).toBe('IDEMPOTENCY_KEY_REUSED');
       const again = await dispose(a, { method: 'SCRAPPED', reason: 'ทิ้ง' }).then(status(409));
       expect(again.body.code).toBe('INVALID_ASSET_TRANSITION');
-      await changeStatus(a, { status: 'IN_STOCK', reason: 'กู้คืน' }).then(status(409));
       await http().patch(`/api/v1/assets/${a}`).set(await as(ADMIN)).send({ notes: 'x' }).then(status(409));
 
       const docs = await one<{ n: number }>(`SELECT count(*)::int AS n FROM stock_transactions WHERE idempotency_key = $1`, [key]);
@@ -412,13 +376,13 @@ describe('HTTP: asset management', () => {
       const place = (c: TxClient, s: AssetStatus) => {
         switch (s) {
           case 'ASSIGNED':
-            return c.query(`UPDATE assets SET status = 'ASSIGNED', location_id = NULL, current_holder_id = $2, disposed_at = NULL WHERE id = $1`, [a, somchai]);
-          case 'LOST':
-            return c.query(`UPDATE assets SET status = 'LOST', location_id = NULL, current_holder_id = NULL, disposed_at = NULL WHERE id = $1`, [a]);
+            return c.query(`UPDATE assets SET status = 'ASSIGNED', location_id = NULL, current_holder_id = $2, disposed_at = NULL, retired_at = NULL, retirement_code = NULL WHERE id = $1`, [a, somchai]);
+          case 'RETIRED':
+            return c.query(`UPDATE assets SET status = 'RETIRED', location_id = NULL, current_holder_id = NULL, disposed_at = NULL, retired_at = now(), retirement_code = 'LOST' WHERE id = $1`, [a]);
           case 'DISPOSED':
-            return c.query(`UPDATE assets SET status = 'DISPOSED', location_id = NULL, current_holder_id = NULL, disposed_at = now() WHERE id = $1`, [a]);
+            return c.query(`UPDATE assets SET status = 'DISPOSED', location_id = NULL, current_holder_id = NULL, disposed_at = now(), retired_at = NULL, retirement_code = NULL WHERE id = $1`, [a]);
           default:
-            return c.query(`UPDATE assets SET status = $2, location_id = $3, current_holder_id = NULL, disposed_at = NULL WHERE id = $1`, [a, s, slot]);
+            return c.query(`UPDATE assets SET status = $2, location_id = $3, current_holder_id = NULL, disposed_at = NULL, retired_at = NULL, retirement_code = NULL WHERE id = $1`, [a, s, slot]);
         }
       };
 
@@ -432,8 +396,19 @@ describe('HTTP: asset management', () => {
               await c.query(`SET LOCAL session_replication_role = replica`); // set up the start state without triggers
               await place(c, from);
               await c.query(`SET LOCAL session_replication_role = origin`);
-              if (to === 'IN_REPAIR') {
-                await c.query(`INSERT INTO asset_repairs(repair_no, asset_id, problem, created_by) VALUES ($1, $2, 'test', $3)`, [`T-${from}`, a, admin]);
+              // Repair statuses need a request that is still going on (UNDER_REPAIR here), leaving them
+              // for service needs none: the request is then COMPLETED.
+              const repairStatus = isInRepair(to) ? 'UNDER_REPAIR' : isInRepair(from) ? 'COMPLETED' : null;
+              if (repairStatus) {
+                await c.query(
+                  `INSERT INTO repair_requests(repair_no, asset_id, reporter_id, problem_detail, status, asset_status_before, due_at,
+                                               completed_at, outcome, condition_after)
+                   VALUES ($1, $2, $3, 'test', $4::repair_request_status, 'IN_STOCK', now() + interval '1 day',
+                           CASE WHEN $4::text = 'COMPLETED' THEN now() END,
+                           CASE WHEN $4::text = 'COMPLETED' THEN 'REPAIRED'::repair_outcome END,
+                           CASE WHEN $4::text = 'COMPLETED' THEN 'GOOD'::asset_condition END)`,
+                  [`T-${from}-${to}`, a, admin, repairStatus],
+                );
               }
               await place(c, to);
               results.push(`${from}->${to}:ok`);
@@ -450,14 +425,14 @@ describe('HTTP: asset management', () => {
         ASSET_STATUSES.filter((to) => to !== from).map((to) => `${from}->${to}:${canTransition(from, to) ? 'ok' : 'denied'}`),
       );
       expect(results).toEqual(expected);
-      expect(results.filter((r) => r.endsWith(':ok'))).toHaveLength(15);
+      expect(results.filter((r) => r.endsWith(':ok'))).toHaveLength(23);
       expect(await assetRow(a)).toMatchObject({ status: 'IN_STOCK', location_id: slot });
     });
 
-    it('keeps IN_REPAIR and the open repair in step', async () => {
+    it('keeps the repair statuses and the active repair request in step', async () => {
       const [a] = await receive(1);
       const enter = await service
-        .query(`UPDATE assets SET status = 'IN_REPAIR' WHERE id = $1`, [a])
+        .query(`UPDATE assets SET status = 'REPAIR_REQUESTED' WHERE id = $1`, [a])
         .then(() => 'ok')
         .catch((e: { hint?: string }) => e.hint);
       expect(enter).toBe('INVALID_ASSET_TRANSITION');
@@ -469,11 +444,16 @@ describe('HTTP: asset management', () => {
         .catch((e: { hint?: string }) => e.hint);
       expect(leave).toBe('INVALID_ASSET_TRANSITION');
       const second = await service
-        .query(`INSERT INTO asset_repairs(repair_no, asset_id, problem, created_by) SELECT 'T-DUP', $1, 'dup', created_by FROM asset_repairs WHERE id = $2`, [a, sent.body.id])
+        .query(
+          `INSERT INTO repair_requests(repair_no, asset_id, reporter_id, problem_detail, asset_status_before, due_at)
+           SELECT 'T-DUP', asset_id, reporter_id, 'dup', 'IN_STOCK', due_at FROM repair_requests WHERE id = $1`,
+          [sent.body.id],
+        )
         .then(() => 'ok')
         .catch((e: { constraint?: string }) => e.constraint);
-      expect(second).toBe('uq_asset_open_repair');
-      await completeRepair(sent.body.id, { conditionAfter: 'GOOD' }).then(status(200));
+      expect(second).toBe('uq_repair_active_asset');
+      await http().post(`/api/v1/repairs/${sent.body.id}/cancel`).set(await as(ADMIN)).send({ reason: 'ทดสอบเสร็จ' }).then(status(200));
+      expect(await assetRow(a)).toMatchObject({ status: 'IN_STOCK' });
     });
   });
 
@@ -492,7 +472,7 @@ describe('HTTP: asset management', () => {
       expect((await assetRow(a)).status).toBe('ASSIGNED');
     });
 
-    it('lets exactly one of issue / repair / dispose win on the same asset', async () => {
+    it('lets exactly one of issue / repair request / dispose win on the same asset', async () => {
       for (let round = 0; round < 3; round++) {
         const [a] = await receive(1);
         const results = await Promise.all([
@@ -507,30 +487,17 @@ describe('HTTP: asset management', () => {
         expect(winners).toHaveLength(1);
         for (const r of results.filter((x) => x.status !== 201)) {
           expect(r.status).toBe(409);
-          expect(['ASSET_NOT_AVAILABLE', 'INVALID_ASSET_TRANSITION']).toContain(r.body.code);
+          expect(['ASSET_NOT_AVAILABLE', 'INVALID_ASSET_TRANSITION', 'REPAIR_ALREADY_OPEN']).toContain(r.body.code);
         }
         const state = await assetRow(a);
-        expect(['ASSIGNED', 'IN_REPAIR', 'DISPOSED']).toContain(state.status);
-        const repairs = await one<{ n: number }>(`SELECT count(*)::int AS n FROM asset_repairs WHERE asset_id = $1`, [a]);
-        expect(repairs.n).toBe(state.status === 'IN_REPAIR' ? 1 : 0);
-        if (state.status === 'IN_REPAIR') {
-          const repair = await one<{ id: string }>(`SELECT id FROM asset_repairs WHERE asset_id = $1`, [a]);
-          await completeRepair(repair.id, { conditionAfter: 'GOOD' }).then(status(200));
+        expect(['ASSIGNED', 'REPAIR_REQUESTED', 'DISPOSED']).toContain(state.status);
+        const repairs = await one<{ n: number }>(`SELECT count(*)::int AS n FROM repair_requests WHERE asset_id = $1`, [a]);
+        expect(repairs.n).toBe(state.status === 'REPAIR_REQUESTED' ? 1 : 0);
+        if (state.status === 'REPAIR_REQUESTED') {
+          const repair = await one<{ id: string }>(`SELECT id FROM repair_requests WHERE asset_id = $1`, [a]);
+          await http().post(`/api/v1/repairs/${repair.id}/cancel`).set(await as(ADMIN)).send({ reason: 'จบการแข่ง' }).then(status(200));
         }
       }
-    });
-
-    it('completes a repair exactly once under concurrent requests', async () => {
-      const [a] = await receive(1);
-      const sent = await sendRepair(a).then(status(201));
-      const results = await Promise.all(
-        Array.from({ length: 6 }, (_, i) => completeRepair(sent.body.id, { conditionAfter: i % 2 ? 'GOOD' : 'BROKEN' }, i % 2 ? ADMIN : STAFF_BKK)),
-      );
-      expect(results.filter((r) => r.status === 200)).toHaveLength(1);
-      expect(results.filter((r) => r.status === 409).every((r) => r.body.code === 'REPAIR_NOT_OPEN')).toBe(true);
-      const completed = await one<{ n: number }>(`SELECT count(*)::int AS n FROM asset_history WHERE repair_id = $1 AND event_type = 'REPAIR_COMPLETED'`, [sent.body.id]);
-      expect(completed.n).toBe(1);
-      expect(['IN_STOCK', 'DAMAGED']).toContain((await assetRow(a)).status);
     });
   });
 });

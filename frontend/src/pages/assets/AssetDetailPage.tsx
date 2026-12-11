@@ -1,7 +1,7 @@
 // File: frontend/src/pages/assets/AssetDetailPage.tsx
-// /assets/:id — one asset: where it is / who holds it, warranty, purchase, open repair, actions
-// (edit, repair, mark damaged / usable, dispose), QR label and timeline / assignments / repairs.
-import { ArrowLeft, ArrowRight, CheckCircle2, CircleAlert, Pencil, QrCode as QrIcon, Trash2, Wrench } from 'lucide-react';
+// /assets/:id — one asset: where it is / who holds it, warranty, purchase, active repair request,
+// actions (edit, report repair, retire, dispose), QR label and timeline / assignments / repairs.
+import { ArchiveX, ArrowLeft, ArrowRight, Pencil, QrCode as QrIcon, Trash2, Wrench } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { Link, useParams } from 'react-router';
 import {
@@ -20,11 +20,11 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { useI18n } from '@/i18n/I18nProvider';
 import { formatDate, formatDateTime } from '@/lib/date';
 import { cn } from '@/lib/utils';
-import { AssetStatusBadge, ConditionBadge, RepairStatusBadge, WarrantyBadge } from './AssetComponents';
-import { CancelRepairDialog, CompleteRepairDialog, DisposeDialog, EditAssetDialog, SendRepairDialog, StatusDialog } from './AssetDialogs';
+import { AssetStatusBadge, ConditionBadge, RepairPriorityBadge, RepairStatusBadge, WarrantyBadge } from './AssetComponents';
+import { DisposeDialog, EditAssetDialog, RetireDialog } from './AssetDialogs';
 import { labelsHref } from './asset-ui';
 
-type DialogName = 'edit' | 'repair' | 'complete' | 'cancelRepair' | 'damaged' | 'inStock' | 'dispose' | null;
+type DialogName = 'edit' | 'retire' | 'dispose' | null;
 type Tab = 'history' | 'assignments' | 'repairs';
 
 function Field({ label, children }: { label: string; children: ReactNode }) {
@@ -68,24 +68,30 @@ export function AssetDetailPage() {
 
       <div className="grid gap-4 lg:grid-cols-[1fr_260px]">
         <div className="space-y-4">
-          {a.openRepair && (
-            <Alert variant="warning" title={t('repair.openTitle', { no: a.openRepair.repairNo })}>
-              <p>{a.openRepair.problem}</p>
-              <p className="text-xs">
-                {t('repair.sentAtBy', { date: formatDate(a.openRepair.sentAt, locale), name: a.openRepair.createdByName })}
-                {a.openRepair.vendorName || a.openRepair.supplierName ? ` · ${a.openRepair.supplierName ?? a.openRepair.vendorName}` : ''}
+          {a.activeRepair && (
+            <Alert variant="warning" title={t('asset.activeRepairTitle', { no: a.activeRepair.repairNo, status: t(`repairStatus.${a.activeRepair.status}`) })}>
+              <p>
+                {t(`problemType.${a.activeRepair.problemType}`)} · {a.activeRepair.problemDetail}
               </p>
-              {a.actions.completeRepair && (
-                <div className="mt-2 flex gap-2">
-                  <Button size="sm" onClick={() => setDialog('complete')}>
-                    <CheckCircle2 />
-                    {t('repair.complete')}
-                  </Button>
-                  <Button size="sm" variant="outline" onClick={() => setDialog('cancelRepair')}>
-                    {t('repair.cancel')}
-                  </Button>
-                </div>
-              )}
+              <p className="text-xs">
+                {formatDateTime(a.activeRepair.reportedAt, locale)} · {a.activeRepair.reporterName}
+                {a.activeRepair.technicianName ? ` · ${t('repair.technician')}: ${a.activeRepair.technicianName}` : ''}
+              </p>
+              <div className="mt-2">
+                <Button size="sm" variant="outline" asChild>
+                  <Link to={`/repairs/${a.activeRepair.id}`}>
+                    <Wrench />
+                    {t('asset.viewRepair')}
+                  </Link>
+                </Button>
+              </div>
+            </Alert>
+          )}
+          {a.status === 'RETIRED' && (
+            <Alert variant="info" title={t('asset.retiredTitle')}>
+              {a.retirementCode ? t(`retirement.${a.retirementCode}`) : ''}
+              {a.retiredAt ? ` · ${formatDateTime(a.retiredAt, locale)}` : ''}
+              {a.retirementNote ? ` · ${a.retirementNote}` : ''}
             </Alert>
           )}
           {a.status === 'DISPOSED' && (
@@ -147,11 +153,7 @@ export function AssetDetailPage() {
       </div>
 
       {dialog === 'edit' && <EditAssetDialog asset={a} open onOpenChange={close} />}
-      {dialog === 'repair' && <SendRepairDialog asset={a} open onOpenChange={close} />}
-      {dialog === 'complete' && a.openRepair && <CompleteRepairDialog repair={a.openRepair} open onOpenChange={close} />}
-      {dialog === 'cancelRepair' && a.openRepair && <CancelRepairDialog repair={a.openRepair} open onOpenChange={close} />}
-      {dialog === 'damaged' && <StatusDialog asset={a} target="DAMAGED" open onOpenChange={close} />}
-      {dialog === 'inStock' && <StatusDialog asset={a} target="IN_STOCK" open onOpenChange={close} />}
+      {dialog === 'retire' && <RetireDialog asset={a} open onOpenChange={close} />}
       {dialog === 'dispose' && <DisposeDialog asset={a} open onOpenChange={close} />}
     </>
   );
@@ -169,21 +171,17 @@ function Actions({ asset, onOpen }: { asset: AssetDetail; onOpen: (d: DialogName
         </Button>
       )}
       {x.repair && (
-        <Button variant="outline" onClick={() => onOpen('repair')}>
-          <Wrench />
-          {t('repair.send')}
+        <Button variant="outline" asChild>
+          <Link to={`/repairs/new?assetId=${asset.id}`}>
+            <Wrench />
+            {t('asset.reportRepair')}
+          </Link>
         </Button>
       )}
-      {x.markDamaged && (
-        <Button variant="outline" onClick={() => onOpen('damaged')}>
-          <CircleAlert />
-          {t('asset.markDamaged')}
-        </Button>
-      )}
-      {x.markInStock && (
-        <Button variant="outline" onClick={() => onOpen('inStock')}>
-          <CheckCircle2 />
-          {t('asset.markInStock')}
+      {x.retire && (
+        <Button variant="outline" onClick={() => onOpen('retire')}>
+          <ArchiveX />
+          {t('asset.retire')}
         </Button>
       )}
       {x.dispose && (
@@ -324,8 +322,12 @@ const EVENT_DOT: Partial<Record<AssetHistoryEntry['eventType'], string>> = {
   ASSIGNED: 'bg-navy-600',
   RETURNED: 'bg-navy-400',
   REPAIR_SENT: 'bg-warning',
+  REPAIR_REQUESTED: 'bg-warning',
+  REPAIR_UPDATED: 'bg-amber-400',
   REPAIR_COMPLETED: 'bg-success',
+  REPAIR_CLOSED: 'bg-navy-400',
   STATUS_CHANGED: 'bg-amber-400',
+  RETIRED: 'bg-muted-foreground',
   DISPOSED: 'bg-destructive',
 };
 
@@ -336,8 +338,13 @@ function TimelineDetails({ entry: h }: { entry: AssetHistoryEntry }) {
   if (h.toHolderName) parts.push(t('asset.timeline.to', { name: h.toHolderName }));
   if (h.fromHolderName) parts.push(t('asset.timeline.from', { name: h.fromHolderName }));
   const where = h.toLocationCode ?? h.fromLocationCode;
-  if (where && h.eventType !== 'STATUS_CHANGED' && h.eventType !== 'REPAIR_COMPLETED') parts.push(`${h.toWarehouseCode ?? h.fromWarehouseCode ?? ''} · ${where}`);
+  if (where && !h.eventType.startsWith('REPAIR_') && h.eventType !== 'STATUS_CHANGED') parts.push(`${h.toWarehouseCode ?? h.fromWarehouseCode ?? ''} · ${where}`);
   if (typeof d.problem === 'string') parts.push(d.problem);
+  if (typeof d.problemDetail === 'string') parts.push(d.problemDetail);
+  if (typeof d.repairStatus === 'string' && h.eventType === 'REPAIR_UPDATED') parts.push(t(`repairStatus.${d.repairStatus as 'RECEIVED'}`));
+  if (typeof d.outcome === 'string') parts.push(t(`repairOutcome.${d.outcome as 'REPAIRED'}`));
+  if (typeof d.remark === 'string' && d.remark) parts.push(d.remark);
+  if (typeof d.code === 'string' && h.eventType === 'RETIRED') parts.push(t(`retirement.${d.code as 'LOST'}`));
   if (typeof d.reason === 'string') parts.push(d.reason);
   if (typeof d.result === 'string' && d.result) parts.push(d.result);
   if (typeof d.method === 'string') parts.push(t(`disposal.${d.method as 'SOLD'}`));
@@ -348,6 +355,10 @@ function TimelineDetails({ entry: h }: { entry: AssetHistoryEntry }) {
   const ref = h.transactionId ? (
     <Link to={`/stock-transactions/${h.transactionId}`} className="font-mono text-navy-700 hover:underline">
       {h.transactionNo}
+    </Link>
+  ) : h.repairNo && h.repairId ? (
+    <Link to={`/repairs/${h.repairId}`} className="font-mono text-navy-700 hover:underline">
+      {h.repairNo}
     </Link>
   ) : h.repairNo ? (
     <span className="font-mono">{h.repairNo}</span>
@@ -421,27 +432,35 @@ function Repairs({ id }: { id: string }) {
         <TableHeader>
           <TableRow>
             <TableHead>{t('repair.no')}</TableHead>
-            <TableHead>{t('repair.problem')}</TableHead>
-            <TableHead>{t('repair.sentAt')}</TableHead>
+            <TableHead>{t('repair.problemDetail')}</TableHead>
+            <TableHead>{t('repair.reportedAt')}</TableHead>
             <TableHead>{t('common.status')}</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
           {rows.data.map((r) => (
             <TableRow key={r.id}>
-              <TableCell className="font-mono text-xs">{r.repairNo}</TableCell>
               <TableCell>
-                {r.problem}
-                {(r.supplierName || r.vendorName) && <p className="text-xs text-muted-foreground">{r.supplierName ?? r.vendorName}</p>}
+                <Link to={`/repairs/${r.id}`} className="font-mono text-xs text-navy-700 hover:underline">
+                  {r.repairNo}
+                </Link>
+                <span className="mt-1 block">
+                  <RepairPriorityBadge priority={r.priority} />
+                </span>
+              </TableCell>
+              <TableCell>
+                <span className="text-xs text-muted-foreground">{t(`problemType.${r.problemType}`)}</span>
+                <p>{r.problemDetail}</p>
                 {r.result && <p className="text-xs text-muted-foreground">{r.result}</p>}
               </TableCell>
               <TableCell className="whitespace-nowrap">
-                {formatDate(r.sentAt, locale)}
+                {formatDate(r.reportedAt, locale)}
+                <p className="text-xs text-muted-foreground">{r.reporterName}</p>
                 {r.completedAt && <p className="text-xs text-muted-foreground">→ {formatDate(r.completedAt, locale)}</p>}
               </TableCell>
               <TableCell>
                 <RepairStatusBadge status={r.status} />
-                {r.isWarrantyClaim && <p className="mt-1 text-xs text-muted-foreground">{t('repair.warrantyClaim')}</p>}
+                {r.outcome && <p className="mt-1 text-xs text-muted-foreground">{t(`repairOutcome.${r.outcome}`)}</p>}
               </TableCell>
             </TableRow>
           ))}

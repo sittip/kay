@@ -27,7 +27,7 @@ describe('sidebar navigation', () => {
   });
 
   it('shows asset officers the asset pages and the asset issue / return / transfer documents', () => {
-    const officer = paths(['product.read', 'inventory.read', 'warehouse.read', 'asset.read', 'asset.issue']);
+    const officer = paths(['product.read', 'inventory.read', 'warehouse.read', 'asset.read', 'asset.issue', 'repair.read', 'repair.assign']);
     expect(officer).toEqual(expect.arrayContaining(['/assets', '/repairs', '/stock-out', '/transfers', '/returns', '/stock-transactions', '/warehouses']));
     expect(officer).not.toContain('/stock-in');
     expect(officer).not.toContain('/adjustments');
@@ -51,9 +51,11 @@ describe('sidebar navigation', () => {
     expect(paths(['master.read', 'product.read'])).not.toContain('/master-data');
   });
 
-  it('shows repairs to asset readers but not to employees', () => {
-    expect(paths(['asset.read'])).toEqual(['/', '/assets', '/repairs']);
-    expect(paths(['asset.read.own'])).toEqual(['/', '/assets']);
+  it('shows repair management to everyone with a repair permission (employees report their own)', () => {
+    expect(paths(['asset.read'])).toEqual(['/', '/assets']);
+    expect(paths(['asset.read.own', 'repair.request'])).toEqual(['/', '/assets', '/repairs']);
+    expect(paths(['repair.read'])).toEqual(['/', '/repairs']);
+    expect(paths(['repair.manage'])).toEqual(['/', '/repairs']);
   });
 
   it('shows warehouses to roles with warehouse.read only', () => {

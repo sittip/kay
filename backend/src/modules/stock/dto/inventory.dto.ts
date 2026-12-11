@@ -6,6 +6,7 @@ import { ITEM_TYPES, type ItemType } from '../../categories/dto/category.dto';
 import { PaginationQueryDto } from '../../../common/dto/pagination.dto';
 import { QueryBoolean } from '../../../common/dto/transforms';
 import { DOCUMENT_TYPES, type DocumentType } from './stock-document.dto';
+import { ASSET_STATUSES, type AssetStatus } from '../../assets/asset-rules';
 
 
 export class InventoryBalancesQueryDto extends PaginationQueryDto {
@@ -65,6 +66,14 @@ export class AvailabilityQueryDto {
   @ApiProperty({ format: 'uuid' })
   @IsUUID()
   warehouseId!: string;
+
+  @ApiPropertyOptional({
+    enum: ['issue', 'transfer'],
+    description: 'issue (default): IN_STOCK assets · transfer: also REPAIRED and on-shelf assets in repair (those need asset.override)',
+  })
+  @IsOptional()
+  @IsIn(['issue', 'transfer'])
+  purpose?: 'issue' | 'transfer';
 }
 
 export class AvailableSlotDto {
@@ -79,6 +88,7 @@ export class AvailableAssetDto {
   @ApiProperty() assetCode!: string;
   @ApiProperty() serialNumber!: string;
   @ApiProperty() condition!: string;
+  @ApiProperty({ enum: ASSET_STATUSES, enumName: 'AssetStatus' }) status!: AssetStatus;
   @ApiProperty({ format: 'uuid' }) locationId!: string;
   @ApiProperty() locationCode!: string;
   @ApiProperty({ nullable: true, type: String, format: 'date' }) warrantyEnd!: string | null;

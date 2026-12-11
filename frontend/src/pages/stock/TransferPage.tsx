@@ -15,6 +15,7 @@ import { Card, CardContent, CardFooter, CardHeader, CardTitle } from '@/componen
 import { Alert, PageHeader } from '@/components/ui/feedback';
 import { Input, Select, Textarea } from '@/components/ui/input';
 import { FormField, Label } from '@/components/ui/label';
+import { useAuth } from '@/auth/AuthProvider';
 import { useI18n } from '@/i18n/I18nProvider';
 import { formatQty } from '@/lib/number';
 import { cn } from '@/lib/utils';
@@ -46,7 +47,7 @@ function TransferLineRow({
   onRemove: () => void;
 }) {
   const { t, pick, locale } = useI18n();
-  const availability = useAvailability(line.product?.id, fromWarehouseId || undefined);
+  const availability = useAvailability(line.product?.id, fromWarehouseId || undefined, 'transfer');
   const data = availability.data;
   const err = (field: string) => errors[`lines.${index}.${field}`];
   const serialized = line.product?.trackingType === 'SERIALIZED';
@@ -76,6 +77,7 @@ function TransferLineRow({
             {data?.assets.map((a) => (
               <option key={a.id} value={a.id}>
                 {a.assetCode} · SN {a.serialNumber} · {a.locationCode}
+                {a.status !== 'IN_STOCK' ? ` · ${t(`assetStatus.${a.status}`)}` : ''}
               </option>
             ))}
           </Select>
@@ -130,9 +132,19 @@ export function TransferPage() {
   const [lines, setLines] = useState<TransferLine[]>([emptyTransferLine()]);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [problem, setProblem] = useState<{ message: string; lines: number[] } | null>(null);
+  const [overrideReason, setOverrideReason] = useState('');
+  const { can } = useAuth();
   const slots = useWarehouseSlots(header.toWarehouseId || undefined);
   const destinations = useMemo(() => (slots.data ?? []).filter((s) => s.isActive), [slots.data]);
   const post = usePostTransfer();
+
+  // Assets still in repair (not REPAIRED) move only with asset.override and a reason (ASSET_IN_REPAIR otherwise).
+  const inRepair = lines.some((line) => {
+    if (!line.assetId || !line.product || !header.fromWarehouseId) return false;
+    const data = qc.getQueryData<Availability>(stockKeys.availability(line.product.id, header.fromWarehouseId, 'transfer'));
+    const status = data?.assets.find((a) => a.id === line.assetId)?.status;
+    return status === 'REPAIR_REQUESTED' || status === 'UNDER_REPAIR' || status === 'WAITING_PARTS';
+  });
 
   const submit = async () => {
     setProblem(null);
@@ -140,17 +152,20 @@ export function TransferPage() {
     const assetSlots = new Map<string, string>();
     for (const line of lines) {
       if (!line.product || !header.fromWarehouseId) continue;
-      const data = qc.getQueryData<Availability>(stockKeys.availability(line.product.id, header.fromWarehouseId));
+      const data = qc.getQueryData<Availability>(stockKeys.availability(line.product.id, header.fromWarehouseId, 'transfer'));
       for (const s of data?.slots ?? []) available.set(`${line.product.id}:${s.locationId}`, s.quantity);
       for (const a of data?.assets ?? []) assetSlots.set(a.id, a.locationId);
     }
     const all: Record<string, string> = Object.fromEntries(Object.entries(validateTransferLines(lines, available, assetSlots)).map(([k, v]) => [k, t(v)]));
     if (!header.fromWarehouseId) all.fromWarehouseId = t('validation.required');
     if (!header.toWarehouseId) all.toWarehouseId = t('validation.required');
+    if (inRepair && !can('asset.override')) all.overrideReason = t('transfer.overrideDenied');
+    else if (inRepair && overrideReason.trim().length < 3) all.overrideReason = t('asset.minChars', { count: 3 });
     setErrors(all);
     if (Object.keys(all).length) return;
     try {
-      const doc = await post.mutateAsync({ body: buildTransferBody(header, lines), key });
+      const body = buildTransferBody(header, lines);
+      const doc = await post.mutateAsync({ body: inRepair ? { ...body, overrideReason: overrideReason.trim() } : body, key });
       setKey(newIdempotencyKey());
       toast.success(t('transfer.posted', { no: doc.transactionNo }));
       navigate(`/stock-transactions/${doc.id}`);
@@ -224,6 +239,19 @@ export function TransferPage() {
             <FormField id="remarks" label={t('stock.remarks')} className="md:col-span-2" error={errors.remarks}>
               <Textarea id="remarks" rows={2} maxLength={1000} value={header.remarks} onChange={(e) => setHeader((h) => ({ ...h, remarks: e.target.value }))} />
             </FormField>
+            {inRepair && (
+              <FormField id="overrideReason" label={t('transfer.overrideReason')} hint={t('transfer.overrideHint')} className="md:col-span-2" error={errors.overrideReason} required>
+                <Textarea
+                  id="overrideReason"
+                  rows={2}
+                  maxLength={500}
+                  value={overrideReason}
+                  onChange={(e) => setOverrideReason(e.target.value)}
+                  aria-invalid={!!errors.overrideReason}
+                  disabled={!can('asset.override')}
+                />
+              </FormField>
+            )}
           </CardContent>
         </Card>
 

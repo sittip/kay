@@ -7,6 +7,7 @@ import { AppException } from '../../common/errors/app-exception';
 import { buildOrderBy, likePattern } from '../../common/pagination/sort';
 import { DatabaseService } from '../../database/database.service';
 import { iso, notFound } from '../master-data/shared';
+import { REPAIR_ASSET_STATUSES, TRANSFERABLE_FROM, type AssetStatus } from '../assets/asset-rules';
 import {
   AvailabilityDto,
   AvailabilityQueryDto,
@@ -117,7 +118,10 @@ export class InventoryService {
     );
   }
 
-  /** What can be issued: slots with stock and (serialized) the IN_STOCK assets of one product in one warehouse. */
+  /**
+   * What can be issued (or moved): slots with stock and (serialized) the assets of one product in one warehouse —
+   * IN_STOCK for an issue; for a transfer also REPAIRED and assets in repair that sit on a slot.
+   */
   async availability(user: AuthUser, query: AvailabilityQueryDto): Promise<AvailabilityDto> {
     if (!canAccessWarehouse(user, query.warehouseId, 'view')) throw new AppException('WAREHOUSE_ACCESS_DENIED');
     const { rows: products } = await this.db.query<{
@@ -145,13 +149,22 @@ export class InventoryService {
     );
     const { rows: assets } =
       product.tracking_type === 'SERIALIZED'
-        ? await this.db.query<{ id: string; asset_code: string; serial_number: string; condition: string; location_id: string; location_code: string; warranty_end: string | null }>(
-            `SELECT a.id, a.asset_code::text AS asset_code, a.serial_number::text AS serial_number, a.condition, a.location_id,
+        ? await this.db.query<{
+            id: string;
+            asset_code: string;
+            serial_number: string;
+            condition: string;
+            status: AssetStatus;
+            location_id: string;
+            location_code: string;
+            warranty_end: string | null;
+          }>(
+            `SELECT a.id, a.asset_code::text AS asset_code, a.serial_number::text AS serial_number, a.condition, a.status, a.location_id,
                     l.full_code::text AS location_code, to_char(a.warranty_end, 'YYYY-MM-DD') AS warranty_end
                FROM assets a JOIN warehouse_locations l ON l.id = a.location_id
-              WHERE a.product_id = $1 AND a.warehouse_id = $2 AND a.status = 'IN_STOCK'
-              ORDER BY l.full_code, a.asset_code`,
-            [product.id, query.warehouseId],
+              WHERE a.product_id = $1 AND a.warehouse_id = $2 AND a.status = ANY($3::asset_status[])
+              ORDER BY a.status <> 'IN_STOCK', l.full_code, a.asset_code`,
+            [product.id, query.warehouseId, query.purpose === 'transfer' ? [...new Set([...TRANSFERABLE_FROM, ...REPAIR_ASSET_STATUSES])] : ['IN_STOCK']],
           )
         : { rows: [] };
     const { rows: totalRows } = await this.db.query<{ total: string }>(
@@ -175,6 +188,7 @@ export class InventoryService {
         assetCode: a.asset_code,
         serialNumber: a.serial_number,
         condition: a.condition,
+        status: a.status,
         locationId: a.location_id,
         locationCode: a.location_code,
         warrantyEnd: a.warranty_end,

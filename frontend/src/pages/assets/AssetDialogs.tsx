@@ -1,41 +1,43 @@
 // File: frontend/src/pages/assets/AssetDialogs.tsx
-// Dialogs of the asset detail page: edit, send to repair, complete / cancel a repair, mark damaged /
-// usable, dispose. Each validates like the API and shows API errors in place.
+// Dialogs of the asset detail page: edit (condition included), retire, dispose. Each validates like
+// the API and shows API errors in place. Repairs have their own pages (/repairs).
 import { useState, type FormEvent, type ReactNode } from 'react';
 import { toast } from 'sonner';
 import {
   ASSET_CONDITIONS,
   DISPOSAL_METHODS,
   newIdempotencyKey,
-  useCancelRepair,
-  useChangeAssetStatus,
-  useCompleteRepair,
+  RETIREMENT_CODES,
   useDisposeAsset,
-  useSendToRepair,
+  useRetireAsset,
   useUpdateAsset,
   type AssetCondition,
   type AssetDetail,
   type DisposalMethod,
-  type Repair,
+  type RetirementCode,
 } from '@/api/assets';
-import { useSuppliers } from '@/api/catalog';
 import { isApiError } from '@/api/client';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent } from '@/components/ui/dialog';
 import { Alert } from '@/components/ui/feedback';
-import { Checkbox, Input, Select, Textarea } from '@/components/ui/input';
+import { Input, Select, Textarea } from '@/components/ui/input';
 import { FormField } from '@/components/ui/label';
 import { useI18n } from '@/i18n/I18nProvider';
 import { toastError } from '@/lib/errors';
-import { conditionsFor, statusAfterRepair } from './asset-ui';
 
 type Errors = Record<string, string>;
 
-function useSubmitError() {
+/** API errors in the dialog (business rules, stale versions); anything else as a toast. */
+export function useSubmitError() {
   const { t } = useI18n();
   const [error, setError] = useState<string | null>(null);
   const handle = (err: unknown) => {
-    if (isApiError(err, 'INVALID_ASSET_TRANSITION') || isApiError(err, 'REPAIR_NOT_OPEN') || isApiError(err, 'PRECONDITION_FAILED')) {
+    if (
+      isApiError(err, 'INVALID_ASSET_TRANSITION') ||
+      isApiError(err, 'REPAIR_INVALID_STATUS') ||
+      isApiError(err, 'REPAIR_ALREADY_OPEN') ||
+      isApiError(err, 'PRECONDITION_FAILED')
+    ) {
       setError((err as Error).message || t('asset.changedMeanwhile'));
     } else if (isApiError(err)) {
       setError((err as Error).message);
@@ -44,7 +46,7 @@ function useSubmitError() {
   return { error, setError, handle };
 }
 
-function DialogShell({
+export function DialogShell({
   open,
   onOpenChange,
   title,
@@ -106,6 +108,7 @@ export function EditAssetDialog({ asset, open, onOpenChange }: DialogProps) {
   const { error, setError, handle } = useSubmitError();
   const [form, setForm] = useState({
     barcode: asset.barcode ?? '',
+    condition: asset.condition,
     purchaseDate: asset.purchaseDate ?? '',
     warrantyStart: asset.warrantyStart ?? '',
     warrantyEnd: asset.warrantyEnd ?? '',
@@ -125,6 +128,7 @@ export function EditAssetDialog({ asset, open, onOpenChange }: DialogProps) {
         version: asset.version,
         body: {
           barcode: form.barcode.trim() || null,
+          condition: form.condition as AssetCondition,
           purchaseDate: form.purchaseDate || null,
           warrantyStart: form.warrantyStart || null,
           warrantyEnd: form.warrantyEnd || null,
@@ -146,9 +150,20 @@ export function EditAssetDialog({ asset, open, onOpenChange }: DialogProps) {
 
   return (
     <DialogShell open={open} onOpenChange={onOpenChange} title={t('asset.edit')} error={error} pending={update.isPending} submitLabel={t('common.save')} onSubmit={submit}>
-      <FormField id="asset-barcode" label={t('asset.barcode')} error={errors.barcode}>
-        <Input id="asset-barcode" value={form.barcode} onChange={set('barcode')} maxLength={100} />
-      </FormField>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <FormField id="asset-barcode" label={t('asset.barcode')} error={errors.barcode}>
+          <Input id="asset-barcode" value={form.barcode} onChange={set('barcode')} maxLength={100} />
+        </FormField>
+        <FormField id="asset-condition" label={t('asset.condition')}>
+          <Select id="asset-condition" value={form.condition} onChange={set('condition')}>
+            {ASSET_CONDITIONS.map((c) => (
+              <option key={c} value={c}>
+                {t(`condition.${c}`)}
+              </option>
+            ))}
+          </Select>
+        </FormField>
+      </div>
       <div className="grid gap-4 sm:grid-cols-3">
         <FormField id="asset-purchase" label={t('asset.purchaseDate')}>
           <Input id="asset-purchase" type="date" value={form.purchaseDate} onChange={set('purchaseDate')} />
@@ -167,128 +182,16 @@ export function EditAssetDialog({ asset, open, onOpenChange }: DialogProps) {
   );
 }
 
-// ---------------------------------------------------------------------------------------------- repair
+// ---------------------------------------------------------------------------------------------- retire
 
-export function SendRepairDialog({ asset, open, onOpenChange }: DialogProps) {
+export function RetireDialog({ asset, open, onOpenChange }: DialogProps) {
   const { t } = useI18n();
-  const send = useSendToRepair(asset.id);
-  const suppliers = useSuppliers({ page: 1, pageSize: 100, isActive: true, sort: 'name:asc' }, open);
+  const retire = useRetireAsset(asset.id);
   const { error, setError, handle } = useSubmitError();
-  const [problem, setProblem] = useState('');
-  const [vendorName, setVendorName] = useState('');
-  const [supplierId, setSupplierId] = useState('');
-  const [warrantyClaim, setWarrantyClaim] = useState(asset.warrantyState === 'ACTIVE' || asset.warrantyState === 'EXPIRING');
-  const [errors, setErrors] = useState<Errors>({});
-
-  const submit = () => {
-    const next: Errors = {};
-    if (problem.trim().length < 3) next.problem = t('asset.minChars', { count: 3 });
-    setErrors(next);
-    setError(null);
-    if (Object.keys(next).length) return;
-    send.mutate(
-      { problem: problem.trim(), vendorName: vendorName.trim() || null, supplierId: supplierId || null, isWarrantyClaim: warrantyClaim },
-      {
-        onSuccess: (repair) => {
-          toast.success(t('repair.sent', { no: repair.repairNo }));
-          onOpenChange(false);
-        },
-        onError: handle,
-      },
-    );
-  };
-
-  return (
-    <DialogShell
-      open={open}
-      onOpenChange={onOpenChange}
-      title={t('repair.send')}
-      description={t('repair.sendHint')}
-      error={error}
-      pending={send.isPending}
-      submitLabel={t('repair.send')}
-      onSubmit={submit}
-    >
-      <FormField id="repair-problem" label={t('repair.problem')} error={errors.problem} required>
-        <Textarea id="repair-problem" rows={3} value={problem} onChange={(e) => setProblem(e.target.value)} aria-invalid={!!errors.problem} maxLength={1000} />
-      </FormField>
-      <div className="grid gap-4 sm:grid-cols-2">
-        <FormField id="repair-supplier" label={t('repair.supplier')}>
-          <Select id="repair-supplier" value={supplierId} onChange={(e) => setSupplierId(e.target.value)}>
-            <option value="">—</option>
-            {suppliers.data?.data.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.code} · {s.name}
-              </option>
-            ))}
-          </Select>
-        </FormField>
-        <FormField id="repair-vendor" label={t('repair.vendor')}>
-          <Input id="repair-vendor" value={vendorName} onChange={(e) => setVendorName(e.target.value)} maxLength={200} />
-        </FormField>
-      </div>
-      <label className="flex items-center gap-2 text-sm">
-        <Checkbox checked={warrantyClaim} onChange={(e) => setWarrantyClaim(e.target.checked)} />
-        {t('repair.warrantyClaim')}
-      </label>
-    </DialogShell>
-  );
-}
-
-export function CompleteRepairDialog({ repair, open, onOpenChange }: { repair: Repair; open: boolean; onOpenChange: (open: boolean) => void }) {
-  const { t } = useI18n();
-  const complete = useCompleteRepair();
-  const { error, setError, handle } = useSubmitError();
-  const [condition, setCondition] = useState<AssetCondition>('GOOD');
-  const [result, setResult] = useState('');
-  const after = statusAfterRepair(condition);
-
-  const submit = () => {
-    setError(null);
-    complete.mutate(
-      { repairId: repair.id, body: { conditionAfter: condition, result: result.trim() || null } },
-      {
-        onSuccess: () => {
-          toast.success(t('repair.completed', { no: repair.repairNo }));
-          onOpenChange(false);
-        },
-        onError: handle,
-      },
-    );
-  };
-
-  return (
-    <DialogShell
-      open={open}
-      onOpenChange={onOpenChange}
-      title={t('repair.complete')}
-      description={`${repair.repairNo} · ${repair.problem}`}
-      error={error}
-      pending={complete.isPending}
-      submitLabel={t('repair.complete')}
-      onSubmit={submit}
-    >
-      <FormField id="repair-condition" label={t('repair.conditionAfter')} required hint={t('repair.resultingStatus', { status: t(`assetStatus.${after}`) })}>
-        <Select id="repair-condition" value={condition} onChange={(e) => setCondition(e.target.value as AssetCondition)}>
-          {ASSET_CONDITIONS.filter((c) => c !== 'NEW').map((c) => (
-            <option key={c} value={c}>
-              {t(`condition.${c}`)}
-            </option>
-          ))}
-        </Select>
-      </FormField>
-      <FormField id="repair-result" label={t('repair.result')}>
-        <Textarea id="repair-result" rows={3} value={result} onChange={(e) => setResult(e.target.value)} maxLength={1000} />
-      </FormField>
-    </DialogShell>
-  );
-}
-
-export function CancelRepairDialog({ repair, open, onOpenChange }: { repair: Repair; open: boolean; onOpenChange: (open: boolean) => void }) {
-  const { t } = useI18n();
-  const cancel = useCancelRepair();
-  const { error, setError, handle } = useSubmitError();
+  const [key] = useState(newIdempotencyKey);
+  const [code, setCode] = useState<RetirementCode>('UNREPAIRABLE');
   const [reason, setReason] = useState('');
+  const [note, setNote] = useState('');
   const [errors, setErrors] = useState<Errors>({});
 
   const submit = () => {
@@ -297,11 +200,11 @@ export function CancelRepairDialog({ repair, open, onOpenChange }: { repair: Rep
     setErrors(next);
     setError(null);
     if (Object.keys(next).length) return;
-    cancel.mutate(
-      { repairId: repair.id, reason: reason.trim() },
+    retire.mutate(
+      { key, body: { code, reason: reason.trim(), note: note.trim() || null } },
       {
-        onSuccess: () => {
-          toast.success(t('repair.cancelled', { no: repair.repairNo }));
+        onSuccess: (res) => {
+          toast.success(t('asset.retired', { no: res.transactionNo ?? '—' }));
           onOpenChange(false);
         },
         onError: handle,
@@ -313,73 +216,28 @@ export function CancelRepairDialog({ repair, open, onOpenChange }: { repair: Rep
     <DialogShell
       open={open}
       onOpenChange={onOpenChange}
-      title={t('repair.cancel')}
-      description={t('repair.cancelHint', { status: t(`assetStatus.${repair.statusBefore ?? 'IN_STOCK'}`) })}
+      title={t('asset.retire')}
+      description={t('asset.retireHint')}
       error={error}
-      pending={cancel.isPending}
-      submitLabel={t('repair.cancel')}
+      pending={retire.isPending}
+      submitLabel={t('asset.retire')}
       destructive
       onSubmit={submit}
     >
-      <FormField id="repair-cancel-reason" label={t('asset.reason')} error={errors.reason} required>
-        <Textarea id="repair-cancel-reason" rows={2} value={reason} onChange={(e) => setReason(e.target.value)} aria-invalid={!!errors.reason} maxLength={500} />
-      </FormField>
-    </DialogShell>
-  );
-}
-
-// ---------------------------------------------------------------------------------------------- status
-
-export function StatusDialog({ asset, target, open, onOpenChange }: DialogProps & { target: 'IN_STOCK' | 'DAMAGED' }) {
-  const { t } = useI18n();
-  const change = useChangeAssetStatus(asset.id);
-  const { error, setError, handle } = useSubmitError();
-  const options = conditionsFor(target);
-  const [condition, setCondition] = useState<AssetCondition>(target === 'DAMAGED' ? 'DAMAGED' : 'GOOD');
-  const [reason, setReason] = useState('');
-  const [errors, setErrors] = useState<Errors>({});
-
-  const submit = () => {
-    const next: Errors = {};
-    if (reason.trim().length < 3) next.reason = t('asset.minChars', { count: 3 });
-    setErrors(next);
-    setError(null);
-    if (Object.keys(next).length) return;
-    change.mutate(
-      { status: target, condition, reason: reason.trim() },
-      {
-        onSuccess: () => {
-          toast.success(t('asset.statusChanged', { status: t(`assetStatus.${target}`) }));
-          onOpenChange(false);
-        },
-        onError: handle,
-      },
-    );
-  };
-
-  return (
-    <DialogShell
-      open={open}
-      onOpenChange={onOpenChange}
-      title={target === 'DAMAGED' ? t('asset.markDamaged') : t('asset.markInStock')}
-      description={t('asset.statusHint')}
-      error={error}
-      pending={change.isPending}
-      submitLabel={t('common.save')}
-      destructive={target === 'DAMAGED'}
-      onSubmit={submit}
-    >
-      <FormField id="status-condition" label={t('asset.condition')} required>
-        <Select id="status-condition" value={condition} onChange={(e) => setCondition(e.target.value as AssetCondition)}>
-          {options.map((c) => (
+      <FormField id="retire-code" label={t('asset.retireCode')} required>
+        <Select id="retire-code" value={code} onChange={(e) => setCode(e.target.value as RetirementCode)}>
+          {RETIREMENT_CODES.map((c) => (
             <option key={c} value={c}>
-              {t(`condition.${c}`)}
+              {t(`retirement.${c}`)}
             </option>
           ))}
         </Select>
       </FormField>
-      <FormField id="status-reason" label={t('asset.reason')} error={errors.reason} required>
-        <Textarea id="status-reason" rows={2} value={reason} onChange={(e) => setReason(e.target.value)} aria-invalid={!!errors.reason} maxLength={500} />
+      <FormField id="retire-reason" label={t('asset.reason')} error={errors.reason} required>
+        <Textarea id="retire-reason" rows={2} value={reason} onChange={(e) => setReason(e.target.value)} aria-invalid={!!errors.reason} maxLength={500} />
+      </FormField>
+      <FormField id="retire-note" label={t('asset.retireNote')}>
+        <Textarea id="retire-note" rows={2} value={note} onChange={(e) => setNote(e.target.value)} maxLength={1000} />
       </FormField>
     </DialogShell>
   );
@@ -409,7 +267,7 @@ export function DisposeDialog({ asset, open, onOpenChange }: DialogProps) {
       { key, body: { method, reason: reason.trim() } },
       {
         onSuccess: (res) => {
-          toast.success(t('asset.disposed', { no: res.transactionNo }));
+          toast.success(t('asset.disposed', { no: res.transactionNo ?? '' }));
           onOpenChange(false);
         },
         onError: handle,

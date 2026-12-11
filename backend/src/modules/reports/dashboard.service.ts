@@ -49,11 +49,11 @@ export class DashboardService {
            FROM (SELECT count(DISTINCT sb.product_id) FILTER (WHERE sb.quantity > 0)::int AS products_in_stock,
                         trim_scale(COALESCE(sum(sb.quantity), 0))::text AS qty
                    FROM stock_balances sb WHERE true${and(sb)}) s,
-                (SELECT count(*) FILTER (WHERE a.status <> 'DISPOSED')::int AS total_assets,
+                (SELECT count(*) FILTER (WHERE a.status NOT IN ('DISPOSED', 'RETIRED'))::int AS total_assets,
                         count(*) FILTER (WHERE a.status = 'IN_STOCK')::int AS in_stock,
                         count(*) FILTER (WHERE a.status = 'ASSIGNED')::int AS assigned,
-                        count(*) FILTER (WHERE a.status = 'IN_REPAIR')::int AS in_repair,
-                        count(*) FILTER (WHERE a.status <> 'DISPOSED'
+                        count(*) FILTER (WHERE a.status IN ('REPAIR_REQUESTED', 'UNDER_REPAIR', 'WAITING_PARTS', 'REPAIRED'))::int AS in_repair,
+                        count(*) FILTER (WHERE a.status NOT IN ('DISPOSED', 'RETIRED')
                                            AND a.warranty_end BETWEEN ${TODAY_BKK_SQL} AND ${TODAY_BKK_SQL} + ${alert}::int)::int AS expiring
                    FROM assets a WHERE a.voided_at IS NULL${and(ast)}) a`,
           p.values,
@@ -218,7 +218,7 @@ export class DashboardService {
     const { rows: counts } = await this.db.query<{ expiring: number; expired: number }>(
       `SELECT count(*) FILTER (WHERE a.warranty_end BETWEEN ${TODAY_BKK_SQL} AND ${TODAY_BKK_SQL} + ${cd}::int)::int AS expiring,
               count(*) FILTER (WHERE a.warranty_end < ${TODAY_BKK_SQL})::int AS expired
-         FROM assets a WHERE a.voided_at IS NULL AND a.status <> 'DISPOSED'${and(cwh)}`,
+         FROM assets a WHERE a.voided_at IS NULL AND a.status NOT IN ('DISPOSED', 'RETIRED')${and(cwh)}`,
       cp.values,
     );
     const p = new SqlParams();
@@ -233,7 +233,7 @@ export class DashboardService {
          JOIN products p ON p.id = a.product_id
          JOIN warehouses w ON w.id = a.warehouse_id
          LEFT JOIN users h ON h.id = a.current_holder_id
-        WHERE a.voided_at IS NULL AND a.status <> 'DISPOSED'${and(wh)}
+        WHERE a.voided_at IS NULL AND a.status NOT IN ('DISPOSED', 'RETIRED')${and(wh)}
           AND a.warranty_end BETWEEN ${TODAY_BKK_SQL} AND ${TODAY_BKK_SQL} + ${d}::int
         ORDER BY a.warranty_end, a.asset_code
         LIMIT ${lim}`,

@@ -166,7 +166,7 @@ export function StockOutPage() {
     const slots = new Map<string, string>();
     for (const line of lines) {
       if (!line.product || !header.warehouseId) continue;
-      const data = qc.getQueryData<Availability>(stockKeys.availability(line.product.id, header.warehouseId));
+      const data = qc.getQueryData<Availability>(stockKeys.availability(line.product.id, header.warehouseId, 'issue'));
       for (const s of data?.slots ?? []) slots.set(`${line.product.id}:${s.locationId}`, s.quantity);
     }
     const all: Record<string, string> = Object.fromEntries(Object.entries(validateOutLines(lines, { slots })).map(([k, v]) => [k, t(v)]));

@@ -153,7 +153,7 @@ export class WarehousesService {
       if (!isActive) {
         const { rows } = await client.query<{ lines: number; assets: number }>(
           `SELECT (SELECT count(*)::int FROM stock_balances WHERE warehouse_id = $1 AND quantity > 0) AS lines,
-                  (SELECT count(*)::int FROM assets WHERE warehouse_id = $1 AND status IN ('IN_STOCK', 'IN_REPAIR', 'DAMAGED')) AS assets`,
+                  (SELECT count(*)::int FROM assets WHERE warehouse_id = $1 AND location_id IS NOT NULL) AS assets`,
           [id],
         );
         if (rows[0].lines > 0 || rows[0].assets > 0) {

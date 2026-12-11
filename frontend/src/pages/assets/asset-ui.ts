@@ -7,9 +7,11 @@ type BadgeVariant = 'default' | 'outline' | 'success' | 'warning' | 'muted' | 'd
 export const STATUS_VARIANT: Record<AssetStatus, BadgeVariant> = {
   IN_STOCK: 'success',
   ASSIGNED: 'default',
-  IN_REPAIR: 'warning',
-  DAMAGED: 'destructive',
-  LOST: 'muted',
+  REPAIR_REQUESTED: 'warning',
+  UNDER_REPAIR: 'warning',
+  WAITING_PARTS: 'warning',
+  REPAIRED: 'success',
+  RETIRED: 'muted',
   DISPOSED: 'muted',
 };
 
@@ -23,16 +25,6 @@ export const WARRANTY_VARIANT: Record<WarrantyState, BadgeVariant> = {
 const BAD: readonly AssetCondition[] = ['DAMAGED', 'BROKEN'];
 
 export const isBadCondition = (c: AssetCondition) => BAD.includes(c);
-
-/** Conditions the API accepts with a manual status change (IN_STOCK needs a usable condition). */
-export function conditionsFor(target: 'IN_STOCK' | 'DAMAGED'): AssetCondition[] {
-  return target === 'DAMAGED' ? ['DAMAGED', 'BROKEN'] : ['NEW', 'GOOD', 'FAIR'];
-}
-
-/** Status an asset gets when a repair is completed with this condition. */
-export function statusAfterRepair(condition: AssetCondition): 'IN_STOCK' | 'DAMAGED' {
-  return isBadCondition(condition) ? 'DAMAGED' : 'IN_STOCK';
-}
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const MAX_LABELS = 60;

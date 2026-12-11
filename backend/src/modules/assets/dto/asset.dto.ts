@@ -1,5 +1,5 @@
 // File: backend/src/modules/assets/dto/asset.dto.ts
-// Requests and responses of the assets and repairs API.
+// Requests and responses of the assets API (repair requests: repairs/dto/repair.dto.ts).
 import { applyDecorators } from '@nestjs/common';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform, Type } from 'class-transformer';
@@ -13,17 +13,16 @@ import {
   ASSET_EVENT_TYPES,
   ASSET_STATUSES,
   DISPOSAL_METHODS,
-  MANUAL_STATUS_TARGETS,
-  REPAIR_STATUSES,
+  RETIREMENT_CODES,
   WARRANTY_STATES,
   type AssetCondition,
   type AssetEventType,
   type AssetStatus,
   type DisposalMethod,
-  type ManualStatusTarget,
-  type RepairStatus,
+  type RetirementCode,
   type WarrantyState,
 } from '../asset-rules';
+import { RepairSummaryDto } from '../../repairs/dto/repair.dto';
 
 const toDecimalString = ({ value }: { value: unknown }) =>
   typeof value === 'number' && Number.isFinite(value) ? String(value) : typeof value === 'string' ? value.trim() : value;
@@ -92,7 +91,7 @@ export class ListAssetsQueryDto extends PaginationQueryDto {
   @QueryBoolean()
   mine?: boolean;
 
-  @ApiPropertyOptional({ type: Boolean, description: 'Include DISPOSED and LOST assets when no status is given (default false)' })
+  @ApiPropertyOptional({ type: Boolean, description: 'Include RETIRED and DISPOSED assets when no status is given (default false)' })
   @IsOptional()
   @QueryBoolean()
   includeInactive?: boolean;
@@ -105,28 +104,6 @@ export class AssetLookupQueryDto {
   @MinLength(1)
   @MaxLength(200)
   code!: string;
-}
-
-export class ListRepairsQueryDto extends PaginationQueryDto {
-  @ApiPropertyOptional({ enum: REPAIR_STATUSES, enumName: 'RepairStatus' })
-  @IsOptional()
-  @IsIn(REPAIR_STATUSES)
-  status?: RepairStatus;
-
-  @ApiPropertyOptional({ type: Boolean, description: 'Only OPEN / IN_PROGRESS repairs' })
-  @IsOptional()
-  @QueryBoolean()
-  open?: boolean;
-
-  @ApiPropertyOptional({ format: 'uuid' })
-  @IsOptional()
-  @IsUUID()
-  warehouseId?: string;
-
-  @ApiPropertyOptional({ format: 'uuid' })
-  @IsOptional()
-  @IsUUID()
-  assetId?: string;
 }
 
 // --------------------------------------------------------------------------------------------- requests
@@ -164,69 +141,29 @@ export class UpdateAssetDto {
   @IsString()
   @MaxLength(2000)
   notes?: string | null;
-}
 
-export class SendToRepairDto {
-  @ApiProperty({ maxLength: 1000, example: 'เปิดไม่ติด ไฟไม่เข้า' })
-  @Trim()
-  @IsString()
-  @MinLength(3)
-  @MaxLength(1000)
-  problem!: string;
-
-  @ApiPropertyOptional({ type: String, nullable: true, maxLength: 200, description: 'Repair shop (free text)' })
-  @IsOptional()
-  @Trim()
-  @EmptyToNull()
-  @IsString()
-  @MaxLength(200)
-  vendorName?: string | null;
-
-  @ApiPropertyOptional({ type: String, format: 'uuid', nullable: true, description: 'Supplier doing the repair (e.g. warranty claim)' })
-  @IsOptional()
-  @EmptyToNull()
-  @IsUUID()
-  supplierId?: string | null;
-
-  @ApiPropertyOptional({ default: false })
-  @IsOptional()
-  @IsBoolean()
-  isWarrantyClaim?: boolean;
-}
-
-export class CompleteRepairDto {
-  @ApiProperty({ enum: ASSET_CONDITIONS, enumName: 'AssetCondition', description: 'DAMAGED / BROKEN -> asset DAMAGED; otherwise IN_STOCK' })
-  @IsIn(ASSET_CONDITIONS)
-  conditionAfter!: AssetCondition;
-
-  @ApiPropertyOptional({ type: String, nullable: true, maxLength: 1000, example: 'เปลี่ยนแบตเตอรี่' })
-  @IsOptional()
-  @Trim()
-  @EmptyToNull()
-  @IsString()
-  @MaxLength(1000)
-  result?: string | null;
-}
-
-export class CancelRepairDto {
-  @ApiProperty({ minLength: 3, maxLength: 500 })
-  @Reason()
-  reason!: string;
-}
-
-export class ChangeAssetStatusDto {
-  @ApiProperty({ enum: MANUAL_STATUS_TARGETS, description: 'IN_STOCK <-> DAMAGED only; other changes go through their documents' })
-  @IsIn(MANUAL_STATUS_TARGETS)
-  status!: ManualStatusTarget;
-
-  @ApiPropertyOptional({ enum: ASSET_CONDITIONS, enumName: 'AssetCondition', description: 'Default DAMAGED (to DAMAGED) or GOOD (to IN_STOCK)' })
+  @ApiPropertyOptional({ enum: ASSET_CONDITIONS, enumName: 'AssetCondition', description: 'Physical condition (status changes only through documents and repairs)' })
   @IsOptional()
   @IsIn(ASSET_CONDITIONS)
   condition?: AssetCondition;
+}
+
+export class RetireAssetDto {
+  @ApiProperty({ enum: RETIREMENT_CODES, enumName: 'RetirementCode', description: 'LOST, UNREPAIRABLE, OBSOLETE or OTHER' })
+  @IsIn(RETIREMENT_CODES)
+  code!: RetirementCode;
 
   @ApiProperty({ minLength: 3, maxLength: 500 })
   @Reason()
   reason!: string;
+
+  @ApiPropertyOptional({ type: String, nullable: true, maxLength: 1000 })
+  @IsOptional()
+  @Trim()
+  @EmptyToNull()
+  @IsString()
+  @MaxLength(1000)
+  note?: string | null;
 }
 
 export class DisposeAssetDto {
@@ -275,6 +212,9 @@ export class AssetDto {
   @ApiProperty({ nullable: true, type: String, format: 'date-time' }) disposedAt!: string | null;
   @ApiProperty({ nullable: true, enum: DISPOSAL_METHODS, enumName: 'DisposalMethod' }) disposalMethod!: DisposalMethod | null;
   @ApiProperty({ nullable: true, type: String }) disposalReason!: string | null;
+  @ApiProperty({ nullable: true, type: String, format: 'date-time' }) retiredAt!: string | null;
+  @ApiProperty({ nullable: true, enum: RETIREMENT_CODES, enumName: 'RetirementCode' }) retirementCode!: RetirementCode | null;
+  @ApiProperty({ nullable: true, type: String }) retirementNote!: string | null;
   @ApiProperty({ nullable: true, type: String }) notes!: string | null;
   @ApiProperty({ description: 'Opaque version for If-Match (also sent as ETag)' }) version!: string;
   @ApiProperty({ format: 'date-time' }) createdAt!: string;
@@ -302,47 +242,19 @@ export class AssetAssignmentDto {
   @ApiProperty({ nullable: true, type: String }) remarks!: string | null;
 }
 
-export class RepairDto {
-  @ApiProperty({ format: 'uuid' }) id!: string;
-  @ApiProperty({ example: 'RPR-202612-00001' }) repairNo!: string;
-  @ApiProperty({ enum: REPAIR_STATUSES, enumName: 'RepairStatus' }) status!: RepairStatus;
-  @ApiProperty({ format: 'uuid' }) assetId!: string;
-  @ApiProperty() assetCode!: string;
-  @ApiProperty() serialNumber!: string;
-  @ApiProperty() sku!: string;
-  @ApiProperty() productName!: string;
-  @ApiProperty({ nullable: true, type: String }) productNameTh!: string | null;
-  @ApiProperty({ nullable: true, type: String, format: 'uuid' }) warehouseId!: string | null;
-  @ApiProperty({ nullable: true, type: String }) warehouseCode!: string | null;
-  @ApiProperty({ nullable: true, enum: ASSET_STATUSES, enumName: 'AssetStatus' }) statusBefore!: AssetStatus | null;
-  @ApiProperty() problem!: string;
-  @ApiProperty({ nullable: true, type: String }) vendorName!: string | null;
-  @ApiProperty({ nullable: true, type: String, format: 'uuid' }) supplierId!: string | null;
-  @ApiProperty({ nullable: true, type: String }) supplierName!: string | null;
-  @ApiProperty() isWarrantyClaim!: boolean;
-  @ApiProperty({ format: 'date-time' }) sentAt!: string;
-  @ApiProperty({ nullable: true, type: String, format: 'date-time' }) completedAt!: string | null;
-  @ApiProperty({ nullable: true, type: String }) result!: string | null;
-  @ApiProperty({ nullable: true, enum: ASSET_CONDITIONS, enumName: 'AssetCondition' }) conditionAfter!: AssetCondition | null;
-  @ApiProperty() createdByName!: string;
-  @ApiProperty({ nullable: true, type: String }) completedByName!: string | null;
-}
-
 export class AssetActionsDto {
-  @ApiProperty({ description: 'May edit notes / warranty / barcode' }) edit!: boolean;
-  @ApiProperty() repair!: boolean;
-  @ApiProperty() completeRepair!: boolean;
-  @ApiProperty() markDamaged!: boolean;
-  @ApiProperty() markInStock!: boolean;
-  @ApiProperty() dispose!: boolean;
+  @ApiProperty({ description: 'May edit notes / warranty / barcode / condition' }) edit!: boolean;
+  @ApiProperty({ description: 'May report a repair (POST /repairs)' }) repair!: boolean;
+  @ApiProperty({ description: 'May retire (IN_STOCK -> RETIRED, ADJUSTMENT OUT)' }) retire!: boolean;
+  @ApiProperty({ description: 'May dispose (IN_STOCK with ADJUSTMENT OUT, or RETIRED)' }) dispose!: boolean;
 }
 
 export class AssetDetailDto extends AssetDto {
   @ApiProperty({ nullable: true, type: String, format: 'uuid' }) receiptTransactionId!: string | null;
   @ApiProperty({ nullable: true, type: String }) receiptTransactionNo!: string | null;
   @ApiProperty({ nullable: true, type: AssetAssignmentDto }) currentAssignment!: AssetAssignmentDto | null;
-  @ApiProperty({ nullable: true, type: RepairDto }) openRepair!: RepairDto | null;
-  @ApiProperty({ nullable: true, type: String, format: 'uuid', description: 'ADJUSTMENT document of the disposal' }) disposalTransactionId!: string | null;
+  @ApiProperty({ nullable: true, type: RepairSummaryDto, description: 'Repair request not yet closed / cancelled' }) activeRepair!: RepairSummaryDto | null;
+  @ApiProperty({ nullable: true, type: String, format: 'uuid', description: 'ADJUSTMENT document of the disposal (none after retirement)' }) disposalTransactionId!: string | null;
   @ApiProperty({ nullable: true, type: String }) disposalTransactionNo!: string | null;
   @ApiProperty({ type: AssetActionsDto, description: 'What the current user may do now (status + permissions + warehouse access)' })
   actions!: AssetActionsDto;
@@ -372,17 +284,18 @@ export class AssetHistoryDto {
 export class AssetStatsDto {
   @ApiProperty() total!: number;
   @ApiProperty({ type: 'object', additionalProperties: { type: 'integer' }, description: 'Count per status' }) byStatus!: Record<AssetStatus, number>;
-  @ApiProperty({ description: 'Warranty ends within the alert window (not disposed / lost)' }) warrantyExpiring!: number;
-  @ApiProperty({ description: 'Warranty already ended (not disposed / lost)' }) warrantyExpired!: number;
-  @ApiProperty() openRepairs!: number;
+  @ApiProperty({ description: 'Warranty ends within the alert window (not retired / disposed)' }) warrantyExpiring!: number;
+  @ApiProperty({ description: 'Warranty already ended (not retired / disposed)' }) warrantyExpired!: number;
+  @ApiProperty({ description: 'Assets in a repair status (requested, under repair, waiting parts, repaired)' }) openRepairs!: number;
   @ApiProperty({ description: 'Assigned assets past their expected return date' }) overdueReturns!: number;
   @ApiProperty({ description: 'Setting asset.warranty_alert_days' }) warrantyAlertDays!: number;
 }
 
 export class DisposeResultDto {
   @ApiProperty({ type: AssetDetailDto }) asset!: AssetDetailDto;
-  @ApiProperty({ format: 'uuid' }) transactionId!: string;
-  @ApiProperty({ example: 'ADJ-202612-00001' }) transactionNo!: string;
+  @ApiProperty({ nullable: true, type: String, format: 'uuid', description: 'ADJUSTMENT OUT document; null when a retired asset is disposed' })
+  transactionId!: string | null;
+  @ApiProperty({ nullable: true, type: String, example: 'ADJ-202612-00001' }) transactionNo!: string | null;
 }
 
 export class HistoryQueryDto {

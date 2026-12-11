@@ -35,16 +35,16 @@ describe('role permission matrix', () => {
   it('lets asset officers run the asset register, move assets only and dispose them', () => {
     expect(ROLE_CODES.filter((r) => has(r, 'asset.dispose'))).toEqual(['SUPER_ADMIN', 'INVENTORY_ADMIN', 'ASSET_OFFICER']);
     expect(ROLE_CODES.filter((r) => has(r, 'asset.issue'))).toEqual(['SUPER_ADMIN', 'INVENTORY_ADMIN', 'ASSET_OFFICER']);
-    for (const p of ['asset.read', 'asset.manage', 'asset.repair', 'report.export']) expect(has('ASSET_OFFICER', p)).toBe(true);
+    for (const p of ['asset.read', 'asset.manage', 'repair.assign', 'repair.close', 'report.export']) expect(has('ASSET_OFFICER', p)).toBe(true);
     for (const p of ['stock.in.create', 'stock.out.create', 'stock.return.create', 'stock.transfer.create', 'stock.adjust.create', 'stock.count.manage']) {
       expect(has('ASSET_OFFICER', p)).toBe(false);
     }
   });
 
   it('gives technicians repairs and read access only', () => {
-    expect(has('TECHNICIAN', 'asset.repair')).toBe(true);
-    expect(has('TECHNICIAN', 'asset.read')).toBe(true);
-    const writes = ROLE_PERMISSIONS.TECHNICIAN.filter((p) => /\.(create|manage|post|self|reverse|dispose|import|export|issue)$/.test(p));
+    for (const p of ['repair.read', 'repair.manage', 'repair.close', 'asset.read']) expect(has('TECHNICIAN', p)).toBe(true);
+    expect(has('TECHNICIAN', 'repair.assign')).toBe(false);
+    const writes = ROLE_PERMISSIONS.TECHNICIAN.filter((p) => !p.startsWith('repair.') && /\.(create|manage|post|self|reverse|dispose|import|export|issue)$/.test(p));
     expect(writes).toEqual([]);
   });
 
@@ -54,6 +54,13 @@ describe('role permission matrix', () => {
     expect(has('EMPLOYEE', 'stock.in.create')).toBe(false);
     expect(has('EMPLOYEE', 'asset.read')).toBe(false);
     expect(has('EMPLOYEE', 'asset.read.own')).toBe(true);
+    expect(has('EMPLOYEE', 'repair.request')).toBe(true);
+    expect(has('EMPLOYEE', 'repair.read')).toBe(false);
+  });
+
+  it('keeps the repair override with the administrators', () => {
+    expect(ROLE_CODES.filter((r) => has(r, 'asset.override'))).toEqual(['SUPER_ADMIN', 'INVENTORY_ADMIN']);
+    expect(ROLE_CODES.filter((r) => has(r, 'repair.assign'))).toEqual(['SUPER_ADMIN', 'INVENTORY_ADMIN', 'ASSET_OFFICER']);
   });
 
   it('keeps viewers read-only', () => {

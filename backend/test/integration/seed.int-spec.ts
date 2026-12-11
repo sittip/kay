@@ -66,7 +66,7 @@ describe('Seed data', () => {
       locations: '138',
       slots: '96',
       access: '12',
-      settings: '10',
+      settings: '11',
       transactions: '10',
       ledger: '64',
       assets: '31',
@@ -157,7 +157,7 @@ describe('Seed data', () => {
     const byCode = Object.fromEntries(rows.map((r) => [r.code, r]));
     expect(byCode.SUPER_ADMIN.has_user_manage).toBe(true);
     expect(byCode.INVENTORY_ADMIN.has_user_manage).toBe(false);
-    expect(byCode.EMPLOYEE.n).toBe(5);
+    expect(byCode.EMPLOYEE.n).toBe(6);
     const { rows: readers } = await service.query<{ code: string }>(
       `SELECT code FROM roles WHERE permissions ? 'user.read' ORDER BY code`,
     );

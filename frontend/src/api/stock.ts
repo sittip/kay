@@ -36,7 +36,7 @@ export const stockKeys = {
   document: (id: string) => ['stock', 'document', id] as const,
   balances: (params: BalanceListParams) => ['stock', 'balances', params] as const,
   ledger: (params: LedgerListParams) => ['stock', 'ledger', params] as const,
-  availability: (productId: string, warehouseId: string) => ['stock', 'availability', productId, warehouseId] as const,
+  availability: (productId: string, warehouseId: string, purpose: AvailabilityPurpose = 'issue') => ['stock', 'availability', productId, warehouseId, purpose] as const,
   requesters: (search: string) => ['stock', 'requesters', search] as const,
 };
 
@@ -79,10 +79,14 @@ export function useLedger(params: LedgerListParams, enabled = true) {
   });
 }
 
-export function useAvailability(productId: string | undefined, warehouseId: string | undefined) {
+/** issue: IN_STOCK assets · transfer: also REPAIRED and on-shelf assets in repair (moving those needs asset.override). */
+export type AvailabilityPurpose = 'issue' | 'transfer';
+
+export function useAvailability(productId: string | undefined, warehouseId: string | undefined, purpose: AvailabilityPurpose = 'issue') {
   return useQuery({
-    queryKey: stockKeys.availability(productId ?? '', warehouseId ?? ''),
-    queryFn: () => unwrap(api.GET('/api/v1/inventory/availability', { params: { query: { productId: productId!, warehouseId: warehouseId! } } })),
+    queryKey: stockKeys.availability(productId ?? '', warehouseId ?? '', purpose),
+    queryFn: () =>
+      unwrap(api.GET('/api/v1/inventory/availability', { params: { query: { productId: productId!, warehouseId: warehouseId!, purpose } } })),
     enabled: !!productId && !!warehouseId,
     staleTime: 5_000,
   });

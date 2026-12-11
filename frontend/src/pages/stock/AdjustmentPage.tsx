@@ -52,7 +52,7 @@ function AdjustmentLineRow({
   const serialized = line.product?.trackingType === 'SERIALIZED';
   const availability = useAvailability(!serialized ? line.product?.id : undefined, warehouseId || undefined);
   const inStock = useAssets({ productId: line.product?.id, warehouseId, status: 'IN_STOCK', pageSize: 100 }, !!serialized && !!warehouseId);
-  const lost = useAssets({ productId: line.product?.id, warehouseId, status: 'LOST', pageSize: 100 }, !!serialized && !!warehouseId);
+  const retired = useAssets({ productId: line.product?.id, warehouseId, status: 'RETIRED', pageSize: 100 }, !!serialized && !!warehouseId);
   const err = (field: string) => errors[`lines.${index}.${field}`];
   const unit = pick(line.product?.unitName, line.product?.unitNameTh);
 
@@ -68,7 +68,10 @@ function AdjustmentLineRow({
   const delta = adjustmentDelta(line);
   const assetOptions = [
     ...(inStock.data?.data ?? []).map((a) => ({ id: a.id, label: `${a.assetCode} · SN ${a.serialNumber} · ${t('assetStatus.IN_STOCK')}`, lost: false })),
-    ...(lost.data?.data ?? []).map((a) => ({ id: a.id, label: `${a.assetCode} · SN ${a.serialNumber} · ${t('assetStatus.LOST')}`, lost: true })),
+    // Only assets written off as lost can be found again (FOUND); other retired assets stay retired.
+    ...(retired.data?.data ?? [])
+      .filter((a) => a.retirementCode === 'LOST')
+      .map((a) => ({ id: a.id, label: `${a.assetCode} · SN ${a.serialNumber} · ${t('retirement.LOST')}`, lost: true })),
   ];
   const chosenAsset = assetOptions.find((a) => a.id === line.assetId);
 

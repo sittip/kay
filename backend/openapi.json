@@ -6481,6 +6481,19 @@
               "format": "uuid",
               "type": "string"
             }
+          },
+          {
+            "name": "purpose",
+            "required": false,
+            "in": "query",
+            "description": "issue (default): IN_STOCK assets · transfer: also REPAIRED and on-shelf assets in repair (those need asset.override)",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "issue",
+                "transfer"
+              ]
+            }
           }
         ],
         "responses": {
@@ -6834,7 +6847,7 @@
             "name": "includeInactive",
             "required": false,
             "in": "query",
-            "description": "Include DISPOSED and LOST assets when no status is given (default false)",
+            "description": "Include RETIRED and DISPOSED assets when no status is given (default false)",
             "schema": {
               "type": "boolean"
             }
@@ -7036,7 +7049,7 @@
             "bearer": []
           }
         ],
-        "summary": "Asset detail: current holder / location, open repair, disposal and allowed actions",
+        "summary": "Asset detail: current holder / location, active repair request, disposal and allowed actions",
         "tags": [
           "Assets"
         ]
@@ -7119,7 +7132,7 @@
             "bearer": []
           }
         ],
-        "summary": "Edit barcode, purchase date, warranty and notes (status and location change only through documents)",
+        "summary": "Edit barcode, purchase date, warranty, notes and condition (status and location change only through documents and repairs)",
         "tags": [
           "Assets"
         ]
@@ -7255,7 +7268,7 @@
                 "schema": {
                   "type": "array",
                   "items": {
-                    "$ref": "#/components/schemas/RepairDto"
+                    "$ref": "#/components/schemas/RepairSummaryDto"
                   }
                 }
               }
@@ -7277,18 +7290,29 @@
             "bearer": []
           }
         ],
-        "summary": "Repair history of the asset",
+        "summary": "Every repair request of the asset (REP-YYYY-######), newest first",
         "tags": [
           "Assets"
         ]
-      },
+      }
+    },
+    "/api/v1/assets/{id}/retire": {
       "post": {
-        "operationId": "AssetsController_sendToRepair",
+        "operationId": "AssetsController_retire",
         "parameters": [
           {
             "name": "id",
             "required": true,
             "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Client-generated key (UUID recommended, 8-100 chars of A-Z a-z 0-9 . _ : -), new for every document. Re-sending the same request with the same key returns the original document (200, Idempotent-Replay: true) instead of posting twice.",
+            "required": true,
             "schema": {
               "type": "string"
             }
@@ -7299,18 +7323,18 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/SendToRepairDto"
+                "$ref": "#/components/schemas/RetireAssetDto"
               }
             }
           }
         },
         "responses": {
           "201": {
-            "description": "",
+            "description": "201 created; 200 + Idempotent-Replay: true when replayed",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/RepairDto"
+                  "$ref": "#/components/schemas/DisposeResultDto"
                 }
               }
             }
@@ -7326,7 +7350,7 @@
             }
           },
           "409": {
-            "description": "INVALID_ASSET_TRANSITION",
+            "description": "INVALID_ASSET_TRANSITION / IDEMPOTENCY_KEY_REUSED",
             "content": {
               "application/json": {
                 "schema": {
@@ -7341,73 +7365,7 @@
             "bearer": []
           }
         ],
-        "summary": "Send to repair: IN_STOCK / DAMAGED -> IN_REPAIR (stays on its slot balance, cannot be issued)",
-        "tags": [
-          "Assets"
-        ]
-      }
-    },
-    "/api/v1/assets/{id}/status": {
-      "post": {
-        "operationId": "AssetsController_changeStatus",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ChangeAssetStatusDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AssetDetailDto"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "FORBIDDEN / WAREHOUSE_ACCESS_DENIED",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorDto"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "INVALID_ASSET_TRANSITION",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorDto"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "Mark damaged / usable again: IN_STOCK <-> DAMAGED (no stock movement)",
+        "summary": "Retire (lost / unrepairable / obsolete): IN_STOCK -> RETIRED with an ADJUSTMENT OUT document",
         "tags": [
           "Assets"
         ]
@@ -7482,7 +7440,7 @@
             "bearer": []
           }
         ],
-        "summary": "Dispose: IN_STOCK / DAMAGED -> DISPOSED with an ADJUSTMENT OUT document (ADJ-YYYYMM-#####)",
+        "summary": "Dispose: IN_STOCK -> DISPOSED with an ADJUSTMENT OUT document (ADJ-YYYYMM-#####), or RETIRED -> DISPOSED",
         "tags": [
           "Assets"
         ]
@@ -7542,12 +7500,55 @@
             }
           },
           {
-            "name": "open",
+            "name": "active",
             "required": false,
             "in": "query",
-            "description": "Only OPEN / IN_PROGRESS repairs",
+            "description": "Only active requests (requested / received / under repair / waiting parts)",
             "schema": {
               "type": "boolean"
+            }
+          },
+          {
+            "name": "overdue",
+            "required": false,
+            "in": "query",
+            "description": "Only active requests past their due time",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "mine",
+            "required": false,
+            "in": "query",
+            "description": "Only requests I reported",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "assignedToMe",
+            "required": false,
+            "in": "query",
+            "description": "Only requests assigned to me",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "priority",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/RepairPriority"
+            }
+          },
+          {
+            "name": "problemType",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/RepairProblemType"
             }
           },
           {
@@ -7561,6 +7562,15 @@
           },
           {
             "name": "assetId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "technicianId",
             "required": false,
             "in": "query",
             "schema": {
@@ -7611,14 +7621,496 @@
             "bearer": []
           }
         ],
-        "summary": "Repairs of assets in the warehouses I can view",
+        "summary": "Repair requests: of the warehouses I can view (repair.read), reported by me or assigned to me",
         "tags": [
-          "Assets"
+          "Repairs"
+        ]
+      },
+      "post": {
+        "operationId": "RepairsController_create",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateRepairDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RepairDetailDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN / WAREHOUSE_ACCESS_DENIED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "REPAIR_ALREADY_OPEN / INVALID_ASSET_TRANSITION",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Report a broken asset: REP-YYYY-######, asset -> REPAIR_REQUESTED; employees only for assets they hold",
+        "tags": [
+          "Repairs"
+        ]
+      }
+    },
+    "/api/v1/repairs/stats": {
+      "get": {
+        "operationId": "RepairsController_stats",
+        "parameters": [
+          {
+            "name": "warehouseId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RepairStatsDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN / WAREHOUSE_ACCESS_DENIED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Repair dashboard: counts per status, overdue, average duration, most repaired assets (same scope as the list)",
+        "tags": [
+          "Repairs"
+        ]
+      }
+    },
+    "/api/v1/repairs/technicians": {
+      "get": {
+        "operationId": "RepairsController_technicians",
+        "parameters": [
+          {
+            "name": "search",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "maxLength": 100,
+              "type": "string"
+            }
+          },
+          {
+            "name": "warehouseId",
+            "required": false,
+            "in": "query",
+            "description": "Only technicians who can see this warehouse",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/TechnicianDto"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN / WAREHOUSE_ACCESS_DENIED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Active users who can repair (repair.manage), with their active workload",
+        "tags": [
+          "Repairs"
+        ]
+      }
+    },
+    "/api/v1/repairs/{id}": {
+      "get": {
+        "operationId": "RepairsController_findOne",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RepairDetailDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN / WAREHOUSE_ACCESS_DENIED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Repair request with status history, logs (parts) and the actions I may take",
+        "tags": [
+          "Repairs"
+        ]
+      }
+    },
+    "/api/v1/repairs/{id}/receive": {
+      "post": {
+        "operationId": "RepairsController_receive",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReceiveRepairDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RepairDetailDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN / WAREHOUSE_ACCESS_DENIED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "REPAIR_INVALID_STATUS",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Receive: REPAIR_REQUESTED -> RECEIVED (technician defaults to me)",
+        "tags": [
+          "Repairs"
+        ]
+      }
+    },
+    "/api/v1/repairs/{id}/assign": {
+      "post": {
+        "operationId": "RepairsController_assign",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AssignRepairDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RepairDetailDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN / WAREHOUSE_ACCESS_DENIED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "REPAIR_INVALID_STATUS",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Assign a technician to an active request (notifies the technician)",
+        "tags": [
+          "Repairs"
+        ]
+      }
+    },
+    "/api/v1/repairs/{id}/start": {
+      "post": {
+        "operationId": "RepairsController_start",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StartRepairDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RepairDetailDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN / WAREHOUSE_ACCESS_DENIED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "REPAIR_INVALID_STATUS",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Start / resume: RECEIVED or WAITING_PARTS -> UNDER_REPAIR (asset UNDER_REPAIR)",
+        "tags": [
+          "Repairs"
+        ]
+      }
+    },
+    "/api/v1/repairs/{id}/wait-parts": {
+      "post": {
+        "operationId": "RepairsController_waitParts",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RepairRemarkDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RepairDetailDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN / WAREHOUSE_ACCESS_DENIED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "REPAIR_INVALID_STATUS",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Waiting for parts: UNDER_REPAIR -> WAITING_PARTS (asset WAITING_PARTS)",
+        "tags": [
+          "Repairs"
         ]
       }
     },
     "/api/v1/repairs/{id}/complete": {
-      "patch": {
+      "post": {
         "operationId": "RepairsController_complete",
         "parameters": [
           {
@@ -7646,7 +8138,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/RepairDto"
+                  "$ref": "#/components/schemas/RepairDetailDto"
                 }
               }
             }
@@ -7662,7 +8154,7 @@
             }
           },
           "409": {
-            "description": "REPAIR_NOT_OPEN",
+            "description": "REPAIR_INVALID_STATUS",
             "content": {
               "application/json": {
                 "schema": {
@@ -7677,14 +8169,80 @@
             "bearer": []
           }
         ],
-        "summary": "Finish a repair: asset -> IN_STOCK, or DAMAGED when it came back DAMAGED / BROKEN",
+        "summary": "Complete with the result: asset REPAIRED, or back to IN_STOCK / ASSIGNED when NOT_REPAIRED",
         "tags": [
-          "Assets"
+          "Repairs"
+        ]
+      }
+    },
+    "/api/v1/repairs/{id}/close": {
+      "post": {
+        "operationId": "RepairsController_close",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RepairRemarkDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RepairDetailDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN / WAREHOUSE_ACCESS_DENIED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "REPAIR_INVALID_STATUS",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Close a completed request: asset REPAIRED -> IN_STOCK (or ASSIGNED back to its holder)",
+        "tags": [
+          "Repairs"
         ]
       }
     },
     "/api/v1/repairs/{id}/cancel": {
-      "patch": {
+      "post": {
         "operationId": "RepairsController_cancel",
         "parameters": [
           {
@@ -7712,7 +8270,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/RepairDto"
+                  "$ref": "#/components/schemas/RepairDetailDto"
                 }
               }
             }
@@ -7728,7 +8286,7 @@
             }
           },
           "409": {
-            "description": "REPAIR_NOT_OPEN",
+            "description": "REPAIR_INVALID_STATUS",
             "content": {
               "application/json": {
                 "schema": {
@@ -7743,9 +8301,457 @@
             "bearer": []
           }
         ],
-        "summary": "Cancel a repair: asset returns to its status before the repair",
+        "summary": "Cancel an active request (staff, or the reporter before it is received): the asset goes back",
         "tags": [
-          "Assets"
+          "Repairs"
+        ]
+      }
+    },
+    "/api/v1/repairs/{id}/logs": {
+      "post": {
+        "operationId": "RepairsController_addLog",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateRepairLogDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RepairDetailDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN / WAREHOUSE_ACCESS_DENIED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "REPAIR_INVALID_STATUS",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Add a repair log: findings, action taken, result, remarks and parts replaced (quantity only)",
+        "tags": [
+          "Repairs"
+        ]
+      }
+    },
+    "/api/v1/repairs/{id}/attachments": {
+      "get": {
+        "operationId": "RepairsController_listAttachments",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AttachmentDto"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN / WAREHOUSE_ACCESS_DENIED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Photos and files of the request (tag BEFORE / AFTER) with short-lived download URLs",
+        "tags": [
+          "Repairs"
+        ]
+      },
+      "post": {
+        "operationId": "RepairsController_confirmAttachment",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfirmAttachmentDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AttachmentDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN / WAREHOUSE_ACCESS_DENIED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Confirm an uploaded photo / file (size, real type and checksum are verified)",
+        "tags": [
+          "Repairs"
+        ]
+      }
+    },
+    "/api/v1/repairs/{id}/attachments/upload-url": {
+      "post": {
+        "operationId": "RepairsController_requestUpload",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AttachmentUploadRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AttachmentUploadTicketDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN / WAREHOUSE_ACCESS_DENIED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Signed upload URL for a photo or file (max 20 MB)",
+        "tags": [
+          "Repairs"
+        ]
+      }
+    },
+    "/api/v1/repairs/{id}/attachments/{attachmentId}": {
+      "delete": {
+        "operationId": "RepairsController_removeAttachment",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "attachmentId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "403": {
+            "description": "FORBIDDEN / WAREHOUSE_ACCESS_DENIED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Remove a photo / file (soft delete, kept for audit)",
+        "tags": [
+          "Repairs"
+        ]
+      }
+    },
+    "/api/v1/notifications": {
+      "get": {
+        "operationId": "NotificationsController_list",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "sort",
+            "required": false,
+            "in": "query",
+            "description": "field:dir[,field:dir] e.g. fullName:asc,createdAt:desc",
+            "schema": {
+              "example": "fullName:asc",
+              "type": "string"
+            }
+          },
+          {
+            "name": "search",
+            "required": false,
+            "in": "query",
+            "description": "Free-text search",
+            "schema": {
+              "maxLength": 100,
+              "type": "string"
+            }
+          },
+          {
+            "name": "unread",
+            "required": false,
+            "in": "query",
+            "description": "Only unread notifications",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/NotificationDto"
+                      }
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/PageMetaDto"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "My notifications, newest first",
+        "tags": [
+          "Notifications"
+        ]
+      }
+    },
+    "/api/v1/notifications/unread-count": {
+      "get": {
+        "operationId": "NotificationsController_unreadCount",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnreadCountDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Number of my unread notifications (polled by the bell)",
+        "tags": [
+          "Notifications"
+        ]
+      }
+    },
+    "/api/v1/notifications/read-all": {
+      "post": {
+        "operationId": "NotificationsController_readAll",
+        "parameters": [],
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Mark all my notifications read",
+        "tags": [
+          "Notifications"
+        ]
+      }
+    },
+    "/api/v1/notifications/{id}/read": {
+      "post": {
+        "operationId": "NotificationsController_read",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Mark one of my notifications read",
+        "tags": [
+          "Notifications"
         ]
       }
     },
@@ -8536,9 +9542,11 @@
               "enum": [
                 "IN_STOCK",
                 "ASSIGNED",
-                "IN_REPAIR",
-                "DAMAGED",
-                "LOST",
+                "REPAIR_REQUESTED",
+                "UNDER_REPAIR",
+                "WAITING_PARTS",
+                "REPAIRED",
+                "RETIRED",
                 "DISPOSED"
               ]
             }
@@ -8830,9 +9838,11 @@
               "enum": [
                 "IN_STOCK",
                 "ASSIGNED",
-                "IN_REPAIR",
-                "DAMAGED",
-                "LOST",
+                "REPAIR_REQUESTED",
+                "UNDER_REPAIR",
+                "WAITING_PARTS",
+                "REPAIRED",
+                "RETIRED",
                 "DISPOSED"
               ]
             }
@@ -9079,7 +10089,9 @@
               "SLOT_CAPACITY_EXCEEDED",
               "DOCUMENT_DATE_OUT_OF_RANGE",
               "INVALID_ASSET_TRANSITION",
-              "REPAIR_NOT_OPEN",
+              "REPAIR_INVALID_STATUS",
+              "REPAIR_ALREADY_OPEN",
+              "ASSET_IN_REPAIR",
               "ALREADY_REVERSED",
               "REVERSAL_NOT_ALLOWED",
               "RETURN_EXCEEDS_ISSUED",
@@ -9328,8 +10340,13 @@
                 "asset.read.own",
                 "asset.manage",
                 "asset.issue",
-                "asset.repair",
                 "asset.dispose",
+                "asset.override",
+                "repair.request",
+                "repair.read",
+                "repair.manage",
+                "repair.assign",
+                "repair.close",
                 "dashboard.read",
                 "report.read",
                 "report.export"
@@ -9913,8 +10930,13 @@
                 "asset.read.own",
                 "asset.manage",
                 "asset.issue",
-                "asset.repair",
                 "asset.dispose",
+                "asset.override",
+                "repair.request",
+                "repair.read",
+                "repair.manage",
+                "repair.assign",
+                "repair.close",
                 "dashboard.read",
                 "report.read",
                 "report.export"
@@ -9992,8 +11014,13 @@
               "asset.read.own",
               "asset.manage",
               "asset.issue",
-              "asset.repair",
               "asset.dispose",
+              "asset.override",
+              "repair.request",
+              "repair.read",
+              "repair.manage",
+              "repair.assign",
+              "repair.close",
               "dashboard.read",
               "report.read",
               "report.export"
@@ -10058,8 +11085,13 @@
                 "asset.read.own",
                 "asset.manage",
                 "asset.issue",
-                "asset.repair",
                 "asset.dispose",
+                "asset.override",
+                "repair.request",
+                "repair.read",
+                "repair.manage",
+                "repair.assign",
+                "repair.close",
                 "dashboard.read",
                 "report.read",
                 "report.export"
@@ -12967,6 +13999,14 @@
             "type": "string",
             "nullable": true
           },
+          "tag": {
+            "type": "string",
+            "nullable": true,
+            "enum": [
+              "BEFORE",
+              "AFTER"
+            ]
+          },
           "uploadedAt": {
             "type": "string",
             "format": "date-time"
@@ -12991,6 +14031,7 @@
           "sizeBytes",
           "checksumSha256",
           "description",
+          "tag",
           "uploadedAt",
           "uploadedById",
           "uploadedByName",
@@ -13715,6 +14756,15 @@
             "type": "string",
             "nullable": true,
             "maxLength": 300
+          },
+          "tag": {
+            "type": "string",
+            "enum": [
+              "BEFORE",
+              "AFTER"
+            ],
+            "nullable": true,
+            "description": "Repair photos: before / after the repair"
           }
         },
         "required": [
@@ -13766,7 +14816,7 @@
           "assetId": {
             "type": "string",
             "format": "uuid",
-            "description": "SERIALIZED products: the asset to move (IN_STOCK or DAMAGED, in fromWarehouseId)"
+            "description": "SERIALIZED products: the asset to move (IN_STOCK or REPAIRED in fromWarehouseId; in repair only with overrideReason)"
           },
           "toLocationId": {
             "type": "string",
@@ -13811,6 +14861,12 @@
             "items": {
               "$ref": "#/components/schemas/TransferLineDto"
             }
+          },
+          "overrideReason": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 500,
+            "description": "Required to move an asset that is being repaired (asset.override only); recorded in its history and the audit log"
           }
         },
         "required": [
@@ -13972,7 +15028,7 @@
             "description": "QUANTITY lines: decimal string > 0, at most what is still out. Serialized lines are 1"
           },
           "condition": {
-            "description": "Inspected condition; DAMAGED / BROKEN assets come back as DAMAGED",
+            "description": "Inspected condition; the asset comes back IN_STOCK with it (report a repair for a broken one)",
             "allOf": [
               {
                 "$ref": "#/components/schemas/AssetCondition"
@@ -14796,6 +15852,19 @@
           "quantity"
         ]
       },
+      "AssetStatus": {
+        "type": "string",
+        "enum": [
+          "IN_STOCK",
+          "ASSIGNED",
+          "REPAIR_REQUESTED",
+          "UNDER_REPAIR",
+          "WAITING_PARTS",
+          "REPAIRED",
+          "RETIRED",
+          "DISPOSED"
+        ]
+      },
       "AvailableAssetDto": {
         "type": "object",
         "properties": {
@@ -14811,6 +15880,13 @@
           },
           "condition": {
             "type": "string"
+          },
+          "status": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AssetStatus"
+              }
+            ]
           },
           "locationId": {
             "type": "string",
@@ -14830,6 +15906,7 @@
           "assetCode",
           "serialNumber",
           "condition",
+          "status",
           "locationId",
           "locationCode",
           "warrantyEnd"
@@ -15003,17 +16080,6 @@
           "createdByName"
         ]
       },
-      "AssetStatus": {
-        "type": "string",
-        "enum": [
-          "IN_STOCK",
-          "ASSIGNED",
-          "IN_REPAIR",
-          "DAMAGED",
-          "LOST",
-          "DISPOSED"
-        ]
-      },
       "WarrantyState": {
         "type": "string",
         "enum": [
@@ -15030,6 +16096,15 @@
           "SCRAPPED",
           "DONATED",
           "WRITTEN_OFF"
+        ]
+      },
+      "RetirementCode": {
+        "type": "string",
+        "enum": [
+          "LOST",
+          "UNREPAIRABLE",
+          "OBSOLETE",
+          "OTHER"
         ]
       },
       "AssetDto": {
@@ -15190,6 +16265,23 @@
             "type": "string",
             "nullable": true
           },
+          "retiredAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          },
+          "retirementCode": {
+            "nullable": true,
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/RetirementCode"
+              }
+            ]
+          },
+          "retirementNote": {
+            "type": "string",
+            "nullable": true
+          },
           "notes": {
             "type": "string",
             "nullable": true
@@ -15241,6 +16333,9 @@
           "disposedAt",
           "disposalMethod",
           "disposalReason",
+          "retiredAt",
+          "retirementCode",
+          "retirementNote",
           "notes",
           "version",
           "createdAt",
@@ -15262,14 +16357,15 @@
           },
           "warrantyExpiring": {
             "type": "number",
-            "description": "Warranty ends within the alert window (not disposed / lost)"
+            "description": "Warranty ends within the alert window (not retired / disposed)"
           },
           "warrantyExpired": {
             "type": "number",
-            "description": "Warranty already ended (not disposed / lost)"
+            "description": "Warranty already ended (not retired / disposed)"
           },
           "openRepairs": {
-            "type": "number"
+            "type": "number",
+            "description": "Assets in a repair status (requested, under repair, waiting parts, repaired)"
           },
           "overdueReturns": {
             "type": "number",
@@ -15397,13 +16493,44 @@
       "RepairStatus": {
         "type": "string",
         "enum": [
-          "OPEN",
-          "IN_PROGRESS",
+          "REPAIR_REQUESTED",
+          "RECEIVED",
+          "UNDER_REPAIR",
+          "WAITING_PARTS",
           "COMPLETED",
+          "CLOSED",
           "CANCELLED"
         ]
       },
-      "RepairDto": {
+      "RepairProblemType": {
+        "type": "string",
+        "enum": [
+          "POWER_FAILURE",
+          "HARDWARE_FAILURE",
+          "NETWORK_PROBLEM",
+          "DISPLAY_PROBLEM",
+          "SOFTWARE_PROBLEM",
+          "PHYSICAL_DAMAGE",
+          "OTHER"
+        ]
+      },
+      "RepairPriority": {
+        "type": "string",
+        "enum": [
+          "LOW",
+          "NORMAL",
+          "HIGH",
+          "URGENT"
+        ]
+      },
+      "RepairOutcome": {
+        "type": "string",
+        "enum": [
+          "REPAIRED",
+          "NOT_REPAIRED"
+        ]
+      },
+      "RepairSummaryDto": {
         "type": "object",
         "properties": {
           "id": {
@@ -15411,8 +16538,7 @@
             "format": "uuid"
           },
           "repairNo": {
-            "type": "string",
-            "example": "RPR-202612-00001"
+            "type": "string"
           },
           "status": {
             "allOf": [
@@ -15421,63 +16547,43 @@
               }
             ]
           },
-          "assetId": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "assetCode": {
-            "type": "string"
-          },
-          "serialNumber": {
-            "type": "string"
-          },
-          "sku": {
-            "type": "string"
-          },
-          "productName": {
-            "type": "string"
-          },
-          "productNameTh": {
-            "type": "string",
-            "nullable": true
-          },
-          "warehouseId": {
-            "type": "string",
-            "nullable": true,
-            "format": "uuid"
-          },
-          "warehouseCode": {
-            "type": "string",
-            "nullable": true
-          },
-          "statusBefore": {
-            "nullable": true,
+          "problemType": {
             "allOf": [
               {
-                "$ref": "#/components/schemas/AssetStatus"
+                "$ref": "#/components/schemas/RepairProblemType"
               }
             ]
           },
-          "problem": {
+          "problemDetail": {
             "type": "string"
           },
-          "vendorName": {
-            "type": "string",
-            "nullable": true
+          "priority": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/RepairPriority"
+              }
+            ]
           },
-          "supplierId": {
-            "type": "string",
+          "outcome": {
             "nullable": true,
-            "format": "uuid"
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/RepairOutcome"
+              }
+            ]
           },
-          "supplierName": {
+          "result": {
             "type": "string",
             "nullable": true
           },
-          "isWarrantyClaim": {
-            "type": "boolean"
+          "reporterName": {
+            "type": "string"
           },
-          "sentAt": {
+          "technicianName": {
+            "type": "string",
+            "nullable": true
+          },
+          "reportedAt": {
             "type": "string",
             "format": "date-time"
           },
@@ -15486,50 +16592,26 @@
             "nullable": true,
             "format": "date-time"
           },
-          "result": {
+          "closedAt": {
             "type": "string",
-            "nullable": true
-          },
-          "conditionAfter": {
             "nullable": true,
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/AssetCondition"
-              }
-            ]
-          },
-          "createdByName": {
-            "type": "string"
-          },
-          "completedByName": {
-            "type": "string",
-            "nullable": true
+            "format": "date-time"
           }
         },
         "required": [
           "id",
           "repairNo",
           "status",
-          "assetId",
-          "assetCode",
-          "serialNumber",
-          "sku",
-          "productName",
-          "productNameTh",
-          "warehouseId",
-          "warehouseCode",
-          "statusBefore",
-          "problem",
-          "vendorName",
-          "supplierId",
-          "supplierName",
-          "isWarrantyClaim",
-          "sentAt",
-          "completedAt",
+          "problemType",
+          "problemDetail",
+          "priority",
+          "outcome",
           "result",
-          "conditionAfter",
-          "createdByName",
-          "completedByName"
+          "reporterName",
+          "technicianName",
+          "reportedAt",
+          "completedAt",
+          "closedAt"
         ]
       },
       "AssetActionsDto": {
@@ -15537,30 +16619,25 @@
         "properties": {
           "edit": {
             "type": "boolean",
-            "description": "May edit notes / warranty / barcode"
+            "description": "May edit notes / warranty / barcode / condition"
           },
           "repair": {
-            "type": "boolean"
+            "type": "boolean",
+            "description": "May report a repair (POST /repairs)"
           },
-          "completeRepair": {
-            "type": "boolean"
-          },
-          "markDamaged": {
-            "type": "boolean"
-          },
-          "markInStock": {
-            "type": "boolean"
+          "retire": {
+            "type": "boolean",
+            "description": "May retire (IN_STOCK -> RETIRED, ADJUSTMENT OUT)"
           },
           "dispose": {
-            "type": "boolean"
+            "type": "boolean",
+            "description": "May dispose (IN_STOCK with ADJUSTMENT OUT, or RETIRED)"
           }
         },
         "required": [
           "edit",
           "repair",
-          "completeRepair",
-          "markDamaged",
-          "markInStock",
+          "retire",
           "dispose"
         ]
       },
@@ -15722,6 +16799,23 @@
             "type": "string",
             "nullable": true
           },
+          "retiredAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          },
+          "retirementCode": {
+            "nullable": true,
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/RetirementCode"
+              }
+            ]
+          },
+          "retirementNote": {
+            "type": "string",
+            "nullable": true
+          },
           "notes": {
             "type": "string",
             "nullable": true
@@ -15756,12 +16850,13 @@
               }
             ]
           },
-          "openRepair": {
+          "activeRepair": {
             "nullable": true,
+            "description": "Repair request not yet closed / cancelled",
             "type": "object",
             "allOf": [
               {
-                "$ref": "#/components/schemas/RepairDto"
+                "$ref": "#/components/schemas/RepairSummaryDto"
               }
             ]
           },
@@ -15769,7 +16864,7 @@
             "type": "string",
             "nullable": true,
             "format": "uuid",
-            "description": "ADJUSTMENT document of the disposal"
+            "description": "ADJUSTMENT document of the disposal (none after retirement)"
           },
           "disposalTransactionNo": {
             "type": "string",
@@ -15818,6 +16913,9 @@
           "disposedAt",
           "disposalMethod",
           "disposalReason",
+          "retiredAt",
+          "retirementCode",
+          "retirementNote",
           "notes",
           "version",
           "createdAt",
@@ -15825,7 +16923,7 @@
           "receiptTransactionId",
           "receiptTransactionNo",
           "currentAssignment",
-          "openRepair",
+          "activeRepair",
           "disposalTransactionId",
           "disposalTransactionNo",
           "actions"
@@ -15858,6 +16956,14 @@
             "type": "string",
             "nullable": true,
             "maxLength": 2000
+          },
+          "condition": {
+            "description": "Physical condition (status changes only through documents and repairs)",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AssetCondition"
+              }
+            ]
           }
         }
       },
@@ -15874,7 +16980,11 @@
           "STATUS_CHANGED",
           "ADJUSTED",
           "DISPOSED",
-          "UPDATED"
+          "UPDATED",
+          "REPAIR_REQUESTED",
+          "REPAIR_UPDATED",
+          "REPAIR_CLOSED",
+          "RETIRED"
         ]
       },
       "AssetHistoryDto": {
@@ -15990,51 +17100,14 @@
           "performedByName"
         ]
       },
-      "SendToRepairDto": {
+      "RetireAssetDto": {
         "type": "object",
         "properties": {
-          "problem": {
-            "type": "string",
-            "maxLength": 1000,
-            "example": "เปิดไม่ติด ไฟไม่เข้า"
-          },
-          "vendorName": {
-            "type": "string",
-            "nullable": true,
-            "maxLength": 200,
-            "description": "Repair shop (free text)"
-          },
-          "supplierId": {
-            "type": "string",
-            "format": "uuid",
-            "nullable": true,
-            "description": "Supplier doing the repair (e.g. warranty claim)"
-          },
-          "isWarrantyClaim": {
-            "type": "boolean",
-            "default": false
-          }
-        },
-        "required": [
-          "problem"
-        ]
-      },
-      "ChangeAssetStatusDto": {
-        "type": "object",
-        "properties": {
-          "status": {
-            "type": "string",
-            "enum": [
-              "IN_STOCK",
-              "DAMAGED"
-            ],
-            "description": "IN_STOCK <-> DAMAGED only; other changes go through their documents"
-          },
-          "condition": {
-            "description": "Default DAMAGED (to DAMAGED) or GOOD (to IN_STOCK)",
+          "code": {
+            "description": "LOST, UNREPAIRABLE, OBSOLETE or OTHER",
             "allOf": [
               {
-                "$ref": "#/components/schemas/AssetCondition"
+                "$ref": "#/components/schemas/RetirementCode"
               }
             ]
           },
@@ -16042,11 +17115,40 @@
             "type": "string",
             "minLength": 3,
             "maxLength": 500
+          },
+          "note": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 1000
           }
         },
         "required": [
-          "status",
+          "code",
           "reason"
+        ]
+      },
+      "DisposeResultDto": {
+        "type": "object",
+        "properties": {
+          "asset": {
+            "$ref": "#/components/schemas/AssetDetailDto"
+          },
+          "transactionId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid",
+            "description": "ADJUSTMENT OUT document; null when a retired asset is disposed"
+          },
+          "transactionNo": {
+            "type": "string",
+            "nullable": true,
+            "example": "ADJ-202612-00001"
+          }
+        },
+        "required": [
+          "asset",
+          "transactionId",
+          "transactionNo"
         ]
       },
       "DisposeAssetDto": {
@@ -16070,32 +17172,894 @@
           "reason"
         ]
       },
-      "DisposeResultDto": {
+      "RepairDto": {
         "type": "object",
         "properties": {
-          "asset": {
-            "$ref": "#/components/schemas/AssetDetailDto"
-          },
-          "transactionId": {
+          "id": {
             "type": "string",
             "format": "uuid"
           },
-          "transactionNo": {
+          "repairNo": {
             "type": "string",
-            "example": "ADJ-202612-00001"
+            "example": "REP-2026-000001"
+          },
+          "legacyNo": {
+            "type": "string",
+            "nullable": true,
+            "description": "Number before V3 (RPR-YYYYMM-#####)"
+          },
+          "status": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/RepairStatus"
+              }
+            ]
+          },
+          "problemType": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/RepairProblemType"
+              }
+            ]
+          },
+          "problemDetail": {
+            "type": "string"
+          },
+          "priority": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/RepairPriority"
+              }
+            ]
+          },
+          "assetId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "assetCode": {
+            "type": "string"
+          },
+          "serialNumber": {
+            "type": "string"
+          },
+          "assetStatus": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AssetStatus"
+              }
+            ]
+          },
+          "holderId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid",
+            "description": "Who holds the asset (it goes back to them when the request ends)"
+          },
+          "holderName": {
+            "type": "string",
+            "nullable": true
+          },
+          "sku": {
+            "type": "string"
+          },
+          "productName": {
+            "type": "string"
+          },
+          "productNameTh": {
+            "type": "string",
+            "nullable": true
+          },
+          "warehouseId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid"
+          },
+          "warehouseCode": {
+            "type": "string",
+            "nullable": true
+          },
+          "reporterId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "reporterName": {
+            "type": "string"
+          },
+          "departmentId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid"
+          },
+          "departmentName": {
+            "type": "string",
+            "nullable": true
+          },
+          "technicianId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid"
+          },
+          "technicianName": {
+            "type": "string",
+            "nullable": true
+          },
+          "outcome": {
+            "nullable": true,
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/RepairOutcome"
+              }
+            ]
+          },
+          "result": {
+            "type": "string",
+            "nullable": true
+          },
+          "conditionAfter": {
+            "nullable": true,
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AssetCondition"
+              }
+            ]
+          },
+          "vendorName": {
+            "type": "string",
+            "nullable": true
+          },
+          "supplierId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid"
+          },
+          "supplierName": {
+            "type": "string",
+            "nullable": true
+          },
+          "isWarrantyClaim": {
+            "type": "boolean"
+          },
+          "reportedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "dueAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "overdue": {
+            "type": "boolean",
+            "description": "Active and past its due time"
+          },
+          "receivedAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          },
+          "startedAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          },
+          "completedAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          },
+          "closedAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          },
+          "closedByName": {
+            "type": "string",
+            "nullable": true
+          },
+          "cancelledAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          },
+          "cancelReason": {
+            "type": "string",
+            "nullable": true
+          },
+          "version": {
+            "type": "string",
+            "description": "Opaque version for If-Match (also sent as ETag)"
           }
         },
         "required": [
-          "asset",
-          "transactionId",
-          "transactionNo"
+          "id",
+          "repairNo",
+          "legacyNo",
+          "status",
+          "problemType",
+          "problemDetail",
+          "priority",
+          "assetId",
+          "assetCode",
+          "serialNumber",
+          "assetStatus",
+          "holderId",
+          "holderName",
+          "sku",
+          "productName",
+          "productNameTh",
+          "warehouseId",
+          "warehouseCode",
+          "reporterId",
+          "reporterName",
+          "departmentId",
+          "departmentName",
+          "technicianId",
+          "technicianName",
+          "outcome",
+          "result",
+          "conditionAfter",
+          "vendorName",
+          "supplierId",
+          "supplierName",
+          "isWarrantyClaim",
+          "reportedAt",
+          "dueAt",
+          "overdue",
+          "receivedAt",
+          "startedAt",
+          "completedAt",
+          "closedAt",
+          "closedByName",
+          "cancelledAt",
+          "cancelReason",
+          "version"
         ]
+      },
+      "RepairCountDto": {
+        "type": "object",
+        "properties": {
+          "assetId": {
+            "type": "string"
+          },
+          "assetCode": {
+            "type": "string"
+          },
+          "productName": {
+            "type": "string"
+          },
+          "repairs": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "assetId",
+          "assetCode",
+          "productName",
+          "repairs"
+        ]
+      },
+      "RepairStatsDto": {
+        "type": "object",
+        "properties": {
+          "total": {
+            "type": "number"
+          },
+          "byStatus": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "description": "Count per request status"
+          },
+          "overdue": {
+            "type": "number",
+            "description": "Active requests past their due time"
+          },
+          "averageHours": {
+            "type": "number",
+            "nullable": true,
+            "description": "Average hours from report to completion (completed / closed)"
+          },
+          "mostRepaired": {
+            "description": "Assets repaired most often (top 10)",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RepairCountDto"
+            }
+          }
+        },
+        "required": [
+          "total",
+          "byStatus",
+          "overdue",
+          "averageHours",
+          "mostRepaired"
+        ]
+      },
+      "TechnicianDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "fullName": {
+            "type": "string"
+          },
+          "employeeCode": {
+            "type": "string",
+            "nullable": true
+          },
+          "activeRepairs": {
+            "type": "number",
+            "description": "Active requests assigned now"
+          }
+        },
+        "required": [
+          "id",
+          "fullName",
+          "employeeCode",
+          "activeRepairs"
+        ]
+      },
+      "CreateRepairDto": {
+        "type": "object",
+        "properties": {
+          "assetId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Asset (find it by code, serial number or QR scan through GET /assets/lookup)"
+          },
+          "problemType": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/RepairProblemType"
+              }
+            ]
+          },
+          "priority": {
+            "default": "NORMAL",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/RepairPriority"
+              }
+            ]
+          },
+          "problemDetail": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 2000,
+            "example": "เปิดไม่ติด ไฟไม่เข้า"
+          }
+        },
+        "required": [
+          "assetId",
+          "problemType",
+          "problemDetail"
+        ]
+      },
+      "RepairStatusChangeDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "fromStatus": {
+            "nullable": true,
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/RepairStatus"
+              }
+            ]
+          },
+          "toStatus": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/RepairStatus"
+              }
+            ]
+          },
+          "remark": {
+            "type": "string",
+            "nullable": true
+          },
+          "changedByName": {
+            "type": "string"
+          },
+          "changedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "fromStatus",
+          "toStatus",
+          "remark",
+          "changedByName",
+          "changedAt"
+        ]
+      },
+      "RepairPartViewDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "partName": {
+            "type": "string"
+          },
+          "quantity": {
+            "type": "string",
+            "example": "1"
+          },
+          "unit": {
+            "type": "string",
+            "nullable": true
+          },
+          "productId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid"
+          },
+          "productSku": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "partName",
+          "quantity",
+          "unit",
+          "productId",
+          "productSku"
+        ]
+      },
+      "RepairLogDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "inspectedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "performedByName": {
+            "type": "string"
+          },
+          "findings": {
+            "type": "string",
+            "nullable": true
+          },
+          "actionTaken": {
+            "type": "string",
+            "nullable": true
+          },
+          "result": {
+            "type": "string",
+            "nullable": true
+          },
+          "remarks": {
+            "type": "string",
+            "nullable": true
+          },
+          "parts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RepairPartViewDto"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "inspectedAt",
+          "performedByName",
+          "findings",
+          "actionTaken",
+          "result",
+          "remarks",
+          "parts"
+        ]
+      },
+      "RepairActionsDto": {
+        "type": "object",
+        "properties": {
+          "receive": {
+            "type": "boolean"
+          },
+          "assign": {
+            "type": "boolean"
+          },
+          "start": {
+            "type": "boolean"
+          },
+          "waitParts": {
+            "type": "boolean"
+          },
+          "complete": {
+            "type": "boolean"
+          },
+          "close": {
+            "type": "boolean"
+          },
+          "cancel": {
+            "type": "boolean"
+          },
+          "log": {
+            "type": "boolean",
+            "description": "Add a repair log"
+          },
+          "attach": {
+            "type": "boolean",
+            "description": "Add or remove photos / files"
+          }
+        },
+        "required": [
+          "receive",
+          "assign",
+          "start",
+          "waitParts",
+          "complete",
+          "close",
+          "cancel",
+          "log",
+          "attach"
+        ]
+      },
+      "RepairDetailDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "repairNo": {
+            "type": "string",
+            "example": "REP-2026-000001"
+          },
+          "legacyNo": {
+            "type": "string",
+            "nullable": true,
+            "description": "Number before V3 (RPR-YYYYMM-#####)"
+          },
+          "status": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/RepairStatus"
+              }
+            ]
+          },
+          "problemType": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/RepairProblemType"
+              }
+            ]
+          },
+          "problemDetail": {
+            "type": "string"
+          },
+          "priority": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/RepairPriority"
+              }
+            ]
+          },
+          "assetId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "assetCode": {
+            "type": "string"
+          },
+          "serialNumber": {
+            "type": "string"
+          },
+          "assetStatus": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AssetStatus"
+              }
+            ]
+          },
+          "holderId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid",
+            "description": "Who holds the asset (it goes back to them when the request ends)"
+          },
+          "holderName": {
+            "type": "string",
+            "nullable": true
+          },
+          "sku": {
+            "type": "string"
+          },
+          "productName": {
+            "type": "string"
+          },
+          "productNameTh": {
+            "type": "string",
+            "nullable": true
+          },
+          "warehouseId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid"
+          },
+          "warehouseCode": {
+            "type": "string",
+            "nullable": true
+          },
+          "reporterId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "reporterName": {
+            "type": "string"
+          },
+          "departmentId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid"
+          },
+          "departmentName": {
+            "type": "string",
+            "nullable": true
+          },
+          "technicianId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid"
+          },
+          "technicianName": {
+            "type": "string",
+            "nullable": true
+          },
+          "outcome": {
+            "nullable": true,
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/RepairOutcome"
+              }
+            ]
+          },
+          "result": {
+            "type": "string",
+            "nullable": true
+          },
+          "conditionAfter": {
+            "nullable": true,
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AssetCondition"
+              }
+            ]
+          },
+          "vendorName": {
+            "type": "string",
+            "nullable": true
+          },
+          "supplierId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid"
+          },
+          "supplierName": {
+            "type": "string",
+            "nullable": true
+          },
+          "isWarrantyClaim": {
+            "type": "boolean"
+          },
+          "reportedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "dueAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "overdue": {
+            "type": "boolean",
+            "description": "Active and past its due time"
+          },
+          "receivedAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          },
+          "startedAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          },
+          "completedAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          },
+          "closedAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          },
+          "closedByName": {
+            "type": "string",
+            "nullable": true
+          },
+          "cancelledAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          },
+          "cancelReason": {
+            "type": "string",
+            "nullable": true
+          },
+          "version": {
+            "type": "string",
+            "description": "Opaque version for If-Match (also sent as ETag)"
+          },
+          "statusHistory": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RepairStatusChangeDto"
+            }
+          },
+          "logs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RepairLogDto"
+            }
+          },
+          "actions": {
+            "description": "What the current user may do now",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/RepairActionsDto"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "repairNo",
+          "legacyNo",
+          "status",
+          "problemType",
+          "problemDetail",
+          "priority",
+          "assetId",
+          "assetCode",
+          "serialNumber",
+          "assetStatus",
+          "holderId",
+          "holderName",
+          "sku",
+          "productName",
+          "productNameTh",
+          "warehouseId",
+          "warehouseCode",
+          "reporterId",
+          "reporterName",
+          "departmentId",
+          "departmentName",
+          "technicianId",
+          "technicianName",
+          "outcome",
+          "result",
+          "conditionAfter",
+          "vendorName",
+          "supplierId",
+          "supplierName",
+          "isWarrantyClaim",
+          "reportedAt",
+          "dueAt",
+          "overdue",
+          "receivedAt",
+          "startedAt",
+          "completedAt",
+          "closedAt",
+          "closedByName",
+          "cancelledAt",
+          "cancelReason",
+          "version",
+          "statusHistory",
+          "logs",
+          "actions"
+        ]
+      },
+      "ReceiveRepairDto": {
+        "type": "object",
+        "properties": {
+          "remark": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 1000
+          },
+          "technicianId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true,
+            "description": "Technician (default: me when I can repair)"
+          }
+        }
+      },
+      "AssignRepairDto": {
+        "type": "object",
+        "properties": {
+          "remark": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 1000
+          },
+          "technicianId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "An active user who can repair (repair.manage)"
+          }
+        },
+        "required": [
+          "technicianId"
+        ]
+      },
+      "StartRepairDto": {
+        "type": "object",
+        "properties": {
+          "remark": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 1000
+          },
+          "vendorName": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 200,
+            "description": "External repair shop (free text)"
+          },
+          "supplierId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "isWarrantyClaim": {
+            "type": "boolean"
+          }
+        }
+      },
+      "RepairRemarkDto": {
+        "type": "object",
+        "properties": {
+          "remark": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 1000
+          }
+        }
       },
       "CompleteRepairDto": {
         "type": "object",
         "properties": {
+          "remark": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 1000
+          },
+          "outcome": {
+            "description": "NOT_REPAIRED: the asset goes straight back with its condition",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/RepairOutcome"
+              }
+            ]
+          },
           "conditionAfter": {
-            "description": "DAMAGED / BROKEN -> asset DAMAGED; otherwise IN_STOCK",
             "allOf": [
               {
                 "$ref": "#/components/schemas/AssetCondition"
@@ -16104,13 +18068,15 @@
           },
           "result": {
             "type": "string",
-            "nullable": true,
-            "maxLength": 1000,
-            "example": "เปลี่ยนแบตเตอรี่"
+            "minLength": 3,
+            "maxLength": 2000,
+            "example": "เปลี่ยนพาวเวอร์ซัพพลาย ทดสอบใช้งานได้ปกติ"
           }
         },
         "required": [
-          "conditionAfter"
+          "outcome",
+          "conditionAfter",
+          "result"
         ]
       },
       "CancelRepairDto": {
@@ -16124,6 +18090,140 @@
         },
         "required": [
           "reason"
+        ]
+      },
+      "RepairPartDto": {
+        "type": "object",
+        "properties": {
+          "partName": {
+            "type": "string",
+            "maxLength": 200,
+            "example": "Power supply 65W"
+          },
+          "quantity": {
+            "type": "string",
+            "example": "1",
+            "description": "Quantity > 0 (up to 4 decimals)"
+          },
+          "unit": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 50
+          },
+          "productId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true,
+            "description": "Product from the catalogue, when it is one"
+          }
+        },
+        "required": [
+          "partName",
+          "quantity"
+        ]
+      },
+      "CreateRepairLogDto": {
+        "type": "object",
+        "properties": {
+          "inspectedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Default now"
+          },
+          "findings": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 2000,
+            "description": "Symptoms found"
+          },
+          "actionTaken": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 2000,
+            "description": "How it was fixed"
+          },
+          "result": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 2000
+          },
+          "remarks": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 1000
+          },
+          "parts": {
+            "description": "Parts replaced (max 50)",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RepairPartDto"
+            }
+          }
+        }
+      },
+      "NotificationDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "type": {
+            "type": "string",
+            "example": "REPAIR_REQUESTED"
+          },
+          "title": {
+            "type": "string"
+          },
+          "body": {
+            "type": "string",
+            "nullable": true
+          },
+          "link": {
+            "type": "string",
+            "nullable": true,
+            "description": "In-app path, e.g. /repairs/<id>"
+          },
+          "entityType": {
+            "type": "string",
+            "nullable": true
+          },
+          "entityId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "readAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "type",
+          "title",
+          "body",
+          "link",
+          "entityType",
+          "entityId",
+          "createdAt",
+          "readAt"
+        ]
+      },
+      "UnreadCountDto": {
+        "type": "object",
+        "properties": {
+          "unread": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "unread"
         ]
       },
       "DashboardSummaryDto": {
@@ -16278,9 +18378,11 @@
             "enum": [
               "IN_STOCK",
               "ASSIGNED",
-              "IN_REPAIR",
-              "DAMAGED",
-              "LOST",
+              "REPAIR_REQUESTED",
+              "UNDER_REPAIR",
+              "WAITING_PARTS",
+              "REPAIRED",
+              "RETIRED",
               "DISPOSED"
             ]
           },
@@ -16785,9 +18887,11 @@
             "enum": [
               "IN_STOCK",
               "ASSIGNED",
-              "IN_REPAIR",
-              "DAMAGED",
-              "LOST",
+              "REPAIR_REQUESTED",
+              "UNDER_REPAIR",
+              "WAITING_PARTS",
+              "REPAIRED",
+              "RETIRED",
               "DISPOSED"
             ]
           },

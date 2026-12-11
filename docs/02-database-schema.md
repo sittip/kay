@@ -18,7 +18,7 @@
 | Audit columns | `created_at/by`, `updated_at/by` (`updated_at` ใช้ trigger) |
 | Naming | `snake_case`, FK = `<entity>_id`, constraint = `chk_/uq_/fk_/idx_` |
 
-## 2. Table Catalogue (25 tables + 3 views)
+## 2. Table Catalogue (29 tables + 3 views, V3-C)
 
 ### 2.1 Identity & Organisation
 
@@ -62,9 +62,12 @@
 
 | Table | หน้าที่ | Key constraints |
 |---|---|---|
-| `assets` | ทรัพย์สินรายชิ้น: asset code, serial, QR, สถานะ, สภาพ, ตำแหน่ง/ผู้ถือ, ประกัน, จำหน่าย | `asset_code`, `qr_code`, `barcode` unique; unique `(product_id, serial_number)`; CHECK ความสอดคล้องสถานะ (IN_STOCK ⇒ มี location ไม่มี holder, ASSIGNED ⇒ มี holder ไม่มี location, DISPOSED ⇔ `disposed_at`); trigger: product ต้อง SERIALIZED |
+| `assets` | ทรัพย์สินรายชิ้น: asset code, serial, QR, สถานะ (8 สถานะ V3), สภาพ, ตำแหน่ง/ผู้ถือ, ประกัน, ปลดระวาง (`retired_at/retirement_code/retirement_note`), จำหน่าย | `asset_code`, `qr_code`, `barcode` unique; unique `(product_id, serial_number)`; CHECK ความสอดคล้องสถานะ (IN_STOCK ⇒ มี location ไม่มี holder, ASSIGNED ⇒ มี holder ไม่มี location, สถานะซ่อม ⇒ location หรือ holder อย่างใดอย่างหนึ่ง, RETIRED/DISPOSED ⇒ ไม่มีทั้งคู่, RETIRED ⇒ มี retirement_code, DISPOSED ⇔ `disposed_at`); trigger: product ต้อง SERIALIZED และสถานะซ่อมต้องตรงกับใบแจ้งซ่อมที่ active |
 | `asset_assignments` | การจ่าย/คืนต่อครั้ง ผูกเอกสาร STOCK_OUT/RETURN | **partial unique `(asset_id) WHERE returned_at IS NULL` → 1 asset มีผู้ถือได้คนเดียว** |
-| `asset_repairs` *(เพิ่ม)* | ใบส่งซ่อม ค่าซ่อม ผลซ่อม เคลมประกัน | งานซ่อมเปิดได้ 1 รายการต่อ asset |
+| `repair_requests` *(V3-C, แทน `asset_repairs`)* | ใบแจ้งซ่อม `REP-YYYY-######`: ผู้แจ้ง ประเภทปัญหา ความเร่งด่วน กำหนดเสร็จ (SLA) ช่าง ผู้ซ่อมภายนอก/เคลมประกัน ผลซ่อม; ใบเดิมเก็บเลข RPR ใน `legacy_no` | partial unique: ใบที่ active ได้ 1 ใบต่อ asset; CHECK ความสอดคล้องของเวลา/ผู้ทำตามสถานะ |
+| `repair_status_history` | ทุกการเปลี่ยนสถานะใบแจ้งซ่อม (append-only) | trigger immutable |
+| `repair_logs` / `repair_log_parts` | บันทึกการตรวจ/ซ่อม และอะไหล่ที่ใช้ (จำนวนอย่างเดียว ไม่มีราคา) | `quantity > 0` |
+| `notifications` | แจ้งเตือนในระบบต่อผู้ใช้ (ใบแจ้งซ่อมใหม่, มอบหมาย, ซ่อมเสร็จ) | index `(user_id) WHERE read_at IS NULL` |
 | `asset_history` | timeline ทุกเหตุการณ์ (append-only) | trigger immutable |
 
 ### 2.6 Cross-cutting
@@ -72,7 +75,7 @@
 | Table | หน้าที่ | Key constraints |
 |---|---|---|
 | `audit_logs` | ใคร ทำอะไร กับอะไร เมื่อไร ค่าเดิม/ค่าใหม่ IP request_id | append-only trigger |
-| `attachments` | ไฟล์แนบ polymorphic → Supabase Storage | unique `(bucket, storage_path)`; MIME allowlist; ≤ 20 MB; SHA-256 format |
+| `attachments` | ไฟล์แนบ polymorphic → Supabase Storage (+ `tag` BEFORE/AFTER สำหรับใบแจ้งซ่อม) | unique `(bucket, storage_path)`; MIME allowlist; ≤ 20 MB; SHA-256 format |
 | `system_settings` | key/value jsonb | `key` unique |
 
 ### 2.7 Views
@@ -80,7 +83,7 @@
 | View | ใช้ทำ |
 |---|---|
 | `v_stock_reconciliation` | ต้องว่างเสมอ — ยอด balance ≠ ผลรวม ledger (health check + integration test) |
-| `v_asset_balance_mismatch` | ต้องว่างเสมอ — balance ของ SERIALIZED ≠ จำนวน asset ที่อยู่ใน slot (IN_STOCK + IN_REPAIR + DAMAGED) |
+| `v_asset_balance_mismatch` | ต้องว่างเสมอ — balance ของ SERIALIZED ≠ จำนวน asset ที่อยู่ใน slot (asset ที่มี `location_id` — IN_STOCK หรืออยู่ระหว่างซ่อมบนชั้นวาง) |
 | `v_product_stock_summary` | ยอดรวมทุกคลัง + สถานะ LOW_STOCK / OUT_OF_STOCK |
 
 ## 3. Stock Integrity Design (Business Rules → Mechanism)
@@ -127,7 +130,7 @@ Migration 0019 ลบคอลัมน์ราคา/ต้นทุน/มู
 | COUNT_ADJUSTMENT | CNA | CNA-202612-00001 |
 | REVERSAL | REV | REV-202612-00001 |
 | Stock count | CNT | CNT-202612-00001 |
-| Asset repair | RPR | RPR-202612-00001 |
+| Repair request (V3-C) | REP | REP-2026-000001 (รายปี; ใบเดิม RPR เก็บใน `legacy_no`) |
 | Asset code | AST | AST-000001 (ไม่รีเซ็ตรายเดือน) |
 
 ## 4. Index Strategy
@@ -161,6 +164,11 @@ backend/migrations/
   0009_assets.sql                   assets, assignments, repairs, history + deferred FKs
   0010_audit_attachments_settings.sql
   0011_views.sql
+  …
+  0019_v3_remove_financial.sql      ลบราคา/ต้นทุน/มูลค่า
+  0020_v3_roles.sql                 asset.issue
+  0021_repair_management.sql        สถานะครุภัณฑ์ V3, repair_requests/status_history/logs/log_parts, notifications,
+                                    ย้าย asset_repairs เดิม, retirement, attachments.tag, permission repair.*
 ```
 
 ทุก migration มี `up`/`down`; integration tests ใน CI (PostgreSQL 16) ตรวจ:

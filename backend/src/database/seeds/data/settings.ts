@@ -17,5 +17,12 @@ export const SETTINGS: readonly SettingSeed[] = [
   { key: 'stock.allow_backdate_days', value: 7, valueType: 'NUMBER', description: 'Max days a document date may be in the past', isPublic: false },
   { key: 'stock.employee_self_service', value: true, valueType: 'BOOLEAN', description: 'Employees may issue items to themselves', isPublic: true },
   { key: 'asset.warranty_alert_days', value: 60, valueType: 'NUMBER', description: 'Warn this many days before warranty ends', isPublic: false },
+  {
+    key: 'repair.sla_hours',
+    value: { URGENT: 24, HIGH: 72, NORMAL: 168, LOW: 336 },
+    valueType: 'JSON',
+    description: 'Hours to finish a repair request, by priority (overdue after this)',
+    isPublic: true,
+  },
   { key: 'attachment.max_size_bytes', value: 20971520, valueType: 'NUMBER', description: 'Max upload size (20 MB)', isPublic: true },
 ];

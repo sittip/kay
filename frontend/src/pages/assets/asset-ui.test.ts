@@ -1,21 +1,22 @@
 // File: frontend/src/pages/assets/asset-ui.test.ts
 import { describe, expect, it } from 'vitest';
 import { parseScan } from '@/lib/qr';
-import { conditionsFor, labelsHref, MAX_LABELS, parseLabelIds, statusAfterRepair } from './asset-ui';
+import { isBadCondition, labelsHref, MAX_LABELS, parseLabelIds, STATUS_VARIANT } from './asset-ui';
 
 const A = '0b6f1c1e-1111-4a4a-8b8b-000000000001';
 const B = '0b6f1c1e-1111-4a4a-8b8b-000000000002';
 
 describe('asset ui helpers', () => {
-  it('offers only the conditions the API accepts for a manual status change', () => {
-    expect(conditionsFor('DAMAGED')).toEqual(['DAMAGED', 'BROKEN']);
-    expect(conditionsFor('IN_STOCK')).toEqual(['NEW', 'GOOD', 'FAIR']);
+  it('flags bad conditions', () => {
+    expect(isBadCondition('BROKEN')).toBe(true);
+    expect(isBadCondition('DAMAGED')).toBe(true);
+    expect(isBadCondition('FAIR')).toBe(false);
   });
 
-  it('predicts the status after a repair', () => {
-    expect(statusAfterRepair('GOOD')).toBe('IN_STOCK');
-    expect(statusAfterRepair('FAIR')).toBe('IN_STOCK');
-    expect(statusAfterRepair('BROKEN')).toBe('DAMAGED');
+  it('has a badge colour for every V3 status', () => {
+    expect(Object.keys(STATUS_VARIANT).sort()).toEqual(
+      ['ASSIGNED', 'DISPOSED', 'IN_STOCK', 'REPAIRED', 'REPAIR_REQUESTED', 'RETIRED', 'UNDER_REPAIR', 'WAITING_PARTS'],
+    );
   });
 
   it('parses label ids: valid, unique, capped', () => {

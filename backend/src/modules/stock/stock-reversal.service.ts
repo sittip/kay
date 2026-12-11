@@ -9,11 +9,12 @@
 //                     voided_at) so the same serial numbers can be received again.
 //   STOCK_OUT         nothing returned yet (HAS_RETURNS: reverse the returns first); assets still held
 //                     under this issue (ASSET_MOVED). The assignment is closed by the reversal.
-//   TRANSFER          assets still in the destination slot (ASSET_MOVED).
-//   RETURN            returned assets still IN_STOCK in the return slot (ASSET_MOVED / ASSET_STATE for a
-//                     DAMAGED asset: mark it usable first). The assignment is re-opened.
-//   ADJUSTMENT,       lost assets still LOST (DISPOSED: ASSET_DISPOSED — disposals are final), found assets
-//   COUNT_ADJUSTMENT  still in the slot they were put into (ASSET_MOVED).
+//   TRANSFER          assets still in the destination slot, IN_STOCK or REPAIRED (ASSET_MOVED; an asset in
+//                     repair is moved back only after its repair).
+//   RETURN            returned assets still IN_STOCK in the return slot (ASSET_MOVED). The assignment is
+//                     re-opened.
+//   ADJUSTMENT,       lost / retired assets still RETIRED (DISPOSED: ASSET_DISPOSED — disposals are final),
+//   COUNT_ADJUSTMENT  found assets still IN_STOCK in the slot they were put into (ASSET_MOVED).
 //   REVERSAL          never (IS_REVERSAL). A REVERSED document: 409 ALREADY_REVERSED.
 import { Injectable } from '@nestjs/common';
 import Decimal from 'decimal.js';
@@ -58,7 +59,8 @@ interface OriginalItem {
   remarks: string | null;
 }
 
-const SHELF_STATUSES = ['IN_STOCK', 'DAMAGED'];
+const SHELF_STATUSES = ['IN_STOCK'];
+const TRANSFER_BACK = ['IN_STOCK', 'REPAIRED'];
 
 function refuse(reason: ReversalRefusal, extra: Record<string, unknown> = {}): never {
   throw new AppException('REVERSAL_NOT_ALLOWED', { details: { reason, ...extra } });
@@ -229,7 +231,7 @@ export class StockReversalService {
           if (asset.status !== 'IN_STOCK' || !at(item.in_warehouse_id, item.to_location_id)) moved();
           break;
         case 'TRANSFER':
-          if (!SHELF_STATUSES.includes(asset.status) || !at(item.in_warehouse_id, item.to_location_id)) moved();
+          if (!TRANSFER_BACK.includes(asset.status) || !at(item.in_warehouse_id, item.to_location_id)) moved();
           break;
         case 'STOCK_OUT': {
           const { rows } = await client.query<{ id: string; assignee_id: string; department_id: string | null }>(
@@ -241,9 +243,6 @@ export class StockReversalService {
           break;
         }
         case 'RETURN': {
-          if (asset.status === 'DAMAGED' && at(item.in_warehouse_id, item.to_location_id)) {
-            refuse('ASSET_STATE', { line: item.line_no, assetCode: asset.asset_code, status: asset.status });
-          }
           const { rows } = await client.query<{ id: string; assignee_id: string; department_id: string | null }>(
             `SELECT id, assignee_id, department_id FROM asset_assignments WHERE asset_id = $1 AND return_transaction_id = $2 FOR UPDATE`,
             [asset.id, original.id],
@@ -256,7 +255,7 @@ export class StockReversalService {
         case 'COUNT_ADJUSTMENT':
           if (item.from_location_id) {
             if (asset.status === 'DISPOSED') refuse('ASSET_DISPOSED', { line: item.line_no, assetCode: asset.asset_code });
-            if (asset.status !== 'LOST') moved();
+            if (asset.status !== 'RETIRED') moved();
           } else if (!SHELF_STATUSES.includes(asset.status) || !at(item.in_warehouse_id, item.to_location_id)) {
             moved();
           }
@@ -362,16 +361,21 @@ export class StockReversalService {
         case 'ADJUSTMENT':
         case 'COUNT_ADJUSTMENT':
           if (item.from_location_id) {
-            await client.query(`UPDATE assets SET status = 'IN_STOCK', warehouse_id = $2, location_id = $3, version = version + 1, updated_by = $4 WHERE id = $1`, [
-              asset.id,
-              item.out_warehouse_id,
-              item.from_location_id,
-              actor.id,
-            ]);
-            history.push({ ...base, eventType: 'ADJUSTED', fromStatus: 'LOST', toStatus: 'IN_STOCK', toWarehouseId: item.out_warehouse_id, toLocationId: item.from_location_id });
+            await client.query(
+              `UPDATE assets SET status = 'IN_STOCK', warehouse_id = $2, location_id = $3, retired_at = NULL, retirement_code = NULL, retirement_note = NULL,
+                                 version = version + 1, updated_by = $4
+                WHERE id = $1`,
+              [asset.id, item.out_warehouse_id, item.from_location_id, actor.id],
+            );
+            history.push({ ...base, eventType: 'ADJUSTED', fromStatus: 'RETIRED', toStatus: 'IN_STOCK', toWarehouseId: item.out_warehouse_id, toLocationId: item.from_location_id });
           } else {
-            await client.query(`UPDATE assets SET status = 'LOST', location_id = NULL, version = version + 1, updated_by = $2 WHERE id = $1`, [asset.id, actor.id]);
-            history.push({ ...base, eventType: 'ADJUSTED', fromStatus: asset.status, toStatus: 'LOST', fromWarehouseId: asset.warehouse_id, fromLocationId: asset.location_id });
+            await client.query(
+              `UPDATE assets SET status = 'RETIRED', location_id = NULL, retired_at = now(), retirement_code = 'LOST', retirement_note = $3,
+                                 version = version + 1, updated_by = $2
+                WHERE id = $1`,
+              [asset.id, actor.id, `Reversal of ${original.transaction_no}`],
+            );
+            history.push({ ...base, eventType: 'ADJUSTED', fromStatus: asset.status, toStatus: 'RETIRED', fromWarehouseId: asset.warehouse_id, fromLocationId: asset.location_id });
           }
           break;
         default:

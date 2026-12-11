@@ -19,7 +19,7 @@ import { AssetStatusBadge, ConditionBadge, WarrantyBadge } from './AssetComponen
 import { labelsHref } from './asset-ui';
 
 const PAGE_SIZE = 20;
-const TILES: AssetStatus[] = ['IN_STOCK', 'ASSIGNED', 'IN_REPAIR', 'DAMAGED'];
+const TILES: AssetStatus[] = ['IN_STOCK', 'ASSIGNED', 'UNDER_REPAIR', 'RETIRED'];
 
 export function AssetsPage() {
   const { t, pick } = useI18n();
@@ -102,7 +102,7 @@ export function AssetsPage() {
       cell: (a) => (
         <div className="space-y-1">
           <p className="whitespace-nowrap text-xs">{a.warrantyEnd ? formatDate(a.warrantyEnd, locale) : '—'}</p>
-          {a.status !== 'DISPOSED' && a.status !== 'LOST' && <WarrantyBadge state={a.warrantyState} daysLeft={a.warrantyDaysLeft} />}
+          {a.status !== 'DISPOSED' && a.status !== 'RETIRED' && <WarrantyBadge state={a.warrantyState} daysLeft={a.warrantyDaysLeft} />}
         </div>
       ),
     },

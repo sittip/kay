@@ -38,7 +38,8 @@ import {
 import { BulkPlanError, childLevel, fullCodeOf, LocationLevel, locationQr, parseLocationQr, planBulk } from './location-codes';
 
 /** Asset statuses that occupy a location. */
-const ASSET_IN_LOCATION = `('IN_STOCK', 'IN_REPAIR', 'DAMAGED')`;
+/** Assets that hold a place in a slot: every status with a location (in stock or in repair on the slot). */
+const ASSET_IN_LOCATION = `('IN_STOCK', 'REPAIR_REQUESTED', 'UNDER_REPAIR', 'WAITING_PARTS', 'REPAIRED')`;
 const CONTENTS_LIMIT = 500;
 
 interface LocationRow {

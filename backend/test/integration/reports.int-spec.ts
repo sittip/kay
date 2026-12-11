@@ -289,7 +289,7 @@ describe('HTTP: dashboard & reports', () => {
         `SELECT trim_scale(COALESCE(sum(l.quantity_change), 0))::text AS qty,
                 trim_scale(COALESCE(sum(l.quantity) FILTER (WHERE l.transaction_type = 'STOCK_IN' AND l.direction = 'IN'
                                     AND l.posted_at >= (date_trunc('month', now() AT TIME ZONE 'Asia/Bangkok') - interval '23 months') AT TIME ZONE 'Asia/Bangkok'), 0))::text AS received,
-                (SELECT count(*)::int FROM assets a WHERE a.voided_at IS NULL AND a.status <> 'DISPOSED' AND ($1::uuid[] IS NULL OR a.warehouse_id = ANY($1))) AS assets
+                (SELECT count(*)::int FROM assets a WHERE a.voided_at IS NULL AND a.status NOT IN ('DISPOSED', 'RETIRED') AND ($1::uuid[] IS NULL OR a.warehouse_id = ANY($1))) AS assets
            FROM stock_ledger l WHERE $1::uuid[] IS NULL OR l.warehouse_id = ANY($1)`,
         [warehouses],
       );
@@ -311,8 +311,8 @@ describe('HTTP: dashboard & reports', () => {
       const summary = await report('stock-summary', { groupBy: 'WAREHOUSE' }, email);
       expect(summary.totals?.quantity).toBe(s.totalStockQty);
       const statusCounts = (await get('dashboard/asset-status', email).then(status(200))).body as { status: string; count: number }[];
-      expect(statusCounts).toHaveLength(6);
-      expect(statusCounts.filter((c) => c.status !== 'DISPOSED').reduce((n, c) => n + c.count, 0)).toBe(s.totalAssets);
+      expect(statusCounts).toHaveLength(8);
+      expect(statusCounts.filter((c) => !['DISPOSED', 'RETIRED'].includes(c.status)).reduce((n, c) => n + c.count, 0)).toBe(s.totalAssets);
     });
 
     it('per warehouse figures add up to the company total', async () => {

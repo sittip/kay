@@ -111,8 +111,10 @@ test('an employee sees only their menus and is denied the user pages', async ({ 
   await expect(await menuLink(page, 'ผู้ใช้งาน')).toHaveCount(0);
   await page.goto('/users');
   await expect(page.getByText('ไม่มีสิทธิ์เข้าถึง')).toBeVisible();
+  // Employees report repairs of their own assets: the repair menu shows their own requests only.
   await page.goto('/repairs');
-  await expect(page.getByText('ไม่มีสิทธิ์เข้าถึง')).toBeVisible();
+  await expect(page.getByRole('tab', { name: 'ที่ฉันแจ้ง' })).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByRole('tab', { name: 'งานที่ยังไม่เสร็จ' })).toHaveCount(0);
   await page.goto('/assets');
   await expect(page.getByText('ทรัพย์สินที่คุณถือครองอยู่')).toBeVisible();
 });

@@ -71,7 +71,7 @@ export class TransferLineDto extends LineRemarks {
   @Quantity()
   quantity?: string;
 
-  @ApiPropertyOptional({ type: String, format: 'uuid', description: 'SERIALIZED products: the asset to move (IN_STOCK or DAMAGED, in fromWarehouseId)' })
+  @ApiPropertyOptional({ type: String, format: 'uuid', description: 'SERIALIZED products: the asset to move (IN_STOCK or REPAIRED in fromWarehouseId; in repair only with overrideReason)' })
   @IsOptional()
   @IsUUID()
   assetId?: string;
@@ -97,6 +97,19 @@ export class CreateTransferDto extends DocumentHeaderFields {
   @ValidateNested({ each: true })
   @Type(() => TransferLineDto)
   lines!: TransferLineDto[];
+
+  @ApiPropertyOptional({
+    type: String,
+    nullable: true,
+    maxLength: 500,
+    description: 'Required to move an asset that is being repaired (asset.override only); recorded in its history and the audit log',
+  })
+  @IsOptional()
+  @EmptyToNull()
+  @IsString()
+  @MinLength(3)
+  @MaxLength(500)
+  overrideReason?: string | null;
 }
 
 // ------------------------------------------------------------------------------------------------ return
@@ -115,7 +128,7 @@ export class ReturnLineDto extends LineRemarks {
   @Quantity()
   quantity?: string;
 
-  @ApiProperty({ enum: ASSET_CONDITIONS, enumName: 'AssetCondition', description: 'Inspected condition; DAMAGED / BROKEN assets come back as DAMAGED' })
+  @ApiProperty({ enum: ASSET_CONDITIONS, enumName: 'AssetCondition', description: 'Inspected condition; the asset comes back IN_STOCK with it (report a repair for a broken one)' })
   @IsIn(ASSET_CONDITIONS)
   condition!: AssetCondition;
 }

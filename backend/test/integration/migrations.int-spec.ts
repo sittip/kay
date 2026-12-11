@@ -28,10 +28,12 @@ const EXPECTED_MIGRATIONS = [
   '0018_reports',
   '0019_remove_financial_data',
   '0020_v3_roles',
+  '0021_repair_management',
 ];
 const EXPECTED_TABLES = [
-  'asset_assignments', 'asset_history', 'asset_repairs', 'assets', 'attachments', 'audit_logs', 'categories',
-  'departments', 'document_sequences', 'pgmigrations', 'products', 'report_jobs', 'roles', 'stock_adjustments', 'stock_balances',
+  'asset_assignments', 'asset_history', 'assets', 'attachments', 'audit_logs', 'categories',
+  'departments', 'document_sequences', 'notifications', 'pgmigrations', 'products', 'repair_log_parts', 'repair_logs',
+  'repair_requests', 'repair_status_history', 'report_jobs', 'roles', 'stock_adjustments', 'stock_balances',
   'stock_count_items', 'stock_counts', 'stock_ledger', 'stock_transaction_items', 'stock_transactions', 'suppliers',
   'system_settings', 'units', 'user_warehouse_access', 'users', 'warehouse_locations', 'warehouses',
 ];

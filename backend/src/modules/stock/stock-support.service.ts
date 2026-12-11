@@ -41,6 +41,7 @@ export interface LockedAsset {
   current_holder_id: string | null;
   current_department_id: string | null;
   serial_number: string;
+  retirement_code: string | null;
 }
 
 export interface ValidationIssue {
@@ -50,7 +51,7 @@ export interface ValidationIssue {
 
 export interface AssetHistoryEntry {
   assetId: string;
-  eventType: 'RECEIVED' | 'ASSIGNED' | 'RETURNED' | 'TRANSFERRED' | 'STATUS_CHANGED' | 'ADJUSTED' | 'DISPOSED';
+  eventType: 'RECEIVED' | 'ASSIGNED' | 'RETURNED' | 'TRANSFERRED' | 'STATUS_CHANGED' | 'ADJUSTED' | 'DISPOSED' | 'RETIRED';
   fromStatus?: string | null;
   toStatus?: string | null;
   fromWarehouseId?: string | null;
@@ -154,7 +155,7 @@ export class StockSupport {
     if (!unique.length) return new Map();
     const { rows } = await client.query<LockedAsset>(
       `SELECT id, asset_code::text AS asset_code, product_id, status, condition, warehouse_id, location_id, current_holder_id,
-              current_department_id, serial_number::text AS serial_number
+              current_department_id, serial_number::text AS serial_number, retirement_code
          FROM assets WHERE id = ANY($1::uuid[]) ORDER BY id FOR UPDATE`,
       [unique],
     );

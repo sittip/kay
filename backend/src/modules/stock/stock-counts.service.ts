@@ -34,7 +34,8 @@ import { StockMovementsService } from './stock-movements.service';
 import { AssetHistoryEntry, StockSupport } from './stock-support.service';
 
 const OPEN_STATUSES: StockCountStatus[] = ['DRAFT', 'IN_PROGRESS', 'COMPLETED'];
-const SHELF_STATUSES = ['IN_STOCK', 'DAMAGED'];
+/** Assets a count expects on their slot (V3: assets in repair are not counted; lost ones become RETIRED / LOST). */
+const SHELF_STATUSES = ['IN_STOCK'];
 
 interface CountRow {
   id: string;
@@ -292,7 +293,7 @@ export class StockCountsService {
          SELECT $1, a.product_id, a.location_id, a.id, 1
            FROM assets a
            JOIN warehouse_locations l ON l.id = a.location_id
-          WHERE a.status IN ('IN_STOCK', 'DAMAGED') AND ${IN_SCOPE('$2', '$3')}`,
+          WHERE a.status = 'IN_STOCK' AND ${IN_SCOPE('$2', '$3')}`,
         [count.id, count.warehouse_id, count.scope_path],
       );
       await client.query(`UPDATE stock_counts SET status = 'IN_PROGRESS', snapshot_at = now(), started_at = now() WHERE id = $1`, [count.id]);
@@ -373,8 +374,16 @@ export class StockCountsService {
       const slot = slots[0];
       const code = dto.code.replace(/^AST:/i, '').trim();
 
-      const { rows: assets } = await client.query<{ id: string; product_id: string; asset_code: string; status: string; warehouse_id: string | null; location_id: string | null }>(
-        `SELECT id, product_id, asset_code::text AS asset_code, status, warehouse_id, location_id
+      const { rows: assets } = await client.query<{
+        id: string;
+        product_id: string;
+        asset_code: string;
+        status: string;
+        retirement_code: string | null;
+        warehouse_id: string | null;
+        location_id: string | null;
+      }>(
+        `SELECT id, product_id, asset_code::text AS asset_code, status, retirement_code, warehouse_id, location_id
            FROM assets WHERE voided_at IS NULL AND (asset_code = $1 OR qr_code = $2 OR serial_number = $1) ORDER BY id LIMIT 2`,
         [code, dto.code],
       );
@@ -395,7 +404,7 @@ export class StockCountsService {
             });
           }
           itemId = existing[0].id;
-        } else if (asset.status === 'LOST' && (asset.warehouse_id === null || asset.warehouse_id === count.warehouse_id)) {
+        } else if (asset.status === 'RETIRED' && asset.retirement_code === 'LOST' && (asset.warehouse_id === null || asset.warehouse_id === count.warehouse_id)) {
           const { rows } = await client.query<{ id: string }>(
             `INSERT INTO stock_count_items(stock_count_id, product_id, location_id, asset_id, system_qty, is_unexpected)
              VALUES ($1, $2, $3, $4, 0, true) RETURNING id`,
@@ -530,7 +539,7 @@ export class StockCountsService {
             }
             lines.push({ ...base, quantity: '1', from: { warehouseId: wh, locationId: v.location_id }, assetId: asset.id, serialNumber: asset.serial_number });
           } else {
-            if (asset.status !== 'LOST') {
+            if (asset.status !== 'RETIRED' || asset.retirement_code !== 'LOST') {
               notes.push({ itemId: v.id, reason: 'ASSET_MOVED' });
               continue;
             }
@@ -594,20 +603,25 @@ export class StockCountsService {
           if (!line.assetId) continue;
           const asset = assets.get(line.assetId)!;
           if (line.from) {
-            await client.query(`UPDATE assets SET status = 'LOST', location_id = NULL, version = version + 1, updated_by = $2 WHERE id = $1`, [asset.id, actor.id]);
+            await client.query(
+              `UPDATE assets SET status = 'RETIRED', location_id = NULL, retired_at = now(), retirement_code = 'LOST', retirement_note = $3,
+                                 version = version + 1, updated_by = $2
+                WHERE id = $1`,
+              [asset.id, actor.id, `Count ${count.count_no}`],
+            );
           } else {
-            await client.query(`UPDATE assets SET status = 'IN_STOCK', warehouse_id = $2, location_id = $3, version = version + 1, updated_by = $4 WHERE id = $1`, [
-              asset.id,
-              wh,
-              line.to!.locationId,
-              actor.id,
-            ]);
+            await client.query(
+              `UPDATE assets SET status = 'IN_STOCK', warehouse_id = $2, location_id = $3, retired_at = NULL, retirement_code = NULL, retirement_note = NULL,
+                                 version = version + 1, updated_by = $4
+                WHERE id = $1`,
+              [asset.id, wh, line.to!.locationId, actor.id],
+            );
           }
           history.push({
             assetId: asset.id,
             eventType: 'ADJUSTED',
             fromStatus: asset.status,
-            toStatus: line.from ? 'LOST' : 'IN_STOCK',
+            toStatus: line.from ? 'RETIRED' : 'IN_STOCK',
             fromWarehouseId: line.from ? wh : null,
             fromLocationId: line.from?.locationId ?? null,
             toWarehouseId: line.to ? wh : null,

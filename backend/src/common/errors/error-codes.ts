@@ -143,7 +143,17 @@ export const ERROR_DEFINITIONS = {
     th: 'สถานะปัจจุบันของทรัพย์สินไม่อนุญาตให้ทำรายการนี้',
     en: 'The current asset status does not allow this operation',
   },
-  REPAIR_NOT_OPEN: { status: 409, th: 'ใบส่งซ่อมนี้ปิดไปแล้ว', en: 'This repair is already closed' },
+  REPAIR_INVALID_STATUS: {
+    status: 409,
+    th: 'สถานะใบแจ้งซ่อมปัจจุบันไม่อนุญาตให้ทำรายการนี้',
+    en: 'The current repair request status does not allow this operation',
+  },
+  REPAIR_ALREADY_OPEN: { status: 409, th: 'อุปกรณ์นี้มีใบแจ้งซ่อมที่ยังดำเนินการอยู่แล้ว', en: 'This asset already has an active repair request' },
+  ASSET_IN_REPAIR: {
+    status: 409,
+    th: 'อุปกรณ์นี้อยู่ระหว่างซ่อม ทำรายการได้เฉพาะผู้มีสิทธิ์กรณีพิเศษพร้อมระบุเหตุผล',
+    en: 'The asset is in repair; only an authorised override with a reason may move it',
+  },
   ALREADY_REVERSED: { status: 409, th: 'เอกสารนี้ถูกยกเลิกด้วย Reversal ไปแล้ว', en: 'This document has already been reversed' },
   REVERSAL_NOT_ALLOWED: {
     status: 409,

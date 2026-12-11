@@ -29,7 +29,11 @@ erDiagram
 
   products ||--o{ assets : "serialized as"
   assets ||--o{ asset_assignments : "assigned"
-  assets ||--o{ asset_repairs : "repaired"
+  assets ||--o{ repair_requests : "repaired"
+  repair_requests ||--o{ repair_status_history : "status"
+  repair_requests ||--o{ repair_logs : "logs"
+  repair_logs ||--o{ repair_log_parts : "parts"
+  users ||--o{ notifications : "notified"
   assets ||--o{ asset_history : "timeline"
   users ||--o{ asset_assignments : "holds"
 
@@ -285,13 +289,45 @@ erDiagram
     asset_condition condition_on_issue
     asset_condition condition_on_return
   }
-  asset_repairs {
+  repair_requests {
     uuid id PK
     text repair_no UK
+    text legacy_no UK
     uuid asset_id FK
-    repair_status status
-    text problem
+    uuid reporter_id FK
+    uuid technician_id FK
+    repair_problem_type problem_type
+    repair_priority priority
+    repair_request_status status
+    repair_outcome outcome
+    timestamptz due_at
     boolean is_warranty_claim
+  }
+  repair_status_history {
+    uuid id PK
+    uuid repair_id FK
+    repair_request_status from_status
+    repair_request_status to_status
+    uuid changed_by FK
+  }
+  repair_logs {
+    uuid id PK
+    uuid repair_id FK
+    text findings
+    text action_taken
+  }
+  repair_log_parts {
+    uuid id PK
+    uuid log_id FK
+    text part_name
+    numeric quantity
+  }
+  notifications {
+    uuid id PK
+    uuid user_id FK
+    text type
+    uuid entity_id
+    timestamptz read_at
   }
   asset_history {
     uuid id PK
@@ -337,10 +373,14 @@ erDiagram
   }
 
   assets ||--o{ asset_assignments : ""
-  assets ||--o{ asset_repairs : ""
+  assets ||--o{ repair_requests : ""
+  repair_requests ||--o{ repair_status_history : ""
+  repair_requests ||--o{ repair_logs : ""
+  repair_logs ||--o{ repair_log_parts : ""
+  users ||--o{ notifications : ""
   assets ||--o{ asset_history : ""
   asset_assignments |o--o{ asset_history : ""
-  asset_repairs |o--o{ asset_history : ""
+  repair_requests |o--o{ asset_history : ""
   products ||--o{ assets : ""
   users |o--o{ assets : "current holder"
   users ||--o{ asset_assignments : "assignee"

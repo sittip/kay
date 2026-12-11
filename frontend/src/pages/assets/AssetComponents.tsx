@@ -1,7 +1,8 @@
 // File: frontend/src/pages/assets/AssetComponents.tsx
 // Badges shared by the asset pages.
 import { ShieldAlert, ShieldCheck, ShieldOff, ShieldX } from 'lucide-react';
-import type { AssetCondition, AssetStatus, RepairStatus, WarrantyState } from '@/api/assets';
+import type { AssetCondition, AssetStatus, WarrantyState } from '@/api/assets';
+import type { RepairPriority, RepairStatus } from '@/api/repairs';
 import { Badge } from '@/components/ui/badge';
 import { useI18n } from '@/i18n/I18nProvider';
 import { isBadCondition, STATUS_VARIANT, WARRANTY_VARIANT } from './asset-ui';
@@ -35,12 +36,27 @@ export function WarrantyBadge({ state, daysLeft }: { state: WarrantyState; daysL
   );
 }
 
-const REPAIR_VARIANT: Record<RepairStatus, 'warning' | 'success' | 'muted' | 'default'> = {
-  OPEN: 'warning',
-  IN_PROGRESS: 'warning',
+const REPAIR_VARIANT: Record<RepairStatus, 'warning' | 'success' | 'muted' | 'default' | 'outline'> = {
+  REPAIR_REQUESTED: 'outline',
+  RECEIVED: 'default',
+  UNDER_REPAIR: 'warning',
+  WAITING_PARTS: 'warning',
   COMPLETED: 'success',
+  CLOSED: 'muted',
   CANCELLED: 'muted',
 };
+
+const PRIORITY_VARIANT: Record<RepairPriority, 'destructive' | 'warning' | 'outline' | 'muted'> = {
+  URGENT: 'destructive',
+  HIGH: 'warning',
+  NORMAL: 'outline',
+  LOW: 'muted',
+};
+
+export function RepairPriorityBadge({ priority }: { priority: RepairPriority }) {
+  const { t } = useI18n();
+  return <Badge variant={PRIORITY_VARIANT[priority]}>{t(`repairPriority.${priority}`)}</Badge>;
+}
 
 export function RepairStatusBadge({ status }: { status: RepairStatus }) {
   const { t } = useI18n();

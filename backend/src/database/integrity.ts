@@ -16,7 +16,9 @@ export async function checkIntegrity(client: TxClient): Promise<IntegrityReport>
            (SELECT count(*) FROM v_asset_balance_mismatch) AS a,
            (SELECT count(*) FROM stock_balances WHERE quantity < 0) AS n,
            (SELECT count(*) FROM asset_assignments aa JOIN assets s ON s.id = aa.asset_id
-             WHERE aa.returned_at IS NULL AND (s.status <> 'ASSIGNED' OR s.current_holder_id IS DISTINCT FROM aa.assignee_id)) AS o`);
+             WHERE aa.returned_at IS NULL
+               AND (s.status NOT IN ('ASSIGNED', 'REPAIR_REQUESTED', 'UNDER_REPAIR', 'WAITING_PARTS', 'REPAIRED')
+                    OR s.current_holder_id IS DISTINCT FROM aa.assignee_id)) AS o`);
   const row = rows[0];
   return {
     reconciliationMismatches: Number(row.r),
