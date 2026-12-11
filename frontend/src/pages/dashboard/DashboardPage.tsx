@@ -25,6 +25,7 @@ import { useI18n } from '@/i18n/I18nProvider';
 import type { Locale } from '@/i18n/messages';
 import { formatDateTime } from '@/lib/date';
 import { formatMoney, formatQty } from '@/lib/number';
+import { cn } from '@/lib/utils';
 import { DocumentTypeBadge, WarehouseSelect } from '@/pages/stock/StockComponents';
 import { MyWarehouses } from './MyWarehouses';
 
@@ -51,23 +52,47 @@ export function changePercent(now: string, start: string): number | null {
   return ((a - b) / b) * 100;
 }
 
-function StatTile({ icon, label, value, sub, to }: { icon: ReactNode; label: string; value: ReactNode; sub?: ReactNode; to?: string }) {
+const TILE_TONES = {
+  navy: 'bg-navy-50 text-navy-700 ring-navy-200/70',
+  emerald: 'bg-emerald-50 text-emerald-700 ring-emerald-600/15',
+  sky: 'bg-sky-50 text-sky-700 ring-sky-600/15',
+  violet: 'bg-violet-50 text-violet-700 ring-violet-600/15',
+  amber: 'bg-amber-50 text-amber-700 ring-amber-600/20',
+} as const;
+
+function StatTile({
+  icon,
+  label,
+  value,
+  sub,
+  to,
+  tone = 'navy',
+}: {
+  icon: ReactNode;
+  label: string;
+  value: ReactNode;
+  sub?: ReactNode;
+  to?: string;
+  tone?: keyof typeof TILE_TONES;
+}) {
   const body = (
-    <Card className={to ? 'h-full transition-colors hover:border-navy-300' : 'h-full'}>
-      <CardContent className="flex items-start gap-3 p-4">
-        <span className="rounded-md bg-navy-50 p-2 text-navy-700" aria-hidden>
-          {icon}
-        </span>
+    <Card className={cn('h-full', to && 'transition-[border-color,box-shadow] duration-150 group-hover:border-navy-200 group-hover:shadow-raised')}>
+      <CardContent className="flex h-full flex-col gap-3 p-4">
+        <div className="flex items-center justify-between gap-2">
+          <p className="text-[13px] font-medium text-muted-foreground">{label}</p>
+          <span className={cn('rounded-lg p-2 ring-1 ring-inset', TILE_TONES[tone])} aria-hidden>
+            {icon}
+          </span>
+        </div>
         <div className="min-w-0">
-          <p className="text-xs text-muted-foreground">{label}</p>
-          <p className="truncate text-xl font-semibold tabular-nums text-navy-900">{value}</p>
-          {sub && <p className="text-xs text-muted-foreground">{sub}</p>}
+          <p className="truncate text-2xl font-semibold tracking-tight tabular-nums text-navy-900">{value}</p>
+          {sub && <p className="mt-0.5 text-xs text-muted-foreground">{sub}</p>}
         </div>
       </CardContent>
     </Card>
   );
   return to ? (
-    <Link to={to} className="block rounded-lg focus-visible:outline-2 focus-visible:outline-navy-500">
+    <Link to={to} className="group block rounded-xl focus-visible:outline-2 focus-visible:outline-navy-500">
       {body}
     </Link>
   ) : (
@@ -84,7 +109,7 @@ function Kpis({ warehouseId }: { warehouseId: string }) {
     return (
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
         {Array.from({ length: 5 }, (_, i) => (
-          <Skeleton key={i} className="h-20" />
+          <Skeleton key={i} className="h-[118px] rounded-xl" />
         ))}
       </div>
     );
@@ -95,6 +120,7 @@ function Kpis({ warehouseId }: { warehouseId: string }) {
     <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5" data-testid="dashboard-kpis">
       <StatTile
         icon={<Coins className="size-5" />}
+        tone="emerald"
         label={t('dashboard.stockValue')}
         value={`฿${formatMoney(data.stockValue, locale)}`}
         sub={change === null ? t('dashboard.sinceMonthStartNone') : t('dashboard.sinceMonthStart', { pct: `${change >= 0 ? '+' : ''}${change.toFixed(1)}%` })}
@@ -102,6 +128,7 @@ function Kpis({ warehouseId }: { warehouseId: string }) {
       />
       <StatTile
         icon={<Boxes className="size-5" />}
+        tone="navy"
         label={t('dashboard.stockQty')}
         value={formatQty(data.totalStockQty, locale)}
         sub={t('dashboard.productsInStock', { n: data.productsInStock })}
@@ -109,12 +136,14 @@ function Kpis({ warehouseId }: { warehouseId: string }) {
       />
       <StatTile
         icon={<Package className="size-5" />}
+        tone="sky"
         label={t('dashboard.activeProducts')}
         value={data.activeProducts.toLocaleString(INTL[locale])}
         sub={t('dashboard.newThisMonth', { n: data.newProductsThisMonth })}
       />
       <StatTile
         icon={<Laptop className="size-5" />}
+        tone="violet"
         label={t('dashboard.assets')}
         value={data.totalAssets.toLocaleString(INTL[locale])}
         sub={t('dashboard.assetsSub', { assigned: data.assignedAssets, repair: data.assetsInRepair })}
@@ -122,6 +151,7 @@ function Kpis({ warehouseId }: { warehouseId: string }) {
       />
       <StatTile
         icon={<AlertTriangle className="size-5" />}
+        tone="amber"
         label={t('dashboard.lowStock')}
         value={(data.lowStockCount + data.outOfStockCount).toLocaleString(INTL[locale])}
         sub={t('dashboard.lowStockSub', { low: data.lowStockCount, out: data.outOfStockCount })}

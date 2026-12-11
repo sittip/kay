@@ -1,6 +1,6 @@
 // File: frontend/src/components/layout/nav.test.ts
 import { describe, expect, it } from 'vitest';
-import { COMING_SOON, visibleNav } from './nav';
+import { activeNav, COMING_SOON, visibleNav } from './nav';
 
 const canWith = (permissions: string[]) => (...required: string[]) => required.length === 0 || required.some((p) => permissions.includes(p));
 const paths = (permissions: string[]) => visibleNav(canWith(permissions)).flatMap((s) => s.items.map((i) => i.to));
@@ -60,5 +60,21 @@ describe('sidebar navigation', () => {
     expect(COMING_SOON.map((i) => i.to)).not.toEqual(expect.arrayContaining(['/transfers', '/stock-counts']));
     expect(COMING_SOON.map((i) => i.to)).not.toContain('/warehouses');
     expect(COMING_SOON.map((i) => i.to)).not.toEqual(expect.arrayContaining(['/inventory', '/stock-in', '/stock-out', '/stock-transactions', '/assets', '/repairs']));
+  });
+});
+
+describe('activeNav (header breadcrumb)', () => {
+  it('matches nested routes to their sidebar entry and section', () => {
+    const hit = activeNav('/products/123/edit');
+    expect(hit?.item.to).toBe('/products');
+    expect(hit?.section?.label).toBe('nav.section.inventory');
+  });
+  it('matches the dashboard only at the root', () => {
+    expect(activeNav('/')?.item.to).toBe('/');
+    expect(activeNav('/profile')).toBeUndefined();
+  });
+  it('does not confuse routes that share a prefix', () => {
+    expect(activeNav('/stock-transactions/9')?.item.to).toBe('/stock-transactions');
+    expect(activeNav('/stock-in')?.item.to).toBe('/stock-in');
   });
 });

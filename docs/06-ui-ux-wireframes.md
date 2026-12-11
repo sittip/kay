@@ -16,8 +16,12 @@
 | `--destructive` | `#B91C1C` | Out of stock, LOST, ลบ/ย้อน |
 | `--info` | `#0369A1` | ASSIGNED, Transfer |
 
-- **Font**: `IBM Plex Sans Thai` (ไทย+อังกฤษในตระกูลเดียว), ตัวเลขในตารางใช้ `font-variant-numeric: tabular-nums`, ชิดขวา
-- **Spacing**: 4px grid; card padding 24px; radius 8px; shadow-sm
+- **Font** (ที่ใช้จริง): `Inter` (อังกฤษ/ตัวเลข) + `Noto Sans Thai` (ไทย) แบบ variable — self-host ผ่าน `@fontsource-variable/*` (CSP อนุญาตเฉพาะฟอนต์จาก `'self'`) เบราว์เซอร์โหลดเฉพาะชุดอักษรที่หน้าใช้; ตัวเลขในตารางใช้ `tabular-nums` ชิดขวา
+- **Spacing / รูปทรง**: 4px grid; การ์ด radius 12px (`rounded-xl`), dialog 16px; เงา `shadow-card` (เส้นบาง + เงานุ่ม) และ `shadow-raised` เมื่อ hover/เมนูลอย
+- **Sidebar**: gradient Navy 900 → 950, เมนู active = พื้นขาวโปร่ง 9% + แถบซ้าย Navy 300; โลโก้ `BrandMark` (SVG กล่องไอโซเมตริก)
+- **Header**: breadcrumb หมวด › เมนู (คำนวณจาก `activeNav()` ใน `nav.ts`), เมนูผู้ใช้ avatar gradient
+- **KPI tile**: ไอคอนในกรอบสีอ่อนแยกตามความหมาย (มูลค่า = เขียว, จำนวน = navy, สินค้า = ฟ้า, ทรัพย์สิน = ม่วง, ใกล้หมด = เหลือง) ตัวเลข 24px
+- **Motion**: transition 150ms เฉพาะสี/เงา; เคารพ `prefers-reduced-motion`
 - **Density**: ตาราง row 44px (compact 36px สลับได้)
 - **Breakpoints**: `sm 640` มือถือ (sidebar → drawer, ตาราง → card list) · `md 768` แท็บเล็ต (sidebar ย่อเป็น icon) · `lg 1024+` เดสก์ท็อป
 - **Accessibility**: contrast ≥ 4.5:1, focus ring ชัด, ทุก icon button มี `aria-label` ภาษาตาม locale

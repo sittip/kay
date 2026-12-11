@@ -6,6 +6,11 @@ export const LOCALES: Locale[] = ['th', 'en'];
 export const th = {
   'app.name': 'IAMS',
   'app.fullName': 'ระบบบริหารคลังสินค้าและทรัพย์สิน',
+  'app.tagline': 'คลังสินค้าและทรัพย์สิน',
+  'auth.feature.ledger': 'ยอดคงเหลือคำนวณจาก Stock Ledger ตรวจสอบย้อนหลังได้ทุกรายการ',
+  'auth.feature.multiWarehouse': 'หลายคลัง หลายสาขา พร้อมตำแหน่งจัดเก็บและป้าย QR',
+  'auth.feature.assets': 'ติดตามทรัพย์สินรายชิ้น ผู้ถือครอง งานซ่อม และประกัน',
+  'nav.breadcrumb': 'ตำแหน่งปัจจุบัน',
   'common.save': 'บันทึก',
   'common.saving': 'กำลังบันทึก…',
   'common.cancel': 'ยกเลิก',
@@ -930,6 +935,11 @@ export type Messages = Record<MessageKey, string>;
 export const en: Messages = {
   'app.name': 'IAMS',
   'app.fullName': 'Inventory & Asset Management',
+  'app.tagline': 'Inventory & Assets',
+  'auth.feature.ledger': 'Balances computed from the stock ledger, every movement traceable',
+  'auth.feature.multiWarehouse': 'Multiple warehouses and branches, with storage locations and QR labels',
+  'auth.feature.assets': 'Track each asset: holder, repairs and warranty',
+  'nav.breadcrumb': 'You are here',
   'common.save': 'Save',
   'common.saving': 'Saving…',
   'common.cancel': 'Cancel',

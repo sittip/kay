@@ -243,12 +243,12 @@ function StatTile({
       onClick={onClick}
       aria-pressed={active}
       className={cn(
-        'rounded-lg border bg-card p-4 text-left shadow-sm transition-colors hover:border-navy-300',
-        active && 'border-navy-600 ring-1 ring-navy-600',
+        'cursor-pointer rounded-xl border bg-card p-4 text-left shadow-card transition-[border-color,box-shadow] duration-150 hover:border-navy-200 hover:shadow-raised',
+        active && 'border-navy-600 ring-1 ring-navy-600 hover:border-navy-600',
       )}
     >
-      <p className="text-xs text-muted-foreground">{label}</p>
-      <p className={cn('text-2xl font-semibold tabular-nums text-navy-900', tone === 'warning' && 'text-warning', tone === 'destructive' && 'text-destructive')}>
+      <p className="text-[13px] font-medium text-muted-foreground">{label}</p>
+      <p className={cn('mt-1 text-2xl font-semibold tracking-tight tabular-nums text-navy-900', tone === 'warning' && 'text-warning', tone === 'destructive' && 'text-destructive')}>
         {value ?? '–'}
       </p>
       {hint && <p className="text-xs text-muted-foreground">{hint}</p>}

@@ -12,7 +12,7 @@ export function Alert({ variant = 'info', title, children, className }: { varian
   }[variant];
   const Icon = variant === 'info' ? Info : AlertTriangle;
   return (
-    <div role={variant === 'error' ? 'alert' : 'status'} className={cn('flex gap-3 rounded-md border p-3 text-sm', styles, className)}>
+    <div role={variant === 'error' ? 'alert' : 'status'} className={cn('flex gap-3 rounded-lg border p-3 text-sm', styles, className)}>
       <Icon className="mt-0.5 size-4 shrink-0" />
       <div className="space-y-1">
         {title && <p className="font-medium">{title}</p>}
@@ -39,7 +39,7 @@ export function PageHeader({ title, description, actions }: { title: ReactNode; 
   return (
     <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
       <div>
-        <h1 className="text-2xl font-semibold text-navy-900">{title}</h1>
+        <h1 className="text-2xl font-semibold tracking-tight text-navy-900">{title}</h1>
         {description && <p className="mt-1 text-sm text-muted-foreground">{description}</p>}
       </div>
       {actions && <div className="flex flex-wrap gap-2">{actions}</div>}

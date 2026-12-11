@@ -127,7 +127,7 @@ export function ProductPicker({
         </Button>
       </div>
       {open && (
-        <ul id={listId} role="listbox" className="absolute z-20 mt-1 max-h-64 w-full overflow-y-auto rounded-md border bg-card py-1 shadow-lg">
+        <ul id={listId} role="listbox" className="absolute z-20 mt-1 max-h-64 w-full overflow-y-auto rounded-lg border bg-card py-1 shadow-raised">
           {results.isPending && <li className="px-3 py-2 text-sm text-muted-foreground">{t('common.loading')}</li>}
           {results.data?.data.length === 0 && <li className="px-3 py-2 text-sm text-muted-foreground">{t('products.empty')}</li>}
           {results.data?.data.map((p) => (

@@ -85,4 +85,19 @@ export function visibleNav(can: (...permissions: string[]) => boolean): NavSecti
   return NAV.map((s) => ({ ...s, items: s.items.filter((i) => can(...i.permissions)) })).filter((s) => s.items.length > 0);
 }
 
+/**
+ * The sidebar entry a path belongs to (longest matching prefix), with its section — used for the header
+ * breadcrumb. '/' only matches the dashboard itself.
+ */
+export function activeNav(pathname: string): { section?: NavSection; item: NavItem } | undefined {
+  let best: { section?: NavSection; item: NavItem } | undefined;
+  for (const section of NAV) {
+    for (const item of section.items) {
+      const hit = item.to === '/' ? pathname === '/' : pathname === item.to || pathname.startsWith(`${item.to}/`);
+      if (hit && (!best || item.to.length > best.item.to.length)) best = { section, item };
+    }
+  }
+  return best;
+}
+
 export const COMING_SOON: NavItem[] = NAV.flatMap((s) => s.items).filter((i) => i.phase !== undefined);
