@@ -1,0 +1,45 @@
+# File: .github/actions/deploy/action.yml
+# Copies the deploy bundle (compose file + ops scripts) to a Docker host over SSH and runs
+# ops/deploy/deploy.sh <version> there (backup -> migrate -> restart -> health -> integrity, with rollback).
+name: Deploy IAMS
+description: Deploy an image version to one environment over SSH
+inputs:
+  version: { description: Image version (tag without the leading v), required: true }
+  host: { description: SSH host, required: true }
+  user: { description: SSH user (member of the docker group), required: true }
+  ssh-key: { description: Private key for the user, required: true }
+  known-hosts: { description: known_hosts line(s) for the host, required: true }
+  path: { description: Deploy directory on the host (holds .env.production), required: true }
+  public-url: { description: Public URL checked after the deploy, required: true }
+runs:
+  using: composite
+  steps:
+    - name: SSH setup
+      shell: bash
+      env:
+        KEY: ${{ inputs.ssh-key }}
+        KNOWN_HOSTS: ${{ inputs.known-hosts }}
+      run: |
+        install -d -m 700 ~/.ssh
+        printf '%s\n' "$KEY" > ~/.ssh/id_deploy && chmod 600 ~/.ssh/id_deploy
+        printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+    - name: Copy bundle and deploy
+      shell: bash
+      env:
+        VERSION: ${{ inputs.version }}
+        TARGET: ${{ inputs.user }}@${{ inputs.host }}
+        DEPLOY_PATH: ${{ inputs.path }}
+      run: |
+        [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+([-.][0-9A-Za-z.]+)?$ ]] || { echo "bad version: $VERSION"; exit 1; }
+        ssh_() { ssh -i ~/.ssh/id_deploy -o BatchMode=yes "$TARGET" "$@"; }
+        tar -czf - docker-compose.prod.yml ops/backup ops/deploy | ssh_ "mkdir -p '$DEPLOY_PATH' && tar -xzf - -C '$DEPLOY_PATH'"
+        ssh_ "cd '$DEPLOY_PATH' && ./ops/deploy/deploy.sh '$VERSION'"
+    - name: Check the public URL
+      shell: bash
+      env:
+        URL: ${{ inputs.public-url }}
+        VERSION: ${{ inputs.version }}
+      run: |
+        curl -fsS --retry 10 --retry-delay 3 --retry-all-errors "$URL/api/v1/health"
+        curl -fsS "$URL/" | grep -q '<div id="root">'
+        echo "### Deployed $VERSION to $URL" >> "$GITHUB_STEP_SUMMARY"

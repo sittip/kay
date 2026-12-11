@@ -23,6 +23,14 @@ export class HealthResponseDto {
 export class HealthController {
   constructor(private readonly db: DatabaseService) {}
 
+  /** Liveness: the process answers (no database call) — for container restarts. */
+  @Get('live')
+  @ApiOkResponse({ schema: { example: { status: 'ok' } } })
+  live(): { status: 'ok' } {
+    return { status: 'ok' };
+  }
+
+  /** Readiness: the database answers — for load balancers and the Docker healthcheck. */
   @Get()
   @ApiOkResponse({ type: HealthResponseDto })
   @ApiServiceUnavailableResponse({ description: 'Database unreachable' })

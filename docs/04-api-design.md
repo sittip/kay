@@ -1,7 +1,7 @@
 # 04 — API Design (REST, OpenAPI 3.0)
 
 - Base URL: `/api/v1`  ·  Swagger UI: `/api/docs`  ·  OpenAPI JSON: `/api/docs-json`
-- Auth: `Authorization: Bearer <Supabase access token>` ทุก endpoint ยกเว้น `/health`
+- Auth: `Authorization: Bearer <Supabase access token>` ทุก endpoint ยกเว้น `/health` และ `/health/live`; Swagger UI (`/api/docs`) ปิดใน production ตามค่าเริ่มต้น (`SWAGGER_ENABLED`)
 - Content type: `application/json; charset=utf-8` (multipart เฉพาะ import Excel)
 - ภาษา error message: ตาม `Accept-Language: th|en`
 
@@ -457,7 +457,8 @@ Idempotency-Key: 5f0c2c1e-8a4b-4b7e-9d1e-2f6a7c3b9e10
 |---|---|---|
 | GET | `/audit-logs` | SA, IA — filter actor, action, entityType, entityId, date |
 | GET | `/settings` / PATCH `/settings/:key` | SA (public keys อ่านได้ทุก role) |
-| GET | `/health` | public |
+| GET | `/health` | public — ตรวจการเชื่อมต่อ DB (ใช้กับ Docker HEALTHCHECK / readiness) |
+| GET | `/health/live` | public — process ยังทำงาน ไม่แตะ DB (liveness) |
 | GET | `/health/stock-integrity` | SA — นับ `v_stock_reconciliation` + `v_asset_balance_mismatch` |
 
 ## 3. Permission Codes (roles.permissions)

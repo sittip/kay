@@ -29,6 +29,32 @@ describe('validateEnv', () => {
   });
 });
 
+describe('validateEnv in production', () => {
+  const prod = { DATABASE_URL: 'postgres://u:p@db:5432/iams', NODE_ENV: 'production', SUPABASE_URL: 'https://abc.supabase.co' };
+
+  it('hides Swagger by default in production only', () => {
+    expect(validateEnv({ ...prod, CORS_ORIGINS: 'https://iams.example.com' }).SWAGGER_ENABLED).toBe(false);
+    expect(validateEnv({ ...prod, CORS_ORIGINS: 'https://iams.example.com', SWAGGER_ENABLED: 'true' }).SWAGGER_ENABLED).toBe(true);
+    expect(validateEnv({ DATABASE_URL: prod.DATABASE_URL }).SWAGGER_ENABLED).toBe(true);
+  });
+
+  it('requires explicit https CORS origins', () => {
+    expect(() => validateEnv({ ...prod })).toThrow('CORS_ORIGINS');
+    expect(() => validateEnv({ ...prod, CORS_ORIGINS: '*' })).toThrow('CORS_ORIGINS');
+    expect(() => validateEnv({ ...prod, CORS_ORIGINS: 'http://iams.example.com' })).toThrow('CORS_ORIGINS');
+    expect(() => validateEnv({ ...prod, CORS_ORIGINS: 'https://a.example.com, https://b.example.com' })).not.toThrow();
+  });
+
+  it('requires SUPABASE_URL', () => {
+    expect(() => validateEnv({ ...prod, SUPABASE_URL: '', CORS_ORIGINS: 'https://a.example.com' })).toThrow('SUPABASE_URL');
+  });
+
+  it('validates BODY_LIMIT', () => {
+    expect(validateEnv({ DATABASE_URL: prod.DATABASE_URL }).BODY_LIMIT).toBe('1mb');
+    expect(() => validateEnv({ DATABASE_URL: prod.DATABASE_URL, BODY_LIMIT: 'lots' })).toThrow('BODY_LIMIT');
+  });
+});
+
 describe('parseDotEnv', () => {
   it('parses key=value lines, quotes and comments', () => {
     expect(

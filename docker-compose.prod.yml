@@ -1,0 +1,116 @@
+# File: docker-compose.prod.yml — staging / production on one Docker host
+#   docker compose -f docker-compose.prod.yml --env-file .env.production pull
+#   docker compose -f docker-compose.prod.yml --env-file .env.production up -d
+# Order on every start: migrate -> bootstrap -> api -> web. The database is external (Supabase Postgres or a
+# managed PostgreSQL 16); TLS is terminated in front of `web` (load balancer or reverse proxy), which serves
+# the app and proxies /api to `api` on the internal network. See docs/08-operations-runbook.md.
+name: iams
+
+x-api-env: &api-env
+  NODE_ENV: production
+  DATABASE_URL: ${DATABASE_URL:?set DATABASE_URL}
+  DATABASE_SSL: ${DATABASE_SSL:-true}
+  DATABASE_POOL_MAX: ${DATABASE_POOL_MAX:-10}
+  LOG_LEVEL: ${LOG_LEVEL:-log}
+
+x-api: &api
+  image: ${IAMS_IMAGE_PREFIX:?set IAMS_IMAGE_PREFIX}/iams-api:${IAMS_VERSION:?set IAMS_VERSION}
+  init: true
+  read_only: true
+  tmpfs: [/tmp]
+  security_opt: ["no-new-privileges:true"]
+  cap_drop: [ALL]
+  logging:
+    driver: json-file
+    options: { max-size: "20m", max-file: "5" }
+
+services:
+  migrate:
+    <<: *api
+    command: ["npm", "run", "migrate:up"]
+    environment:
+      <<: *api-env
+      # npm writes its cache/logs under HOME
+      HOME: /tmp
+    restart: "no"
+
+  bootstrap:
+    <<: *api
+    command: ["node", "dist/database/bootstrap/run-bootstrap.js"]
+    environment:
+      <<: *api-env
+      BOOTSTRAP_ADMIN_EMAIL: ${BOOTSTRAP_ADMIN_EMAIL:-}
+      BOOTSTRAP_ADMIN_NAME: ${BOOTSTRAP_ADMIN_NAME:-System Administrator}
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    restart: "no"
+
+  api:
+    <<: *api
+    environment:
+      <<: *api-env
+      PORT: 3000
+      CORS_ORIGINS: ${PUBLIC_URL:?set PUBLIC_URL}
+      TRUST_PROXY: "true"
+      SUPABASE_URL: ${SUPABASE_URL:?set SUPABASE_URL}
+      SUPABASE_JWT_SECRET: ${SUPABASE_JWT_SECRET:-}
+      SUPABASE_SERVICE_ROLE_KEY: ${SUPABASE_SERVICE_ROLE_KEY:-}
+      SUPABASE_STORAGE_BUCKET: ${SUPABASE_STORAGE_BUCKET:-iams-files}
+      SUPABASE_INVITE_REDIRECT_URL: ${PUBLIC_URL}/auth/set-password
+      THROTTLE_LIMIT: ${THROTTLE_LIMIT:-300}
+      REPORT_SYNC_MAX_ROWS: ${REPORT_SYNC_MAX_ROWS:-5000}
+    depends_on:
+      bootstrap:
+        condition: service_completed_successfully
+    restart: unless-stopped
+    stop_grace_period: 30s
+    deploy:
+      resources:
+        limits: { memory: 1g }
+
+  web:
+    image: ${IAMS_IMAGE_PREFIX}/iams-web:${IAMS_VERSION}
+    environment:
+      API_UPSTREAM: http://api:3000
+      # Served to the browser as /config.js (public values only)
+      SUPABASE_URL: ${SUPABASE_URL}
+      SUPABASE_ANON_KEY: ${SUPABASE_ANON_KEY:?set SUPABASE_ANON_KEY}
+    ports:
+      - "${WEB_PORT:-8080}:8080"
+    read_only: true
+    # nginx renders its templates into conf.d at start
+    tmpfs: ["/tmp", "/etc/nginx/conf.d:mode=1777"]
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options: { max-size: "20m", max-file: "5" }
+
+  # Daily pg_dump with retention (ops/backup/backup.sh). Client major version must match the server.
+  backup:
+    image: postgres:16-alpine
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        while true; do
+          /ops/backup.sh || echo "BACKUP FAILED $$(date -u)" >&2
+          sleep "$${BACKUP_INTERVAL_SECONDS}"
+        done
+    environment:
+      DATABASE_URL: ${DATABASE_URL}
+      BACKUP_DIR: /backups
+      BACKUP_RETENTION_DAYS: ${BACKUP_RETENTION_DAYS:-14}
+      BACKUP_INTERVAL_SECONDS: ${BACKUP_INTERVAL_SECONDS:-86400}
+      PGSSLMODE: ${PGSSLMODE:-prefer}
+    volumes:
+      - ./ops/backup:/ops:ro
+      - ${BACKUP_HOST_DIR:-./backups}:/backups
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    restart: unless-stopped

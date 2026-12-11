@@ -1,5 +1,5 @@
 // File: backend/src/app.module.ts
-import { Module } from '@nestjs/common';
+import { Logger, Module, OnApplicationShutdown } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { APP_GUARD } from '@nestjs/core';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
@@ -65,4 +65,9 @@ import { WarehousesModule } from './modules/warehouses/warehouses.controller';
     { provide: APP_GUARD, useClass: WarehouseAccessGuard },
   ],
 })
-export class AppModule {}
+export class AppModule implements OnApplicationShutdown {
+  /** Runs after every provider closed (in-flight report job finished, database pool ended). */
+  onApplicationShutdown(signal?: string): void {
+    if (signal) new Logger('Shutdown').log(`Graceful shutdown complete (${signal})`);
+  }
+}

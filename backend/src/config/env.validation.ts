@@ -26,6 +26,9 @@ export interface EnvironmentVariables {
   REPORT_PDF_MAX_ROWS: number;
   REPORT_XLSX_MAX_ROWS: number;
   REPORT_JOB_TTL_HOURS: number;
+  SWAGGER_ENABLED: boolean;
+  ACCESS_LOG: boolean;
+  BODY_LIMIT: string;
 }
 
 export const envValidationSchema = Joi.object<EnvironmentVariables>({
@@ -64,6 +67,23 @@ export const envValidationSchema = Joi.object<EnvironmentVariables>({
   REPORT_PDF_MAX_ROWS: Joi.number().integer().min(1).default(10000),
   REPORT_XLSX_MAX_ROWS: Joi.number().integer().min(1).max(1000000).default(200000),
   REPORT_JOB_TTL_HOURS: Joi.number().integer().min(1).max(720).default(24),
+  // Swagger UI + /api/docs-json: on by default except in production (the API surface is not advertised there).
+  SWAGGER_ENABLED: Joi.boolean().when('NODE_ENV', { is: 'production', then: Joi.boolean().default(false), otherwise: Joi.boolean().default(true) }),
+  // One line per request (request id, method, path without query string, status, duration, user id).
+  ACCESS_LOG: Joi.boolean().default(true),
+  // Largest JSON / urlencoded request body (file uploads have their own limits).
+  BODY_LIMIT: Joi.string()
+    .pattern(/^\d+(kb|mb)$/i)
+    .default('1mb'),
+}).custom((value: EnvironmentVariables, helpers) => {
+  // Production must name its browser origins explicitly and verify tokens somehow.
+  if (value.NODE_ENV === 'production') {
+    const origins = value.CORS_ORIGINS.split(',').map((o) => o.trim()).filter(Boolean);
+    if (origins.length === 0 || origins.some((o) => o === '*' || !/^https:\/\//.test(o))) {
+      return helpers.message({ custom: 'CORS_ORIGINS must list the https:// origins of the web app in production' });
+    }
+  }
+  return value;
 });
 
 export function validateEnv(config: Record<string, unknown>): EnvironmentVariables {

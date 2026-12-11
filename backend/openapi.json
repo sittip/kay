@@ -153,6 +153,29 @@
         ]
       }
     },
+    "/api/v1/health/live": {
+      "get": {
+        "operationId": "HealthController_live",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "example": {
+                    "status": "ok"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Health"
+        ]
+      }
+    },
     "/api/v1/health": {
       "get": {
         "operationId": "HealthController_check",
@@ -8987,7 +9010,7 @@
   "info": {
     "title": "IAMS API",
     "description": "Enterprise Inventory & Asset Management System — REST API.\n\nAuthenticate with a Supabase access token: `Authorization: Bearer <token>`. Errors are `{ statusCode, code, message, details?, requestId }`; `message` follows `Accept-Language` (th default, en).",
-    "version": "0.9.0",
+    "version": "1.0.0",
     "contact": {}
   },
   "tags": [],

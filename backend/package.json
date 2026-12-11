@@ -1,6 +1,6 @@
 {
   "name": "@iams/backend",
-  "version": "0.9.0",
+  "version": "1.0.0",
   "description": "IAMS — Enterprise Inventory & Asset Management API (NestJS)",
   "private": true,
   "license": "UNLICENSED",
@@ -19,7 +19,7 @@
     "bootstrap": "ts-node --transpile-only src/database/bootstrap/run-bootstrap.ts",
     "seed": "ts-node --transpile-only src/database/seeds/run-seed.ts",
     "db:reset": "ts-node --transpile-only scripts/db-reset.ts",
-    "db:verify": "ts-node --transpile-only scripts/db-verify.ts",
+    "db:verify": "ts-node --transpile-only src/database/run-verify.ts",
     "openapi:export": "ts-node --transpile-only scripts/export-openapi.ts",
     "test": "jest --selectProjects unit",
     "test:int": "jest --selectProjects integration --runInBand",

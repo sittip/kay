@@ -77,7 +77,7 @@ flowchart LR
 ```
 backend/
 ├── migrations/                      # SQL migrations (node-pg-migrate) — equal to docs/database/schema.sql
-├── scripts/                         # db-reset, db-verify, migration runner
+├── scripts/                         # db-reset, migration runner (db-verify: src/database/run-verify.ts)
 ├── src/
 │   ├── main.ts                      # bootstrap, helmet, CORS, ValidationPipe, Swagger
 │   ├── app.module.ts

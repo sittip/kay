@@ -1,0 +1,10 @@
+# File: frontend/nginx/templates/security-headers.inc.template
+# CSP: scripts only from this origin; Supabase (auth, signed storage URLs) is the only other host.
+# style-src needs 'unsafe-inline' for runtime-injected component styles (toasts); no inline scripts.
+add_header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: ${SUPABASE_URL}; connect-src 'self' ${SUPABASE_URL}; font-src 'self' data:; media-src 'self' blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'" always;
+add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
+add_header X-Content-Type-Options "nosniff" always;
+add_header X-Frame-Options "DENY" always;
+add_header Referrer-Policy "strict-origin-when-cross-origin" always;
+add_header Permissions-Policy "camera=(self), microphone=(), geolocation=(), payment=(), usb=()" always;
+add_header Cross-Origin-Opener-Policy "same-origin" always;

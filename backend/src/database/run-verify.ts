@@ -1,17 +1,18 @@
-// File: backend/scripts/db-verify.ts
+// File: backend/src/database/run-verify.ts
 // Checks stock/asset invariants on the current database. Exit code 1 on any mismatch.
-//   npm run db:verify   (suitable for a nightly job or post-deploy check)
+//   npm run db:verify                        (dev, ts-node)
+//   node dist/database/run-verify.js         (container: nightly job, post-deploy, after a restore)
 import { Logger } from '@nestjs/common';
-import { loadDotEnv } from '../src/config/load-dotenv';
-import { DatabaseService } from '../src/database/database.service';
-import { createPool } from '../src/database/pool.factory';
-import { checkIntegrity, isIntegrityOk } from '../src/database/integrity';
+import { loadDotEnv } from '../config/load-dotenv';
+import { DatabaseService } from './database.service';
+import { createPool } from './pool.factory';
+import { checkIntegrity, isIntegrityOk } from './integrity';
 
 async function main(): Promise<void> {
   loadDotEnv();
   const url = process.env.DATABASE_URL;
   if (!url) throw new Error('DATABASE_URL is not set');
-  const db = new DatabaseService(createPool({ connectionString: url, max: 1, applicationName: 'iams-verify' }));
+  const db = new DatabaseService(createPool({ connectionString: url, max: 1, ssl: process.env.DATABASE_SSL === 'true', applicationName: 'iams-verify' }));
   const logger = new Logger('DbVerify');
   try {
     const report = await db.withTransaction((client) => checkIntegrity(client), { isolationLevel: 'REPEATABLE READ' });

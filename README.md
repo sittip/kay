@@ -17,8 +17,9 @@
 | 5. Warehouse & Location | ✅ คลัง, โครงสร้างตำแหน่ง Zone › Rack › Shelf › Slot, สร้างแบบกริด, พิมพ์/สแกน QR |
 | 6. Stock In / Out | ✅ StockEngine (ล็อก, ต้นทุนเฉลี่ย, idempotency), รับเข้า (+serial → asset), เบิกจ่าย (+มอบ asset), ไฟล์แนบ, ใบพิมพ์, ยอดคงเหลือ/ledger |
 | 7. Asset Management | ✅ ทะเบียนทรัพย์สิน, timeline, ส่งซ่อม/ซ่อมเสร็จ, แจ้งชำรุด, จำหน่าย (ADJ), แจ้งเตือนประกัน, ป้าย QR + สแกน |
-| 8. Transfer / Return / Adjustment / Count | ⏳ ถัดไป |
-| 9–10 | ดู [Roadmap](docs/07-development-roadmap.md) |
+| 8. Transfer / Return / Adjustment / Count | ✅ โอนย้าย, รับคืน, ปรับปรุงยอด, ตรวจนับ (blind count), กลับรายการ |
+| 9. Dashboard & Reports | ✅ KPI + กราฟจาก ledger, 10 รายงาน, ส่งออก Excel/PDF (ฟอนต์ไทย), งานส่งออกเบื้องหลัง |
+| 10. Testing & Deployment | ✅ hardening + security review (OWASP), Docker image non-root, CI/CD + release gate, k6 load test, backup/restore drill, runbook, คู่มือผู้ใช้ — **UAT: รอผู้ใช้งานลงนาม** ([แผน UAT](docs/11-uat-plan.md)) |
 
 ## โครงสร้าง Repository
 
@@ -27,9 +28,9 @@ kay/
 ├── docs/                         # Phase 1 design + canonical schema
 │   └── database/schema.sql       # = ผลลัพธ์ของ migrations ทั้งหมด (CI ตรวจ drift)
 ├── backend/                      # NestJS API
-│   ├── migrations/               # 0001–0014 SQL migrations (node-pg-migrate)
+│   ├── migrations/               # 0001–0018 SQL migrations (node-pg-migrate)
 │   ├── openapi.json              # OpenAPI ที่ export จากโค้ด (frontend สร้าง type จากไฟล์นี้)
-│   ├── scripts/                  # db-reset, db-verify, migration runner, export-openapi
+│   ├── scripts/                  # db-reset, migration runner, export-openapi (db-verify: src/database/run-verify.ts)
 │   ├── src/
 │   │   ├── config/               # env validation (Joi), .env loader
 │   │   ├── common/               # authz (permissions), auth user, guards, decorators, errors (th/en),
@@ -43,8 +44,17 @@ kay/
 │   ├── src/i18n/                 # th (default) / en, permission labels, พ.ศ. dates
 │   ├── src/pages/                # login, set-password, dashboard, users, roles, profile
 │   └── e2e/                      # Playwright (API + DB จริง, จำลอง Supabase Auth)
-├── docker-compose.yml            # postgres → migrate → bootstrap → api → web
-└── .github/workflows/ci.yml      # backend, frontend, e2e, docker
+├── ops/
+│   ├── backup/                   # backup.sh, restore.sh, drill.sh (+ fingerprint/integrity SQL)
+│   ├── loadtest/                 # k6 script + run.sh
+│   ├── ci/                       # release gate: smoke.sh + compose override + ci.env
+│   └── deploy/deploy.sh          # backup → pull → up → health → verify (rollback อัตโนมัติ)
+├── docker-compose.yml            # dev: postgres → migrate → bootstrap → api → web
+├── docker-compose.prod.yml       # production: images จาก registry, read-only, non-root, backup service
+└── .github/
+    ├── workflows/ci.yml          # backend, frontend, e2e, ops lint, release gate (image scan + smoke + k6 + drill)
+    ├── workflows/release.yml     # tag v*.*.* → push images (GHCR) → staging → production (อนุมัติ)
+    └── actions/deploy/           # deploy ผ่าน SSH
 ```
 
 ## เริ่มต้นใช้งาน
@@ -57,7 +67,7 @@ cp backend/.env.example .env      # ตั้ง SUPABASE_URL, SUPABASE_JWT_SECR
 docker compose up -d --build                                      # PostgreSQL 16 → migrations → bootstrap → API → web
 docker compose run --rm api node dist/database/seeds/run-seed.js  # ข้อมูลตัวอย่าง (dev เท่านั้น, รันซ้ำได้)
 curl http://localhost:3000/api/v1/health
-open http://localhost:3000/api/docs                               # Swagger UI
+open http://localhost:3000/api/docs                               # Swagger UI (ปิดใน production: SWAGGER_ENABLED)
 open http://localhost:8080                                        # Web app
 ```
 
@@ -135,6 +145,18 @@ npm run dev                   # http://localhost:5173 (proxy /api → :3000)
 - ตั้งค่าได้ใน `.env`: `REPORT_SYNC_MAX_ROWS`, `REPORT_PDF_MAX_ROWS`, `REPORT_XLSX_MAX_ROWS`, `REPORT_JOB_TTL_HOURS`
 - ฟอนต์ `backend/assets/fonts/Sarabun_*.ttf` (SIL Open Font License, ไฟล์ `OFL.txt`) ถูก copy เข้า Docker image; PDF สร้างด้วย `pdfkit` 0.17 (CommonJS — รุ่นใหม่ที่ใช้ fontkit 3 เป็น ESM-only ซึ่ง Jest โหลดไม่ได้)
 
+### Production และการปฏิบัติการ (Phase 10)
+
+- **ติดตั้ง/อัปเดต**: `ops/deploy/deploy.sh 1.0.0` บน server (ใช้ `docker-compose.prod.yml` + `.env.production` จาก `.env.production.example`)
+  — backup ก่อนเสมอ, ถ้า health ไม่ผ่านภายใน 180 วินาที rollback เป็นเวอร์ชันเดิมอัตโนมัติ; ปกติสั่งผ่าน GitHub Actions `release.yml` (tag `v1.0.0`)
+- **web image ตั้งค่าตอนรัน**: `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `API_UPSTREAM` → `/config.js` (image เดียวใช้ได้ทั้ง staging/prod)
+- **backup** อัตโนมัติทุก `BACKUP_INTERVAL_SECONDS` (service `backup`), กู้คืนด้วย `ops/backup/restore.sh`, ทดสอบกู้คืนด้วย `ops/backup/drill.sh` (เปรียบเทียบทุกตาราง + invariant ของสต็อก)
+- **load test**: `ops/loadtest/run.sh` (k6: ผู้ใช้ 50 คน + เบิกพร้อมกัน 400 คำขอบนสต็อก 300)
+- **release gate** ใน CI: `ops/ci/smoke.sh` — สร้าง stack จาก image จริง, ตรวจ header/CSP, k6, ledger verify, drill, graceful shutdown
+- health: `GET /api/v1/health` (ตรวจ DB) และ `GET /api/v1/health/live` (process เท่านั้น); access log เป็น JSON หนึ่งบรรทัดต่อ request พร้อม `requestId`
+- ตัวแปรใหม่: `SWAGGER_ENABLED` (production ค่าเริ่มต้นปิด), `ACCESS_LOG`, `BODY_LIMIT`; production บังคับ `CORS_ORIGINS` เป็น `https://` เท่านั้น
+- รายละเอียด: [คู่มือปฏิบัติการ](docs/08-operations-runbook.md) · [คู่มือผู้ใช้](docs/09-user-manual.md) · [Security review](docs/10-security-review.md) · [แผน UAT](docs/11-uat-plan.md)
+
 ### คำสั่งที่ใช้บ่อย (`backend/`)
 
 | คำสั่ง | ทำอะไร |
@@ -167,7 +189,7 @@ npm run dev                   # http://localhost:5173 (proxy /api → :3000)
 - ผู้ใช้ทดสอบทุก role: `admin@example.com`, `inventory.admin@example.com`, `staff.bkk@example.com`, `staff.cnx@example.com`, `viewer@example.com`, พนักงาน 5 คน
   (รหัสผ่านอยู่ที่ Supabase: สร้างผู้ใช้อีเมลเดียวกันใน Supabase แล้วล็อกอิน — ระบบผูกบัญชีให้อัตโนมัติ)
 
-## Phase 1 Documents
+## เอกสาร
 
 | # | เอกสาร |
 |---|---|
@@ -178,3 +200,7 @@ npm run dev                   # http://localhost:5173 (proxy /api → :3000)
 | 5 | [Business Workflows](docs/05-business-workflows.md) |
 | 6 | [UI/UX Wireframes](docs/06-ui-ux-wireframes.md) |
 | 7 | [Development Roadmap](docs/07-development-roadmap.md) |
+| 8 | [Operations Runbook](docs/08-operations-runbook.md) |
+| 9 | [คู่มือผู้ใช้งาน](docs/09-user-manual.md) |
+| 10 | [Security Review (OWASP)](docs/10-security-review.md) |
+| 11 | [UAT Plan & Sign-off](docs/11-uat-plan.md) |

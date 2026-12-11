@@ -1,0 +1,20 @@
+# File: ops/ci/docker-compose.ci.yml — overlay on docker-compose.prod.yml for the CI smoke / load test:
+# adds a throwaway PostgreSQL 16 and publishes the API port. Used by ops/ci/smoke.sh.
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: iams
+      POSTGRES_PASSWORD: ci_password
+      POSTGRES_DB: iams
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U iams -d iams"]
+      interval: 2s
+      retries: 30
+  migrate:
+    depends_on:
+      db: { condition: service_healthy }
+  backup:
+    depends_on:
+      db: { condition: service_healthy }
+      migrate: { condition: service_completed_successfully }

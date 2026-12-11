@@ -1,0 +1,58 @@
+# File: frontend/nginx/templates/default.conf.template
+# Rendered by the nginx image at start (envsubst of ${API_UPSTREAM}, ${SUPABASE_URL}, ${SUPABASE_ANON_KEY}; nginx
+# variables like $uri are untouched). Security headers live in security-headers.inc and are included in
+# every location that adds headers, because add_header in a location drops the server-level ones.
+server {
+  listen 8080;
+  server_name _;
+  root /usr/share/nginx/html;
+  index index.html;
+  server_tokens off;
+
+  gzip on;
+  gzip_types text/css application/javascript application/json image/svg+xml;
+  gzip_min_length 1024;
+
+  # Container healthcheck (no logging)
+  location = /healthz {
+    access_log off;
+    default_type text/plain;
+    return 200 "ok\n";
+  }
+
+  # Runtime configuration for the SPA (public values only): one image serves every environment
+  location = /config.js {
+    include /etc/nginx/conf.d/security-headers.inc;
+    add_header Cache-Control "no-store" always;
+    default_type application/javascript;
+    return 200 'window.__IAMS_CONFIG__ = {"supabaseUrl":"${SUPABASE_URL}","supabaseAnonKey":"${SUPABASE_ANON_KEY}"};\n';
+  }
+
+  # API on the same origin (the API sets its own security headers)
+  location /api/ {
+    proxy_pass ${API_UPSTREAM};
+    proxy_http_version 1.1;
+    proxy_set_header Host $host;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_set_header X-Request-Id $request_id;
+    # Product import (5 MB file) + multipart overhead
+    client_max_body_size 6m;
+    # Synchronous report exports can take a few seconds
+    proxy_read_timeout 120s;
+  }
+
+  # Fingerprinted assets: cache forever
+  location /assets/ {
+    include /etc/nginx/conf.d/security-headers.inc;
+    add_header Cache-Control "public, max-age=31536000, immutable" always;
+    try_files $uri =404;
+  }
+
+  # SPA routes
+  location / {
+    include /etc/nginx/conf.d/security-headers.inc;
+    add_header Cache-Control "no-cache" always;
+    try_files $uri /index.html;
+  }
+}

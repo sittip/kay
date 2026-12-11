@@ -6,13 +6,14 @@ import type { NestExpressApplication } from '@nestjs/platform-express';
 import { DocumentBuilder, OpenAPIObject, SwaggerModule } from '@nestjs/swagger';
 import helmet from 'helmet';
 import { AuditService } from './common/audit/audit.service';
+import { accessLogMiddleware } from './common/context/access-log';
 import { requestContextMiddleware } from './common/context/request-context';
 import { AllExceptionsFilter } from './common/errors/all-exceptions.filter';
 import { validationExceptionFactory } from './common/errors/validation-exception.factory';
 import type { EnvironmentVariables } from './config/env.validation';
 
 export const API_PREFIX = 'api/v1';
-export const API_VERSION = '0.9.0';
+export const API_VERSION = '1.0.0';
 
 export function buildOpenApiDocument(app: INestApplication): OpenAPIObject {
   const swaggerConfig = new DocumentBuilder()
@@ -35,7 +36,10 @@ export function configureApp(app: INestApplication): void {
     // One reverse proxy / load balancer in front: req.ip becomes the client address (rate limit, audit).
     (app as NestExpressApplication).set('trust proxy', 1);
   }
+  (app as NestExpressApplication).useBodyParser('json', { limit: config.get('BODY_LIMIT', { infer: true }) });
+  (app as NestExpressApplication).useBodyParser('urlencoded', { limit: config.get('BODY_LIMIT', { infer: true }), extended: true });
   app.use(requestContextMiddleware);
+  if (config.get('ACCESS_LOG', { infer: true })) app.use(accessLogMiddleware);
   app.use(helmet());
   const origins = config
     .get('CORS_ORIGINS', { infer: true })
@@ -45,7 +49,7 @@ export function configureApp(app: INestApplication): void {
   app.enableCors({
     origin: origins,
     credentials: true,
-    exposedHeaders: ['ETag', 'X-Request-Id', 'Content-Disposition', 'X-Export-Rows', 'X-Export-Truncated', 'Idempotent-Replay'],
+    exposedHeaders: ['ETag', 'X-Request-Id', 'Content-Disposition', 'X-Export-Rows', 'X-Export-Truncated', 'X-Report-Rows', 'Idempotent-Replay'],
     allowedHeaders: ['Authorization', 'Content-Type', 'Accept-Language', 'If-Match', 'X-Request-Id', 'Idempotency-Key'],
   });
 
@@ -62,5 +66,7 @@ export function configureApp(app: INestApplication): void {
   );
   app.enableShutdownHooks();
 
-  SwaggerModule.setup('api/docs', app, buildOpenApiDocument(app), { jsonDocumentUrl: 'api/docs-json' });
+  if (config.get('SWAGGER_ENABLED', { infer: true })) {
+    SwaggerModule.setup('api/docs', app, buildOpenApiDocument(app), { jsonDocumentUrl: 'api/docs-json' });
+  }
 }

@@ -443,18 +443,26 @@ export class StockDocumentsService {
       params.push(value);
       where.push(sql(`$${params.length}`));
     };
-    params.push(user.id);
-    const self = `$${params.length}`;
+    // The user id is bound only when a condition uses it: an unreferenced parameter fails the query.
+    let selfParam: string | undefined;
+    const self = (): string => {
+      if (!selfParam) {
+        params.push(user.id);
+        selfParam = `$${params.length}`;
+      }
+      return selfParam;
+    };
     const scope = this.viewScope(user);
     if (scope === 'ALL') {
       // unrestricted
     } else if (scope.length) {
       params.push(scope);
-      where.push(`(t.warehouse_id = ANY($${params.length}::uuid[]) OR t.to_warehouse_id = ANY($${params.length}::uuid[]) OR t.requester_id = ${self} OR t.created_by = ${self})`);
+      const scopeParam = `$${params.length}`;
+      where.push(`(t.warehouse_id = ANY(${scopeParam}::uuid[]) OR t.to_warehouse_id = ANY(${scopeParam}::uuid[]) OR t.requester_id = ${self()} OR t.created_by = ${self()})`);
     } else {
-      where.push(`(t.requester_id = ${self} OR t.created_by = ${self})`);
+      where.push(`(t.requester_id = ${self()} OR t.created_by = ${self()})`);
     }
-    if (query.mine) where.push(`(t.requester_id = ${self} OR t.created_by = ${self})`);
+    if (query.mine) where.push(`(t.requester_id = ${self()} OR t.created_by = ${self()})`);
     if (query.type) add((p) => `t.transaction_type = ${p}::transaction_type`, query.type);
     if (query.status) add((p) => `t.status = ${p}::transaction_status`, query.status);
     if (query.warehouseId) add((p) => `(t.warehouse_id = ${p} OR t.to_warehouse_id = ${p})`, query.warehouseId);

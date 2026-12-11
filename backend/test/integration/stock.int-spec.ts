@@ -326,6 +326,14 @@ describe('HTTP: stock engine (stock-in / stock-out)', () => {
       await http().get('/api/v1/inventory/balances').query({ warehouseId: hq }).set(await as(STAFF_CNX)).expect(403);
       const docs = await http().get('/api/v1/stock-transactions').query({ pageSize: 100 }).set(await as(STAFF_CNX)).expect(200);
       expect(docs.body.data.every((d: Body) => d.warehouseId === cnx)).toBe(true);
+      // Roles that see every warehouse, with and without filters (regression: an unused bound parameter
+      // made the unfiltered list fail with 500 for them — found by the Phase 10 load test).
+      for (const who of [ADMIN, VIEWER]) {
+        const all = await http().get('/api/v1/stock-transactions').query({ pageSize: 100 }).set(await as(who)).expect(200);
+        expect(all.body.meta.total).toBeGreaterThan(docs.body.meta.total);
+        await http().get('/api/v1/stock-transactions').query({ type: 'STOCK_IN', search: 'x' }).set(await as(who)).expect(200);
+        await http().get('/api/v1/stock-transactions').query({ mine: true }).set(await as(who)).expect(200);
+      }
 
       const availability = await http().get('/api/v1/inventory/availability').query({ productId: notebook, warehouseId: hq }).set(await as(EMPLOYEE)).expect(200);
       expect(availability.body.trackingType).toBe('SERIALIZED');
