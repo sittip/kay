@@ -1,7 +1,7 @@
 // File: frontend/src/pages/assets/asset-ui.test.ts
 import { describe, expect, it } from 'vitest';
 import { parseScan } from '@/lib/qr';
-import { conditionsFor, isMoney, labelsHref, MAX_LABELS, parseLabelIds, statusAfterRepair } from './asset-ui';
+import { conditionsFor, labelsHref, MAX_LABELS, parseLabelIds, statusAfterRepair } from './asset-ui';
 
 const A = '0b6f1c1e-1111-4a4a-8b8b-000000000001';
 const B = '0b6f1c1e-1111-4a4a-8b8b-000000000002';
@@ -24,13 +24,6 @@ describe('asset ui helpers', () => {
     const many = Array.from({ length: 80 }, (_, i) => `0b6f1c1e-1111-4a4a-8b8b-${String(i).padStart(12, '0')}`);
     expect(parseLabelIds(many.join(','))).toHaveLength(MAX_LABELS);
     expect(labelsHref([A, B])).toBe(`/assets/labels?ids=${A},${B}`);
-  });
-
-  it('validates money inputs', () => {
-    expect(isMoney('')).toBe(true);
-    expect(isMoney('1500.50')).toBe(true);
-    expect(isMoney('-1')).toBe(false);
-    expect(isMoney('1.23456')).toBe(false);
   });
 
   it('recognises asset QR codes when scanning', () => {

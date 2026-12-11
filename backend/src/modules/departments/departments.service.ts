@@ -17,7 +17,6 @@ interface DepartmentRow {
   name_th: string | null;
   parent_id: string | null;
   parent_code: string | null;
-  cost_center: string | null;
   is_active: boolean;
   user_count: number;
   created_at: Date;
@@ -26,7 +25,7 @@ interface DepartmentRow {
 }
 
 const SELECT = `
-  SELECT d.id, d.code::text AS code, d.name, d.name_th, d.parent_id, p.code::text AS parent_code, d.cost_center, d.is_active,
+  SELECT d.id, d.code::text AS code, d.name, d.name_th, d.parent_id, p.code::text AS parent_code, d.is_active,
          (SELECT count(*)::int FROM users u WHERE u.department_id = d.id AND u.is_active) AS user_count,
          d.created_at, d.updated_at, ${versionSql('d.updated_at')} AS version
     FROM departments d
@@ -37,7 +36,6 @@ const UPDATABLE = [
   ['name', 'name'],
   ['nameTh', 'name_th'],
   ['parentId', 'parent_id'],
-  ['costCenter', 'cost_center'],
 ] as const;
 
 function toDto(r: DepartmentRow): DepartmentDto {
@@ -48,7 +46,6 @@ function toDto(r: DepartmentRow): DepartmentDto {
     nameTh: r.name_th,
     parentId: r.parent_id,
     parentCode: r.parent_code,
-    costCenter: r.cost_center,
     isActive: r.is_active,
     userCount: r.user_count,
     createdAt: r.created_at.toISOString(),
@@ -87,8 +84,8 @@ export class DepartmentsService {
     return this.db.withTransaction(async (client) => {
       if (dto.parentId) await assertActiveRef(client, 'departments', dto.parentId, 'parentId');
       const { rows } = await client.query<{ id: string }>(
-        `INSERT INTO departments (code, name, name_th, parent_id, cost_center) VALUES ($1, $2, $3, $4, $5) RETURNING id`,
-        [dto.code, dto.name, dto.nameTh ?? null, dto.parentId ?? null, dto.costCenter ?? null],
+        `INSERT INTO departments (code, name, name_th, parent_id) VALUES ($1, $2, $3, $4) RETURNING id`,
+        [dto.code, dto.name, dto.nameTh ?? null, dto.parentId ?? null],
       );
       const id = rows[0].id;
       await this.audit.record({ action: 'DEPARTMENT.CREATE', entityType: 'departments', entityId: id, newValues: dto, actorId: actor.id }, client);

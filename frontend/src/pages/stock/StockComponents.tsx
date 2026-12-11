@@ -25,7 +25,6 @@ interface ProductLike {
   name: string;
   nameTh: string | null;
   trackingType: 'QUANTITY' | 'SERIALIZED';
-  unitPrice: string;
   unit: { name: string; nameTh: string | null; allowDecimal: boolean };
 }
 
@@ -38,7 +37,6 @@ export const toProductLite = (p: ProductLike): ProductLite => ({
   unitName: p.unit.name,
   unitNameTh: p.unit.nameTh,
   allowDecimal: p.unit.allowDecimal,
-  unitPrice: p.unitPrice,
 });
 
 /** Search by SKU / name / barcode, or scan a barcode. */

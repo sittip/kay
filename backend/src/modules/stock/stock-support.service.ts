@@ -6,7 +6,7 @@ import Decimal from 'decimal.js';
 import { AppException } from '../../common/errors/app-exception';
 import type { TxClient } from '../../database/database.service';
 import { fieldError } from '../master-data/shared';
-import { Balance } from './costing';
+import { Balance } from './balances';
 import type { StockWarningDto } from './dto/stock-document.dto';
 import { balanceKey, EngineLine } from './stock-engine.service';
 import { isDocumentDateAllowed, StockSettings } from './stock-rules';
@@ -41,7 +41,6 @@ export interface LockedAsset {
   current_holder_id: string | null;
   current_department_id: string | null;
   serial_number: string;
-  purchase_cost: string;
 }
 
 export interface ValidationIssue {
@@ -155,7 +154,7 @@ export class StockSupport {
     if (!unique.length) return new Map();
     const { rows } = await client.query<LockedAsset>(
       `SELECT id, asset_code::text AS asset_code, product_id, status, condition, warehouse_id, location_id, current_holder_id,
-              current_department_id, serial_number::text AS serial_number, purchase_cost::text AS purchase_cost
+              current_department_id, serial_number::text AS serial_number
          FROM assets WHERE id = ANY($1::uuid[]) ORDER BY id FOR UPDATE`,
       [unique],
     );

@@ -41,7 +41,6 @@ type ColumnKey =
   | 'isAsset'
   | 'brand'
   | 'model'
-  | 'unitPrice'
   | 'minStock'
   | 'maxStock'
   | 'reorderPoint'
@@ -71,7 +70,6 @@ export const IMPORT_COLUMNS: readonly ColumnDef[] = [
   { key: 'isAsset', required: false, width: 9, th: 'Y = เป็นสินทรัพย์ (ต้องเป็น SERIALIZED)', en: 'Y = asset (requires SERIALIZED)', example: 'Y' },
   { key: 'brand', required: false, width: 14, th: 'ยี่ห้อ', en: 'Brand', example: 'Lenovo' },
   { key: 'model', required: false, width: 16, th: 'รุ่น', en: 'Model', example: 'T14 Gen 4' },
-  { key: 'unitPrice', required: false, width: 12, th: 'ราคาอ้างอิงต่อหน่วย (ทศนิยมไม่เกิน 4 ตำแหน่ง)', en: 'Reference unit price (max 4 decimals)', example: '35900' },
   { key: 'minStock', required: false, width: 10, th: 'จุดต่ำสุด (แจ้งเตือนเมื่อคงเหลือ ≤ ค่านี้)', en: 'Minimum stock (alert when on hand ≤ this)', example: '2' },
   { key: 'maxStock', required: false, width: 10, th: 'จุดสูงสุด (≥ minStock)', en: 'Maximum stock (≥ minStock)', example: '20' },
   { key: 'reorderPoint', required: false, width: 12, th: 'จุดสั่งซื้อ', en: 'Reorder point', example: '4' },
@@ -95,7 +93,6 @@ const FIELD_TO_COLUMN: Record<string, ColumnKey> = {
   trackingType: 'trackingType',
   brand: 'brand',
   model: 'model',
-  unitPrice: 'unitPrice',
   minStock: 'minStock',
   maxStock: 'maxStock',
   reorderPoint: 'reorderPoint',
@@ -254,7 +251,6 @@ export class ProductsExcelService {
       p.is_asset ? 'Y' : 'N',
       p.brand,
       p.model,
-      excelNumber(p.unit_price),
       excelNumber(p.min_stock),
       excelNumber(p.max_stock),
       excelNumber(p.reorder_point),
@@ -381,7 +377,6 @@ export class ProductsExcelService {
       trackingType: d.trackingType ?? 'QUANTITY',
       brand: d.brand ?? null,
       model: d.model ?? null,
-      unitPrice: d.unitPrice ?? '0',
       minStock: d.minStock ?? '0',
       maxStock: d.maxStock ?? null,
       reorderPoint: d.reorderPoint ?? null,
@@ -400,7 +395,6 @@ export class ProductsExcelService {
       ['trackingType', 'tracking_type'],
       ['brand', 'brand'],
       ['model', 'model'],
-      ['unitPrice', 'unit_price'],
       ['minStock', 'min_stock'],
       ['maxStock', 'max_stock'],
       ['reorderPoint', 'reorder_point'],
@@ -415,15 +409,15 @@ export class ProductsExcelService {
     const col = <T>(fn: (d: CreateProductDto) => T) => rows.map((r) => fn(r.dto));
     await client.query(
       `INSERT INTO products (sku, barcode, name, name_th, description, category_id, item_type, unit_id, tracking_type, brand, model,
-                             unit_price, min_stock, max_stock, reorder_point, default_supplier_id, warranty_months, is_asset,
+                             min_stock, max_stock, reorder_point, default_supplier_id, warranty_months, is_asset,
                              created_by, updated_by)
        SELECT t.sku, t.barcode, t.name, t.name_th, t.description, t.category_id, c.item_type, t.unit_id, t.tracking_type, t.brand, t.model,
-              t.unit_price, t.min_stock, t.max_stock, t.reorder_point, t.supplier_id, t.warranty, t.is_asset, $18, $18
+              t.min_stock, t.max_stock, t.reorder_point, t.supplier_id, t.warranty, t.is_asset, $17, $17
          FROM unnest($1::text[], $2::text[], $3::text[], $4::text[], $5::text[], $6::uuid[], $7::uuid[], $8::tracking_type[],
-                     $9::text[], $10::text[], $11::numeric[], $12::numeric[], $13::numeric[], $14::numeric[], $15::uuid[],
-                     $16::int[], $17::boolean[])
+                     $9::text[], $10::text[], $11::numeric[], $12::numeric[], $13::numeric[], $14::uuid[],
+                     $15::int[], $16::boolean[])
               WITH ORDINALITY AS t(sku, barcode, name, name_th, description, category_id, unit_id, tracking_type, brand, model,
-                                   unit_price, min_stock, max_stock, reorder_point, supplier_id, warranty, is_asset, ord)
+                                   min_stock, max_stock, reorder_point, supplier_id, warranty, is_asset, ord)
          JOIN categories c ON c.id = t.category_id
         ORDER BY t.ord`,
       [
@@ -437,7 +431,6 @@ export class ProductsExcelService {
         col((d) => d.trackingType ?? 'QUANTITY'),
         col((d) => d.brand ?? null),
         col((d) => d.model ?? null),
-        col((d) => d.unitPrice ?? '0'),
         col((d) => d.minStock ?? '0'),
         col((d) => d.maxStock ?? null),
         col((d) => d.reorderPoint ?? null),
@@ -535,7 +528,6 @@ export class ProductsExcelService {
         trackingType: trackingText,
         brand: raw.brand ?? '',
         model: raw.model ?? '',
-        unitPrice: decimalText(raw.unitPrice ?? '') || '0',
         minStock: decimalText(raw.minStock ?? '') || '0',
         maxStock: decimalText(raw.maxStock ?? ''),
         reorderPoint: decimalText(raw.reorderPoint ?? ''),
@@ -575,7 +567,6 @@ export class ProductsExcelService {
       }
 
       if (rowErrors.length === 0 && unit) {
-        dto.unitPrice = normalizeDecimal(dto.unitPrice ?? '0');
         dto.minStock = normalizeDecimal(dto.minStock ?? '0');
         dto.maxStock = dto.maxStock ? normalizeDecimal(dto.maxStock) : null;
         dto.reorderPoint = dto.reorderPoint ? normalizeDecimal(dto.reorderPoint) : null;

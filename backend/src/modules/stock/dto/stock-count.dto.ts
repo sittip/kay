@@ -139,7 +139,6 @@ export class StockCountSummaryDto {
   @ApiProperty() countedLines!: number;
   @ApiProperty({ description: 'Counted lines with a variance (null on a blind count until it is completed)', nullable: true, type: Number })
   varianceLines!: number | null;
-  @ApiProperty({ nullable: true, type: String, description: 'Sum of variance values (decimal string; hidden like varianceLines)' }) varianceValue!: string | null;
 }
 
 export class StockCountDto {
@@ -197,7 +196,6 @@ export class StockCountItemDto {
   @ApiProperty({ nullable: true, type: String, description: 'Book quantity when the line was counted (null when hidden / not counted)' }) bookQty!: string | null;
   @ApiProperty({ nullable: true, type: String }) countedQty!: string | null;
   @ApiProperty({ nullable: true, type: String, description: 'countedQty - bookQty (null when hidden / not counted)' }) varianceQty!: string | null;
-  @ApiProperty({ nullable: true, type: String }) varianceValue!: string | null;
   @ApiProperty({ description: 'Found during the count, not in the snapshot' }) isUnexpected!: boolean;
   @ApiProperty({ nullable: true, type: String }) countedByName!: string | null;
   @ApiProperty({ nullable: true, type: String, format: 'date-time' }) countedAt!: string | null;

@@ -78,17 +78,17 @@ describe('Reports performance (100k ledger rows)', () => {
                                prods.ids[1 + g % cardinality(prods.ids)] AS product_id,
                                slots.ids[1 + (g / cardinality(prods.ids)) % cardinality(slots.ids)] AS location_id
                           FROM prods, slots, generate_series(0, $4::int - 1) g)
-           INSERT INTO stock_transaction_items (transaction_id, line_no, product_id, from_location_id, to_location_id, quantity, unit_cost)
+           INSERT INTO stock_transaction_items (transaction_id, line_no, product_id, from_location_id, to_location_id, quantity)
            SELECT CASE WHEN is_out THEN $3::uuid ELSE $2::uuid END, g + 1, product_id,
-                  CASE WHEN is_out THEN location_id END, CASE WHEN is_out THEN NULL ELSE location_id END, 1, 100 + (g % 7) * 5
+                  CASE WHEN is_out THEN location_id END, CASE WHEN is_out THEN NULL ELSE location_id END, 1
              FROM gen ORDER BY g`,
           [perf, docIn, docOut, ROWS],
         );
         await c.query(
           `INSERT INTO stock_ledger (transaction_id, transaction_item_id, transaction_type, direction, product_id, warehouse_id, location_id,
-                                     quantity, unit_cost, value_change, balance_qty_after, balance_value_after, avg_cost_after, posted_at, created_by)
+                                     quantity, balance_qty_after, posted_at, created_by)
            SELECT i.transaction_id, i.id, t.transaction_type, CASE WHEN i.from_location_id IS NULL THEN 'IN' ELSE 'OUT' END::ledger_direction,
-                  i.product_id, $1, COALESCE(i.to_location_id, i.from_location_id), i.quantity, i.unit_cost, 0, 0, 0, 0,
+                  i.product_id, $1, COALESCE(i.to_location_id, i.from_location_id), i.quantity, 0,
                   now() - interval '360 days' + (i.line_no - 1) * interval '311 seconds', t.created_by
              FROM stock_transaction_items i JOIN stock_transactions t ON t.id = i.transaction_id
             WHERE t.id IN ($2, $3)
@@ -137,8 +137,8 @@ describe('Reports performance (100k ledger rows)', () => {
     await timed('stock-balance: current', 'reports/stock-balance?pageSize=200');
     const past = await timed('stock-balance: as of 180 days ago', `reports/stock-balance?asOfDate=${asOf}&pageSize=200`);
     expect(past.meta.total).toBeGreaterThan(0);
-    await timed('stock-valuation: as of 180 days ago, category', `reports/stock-valuation?asOfDate=${asOf}&groupBy=CATEGORY`);
-    await timed('stock-valuation: as of 180 days ago, product', `reports/stock-valuation?asOfDate=${asOf}&groupBy=PRODUCT&pageSize=200`);
+    await timed('stock-summary: as of 180 days ago, category', `reports/stock-summary?asOfDate=${asOf}&groupBy=CATEGORY`);
+    await timed('stock-summary: as of 180 days ago, product', `reports/stock-summary?asOfDate=${asOf}&groupBy=PRODUCT&pageSize=200`);
     await timed('stock-in report', 'reports/stock-in?pageSize=200');
     await timed('employee-issues report', 'reports/employee-issues?pageSize=200');
     await timed('warehouses report', 'reports/warehouses');

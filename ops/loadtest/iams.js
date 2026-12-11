@@ -125,7 +125,7 @@ export function setup() {
   if (current < STOCK) {
     const res = post('/stock-in', {
       warehouseId: base.warehouseId,
-      lines: [{ productId: base.productId, toLocationId: base.locationId, quantity: String(STOCK - current), unitCost: '265' }],
+      lines: [{ productId: base.productId, toLocationId: base.locationId, quantity: String(STOCK - current) }],
     });
     if (res.status !== 201) fail(`stock-in failed: ${res.status} ${res.body}`);
   } else if (current > STOCK) {
@@ -162,7 +162,7 @@ export function browse() {
     check(null, { 'lists 200': () => [r1, r2, r3, r4].every((r) => r.status === 200) });
   });
   group('reports', () => {
-    const key = ['stock-balance', 'stock-movement', 'low-stock', 'stock-valuation'][__ITER % 4];
+    const key = ['stock-balance', 'stock-movement', 'low-stock', 'stock-summary'][__ITER % 4];
     const r = http.get(`${API}/reports/${key}?pageSize=50`, { ...h, tags: { name: 'report-preview' } });
     check(r, { 'report 200': (x) => x.status === 200 });
   });

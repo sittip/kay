@@ -15,7 +15,7 @@ import { Input, Select } from '@/components/ui/input';
 import { useI18n } from '@/i18n/I18nProvider';
 import { fileNameFrom, saveBlob } from '@/lib/download';
 import { toastError } from '@/lib/errors';
-import { formatMoney, formatQty } from '@/lib/number';
+import { formatQty } from '@/lib/number';
 import { useListParams } from '@/lib/use-list-params';
 import { pathOptions } from '@/pages/master-data/tree';
 import { ImportWizard } from './ImportWizard';
@@ -128,14 +128,6 @@ export function ProductsPage() {
           {p.isAsset && <Badge>{t('product.asset')}</Badge>}
         </div>
       ),
-    },
-    {
-      key: 'price',
-      header: t('product.unitPrice'),
-      sortField: 'unitPrice',
-      className: 'text-right tabular-nums',
-      headerClassName: 'text-right',
-      cell: (p) => formatMoney(p.unitPrice, locale),
     },
     {
       key: 'qty',

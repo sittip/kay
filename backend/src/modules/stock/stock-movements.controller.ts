@@ -61,8 +61,8 @@ export class TransfersController {
   @ApiOperation({
     summary: 'Move stock slot -> slot or warehouse -> warehouse (posted immediately, all or nothing)',
     description:
-      'Creates and posts a TRANSFER document (TRF-YYYYMM-NNNNN): one ledger OUT at the source and one IN at the destination per line, ' +
-      'the destination valued at the average cost that left the source. Assets (IN_STOCK / DAMAGED) move with their line. ' +
+      'Creates and posts a TRANSFER document (TRF-YYYYMM-NNNNN): one ledger OUT at the source and one IN at the destination per line. ' +
+      'Assets (IN_STOCK / DAMAGED) move with their line. ' +
       'If any line fails nothing is posted.',
   })
   @ApiHeader(IDEMPOTENCY_HEADER)
@@ -99,7 +99,7 @@ export class ReturnsController {
   @ApiOperation({
     summary: 'Receive issued goods back (posted immediately)',
     description:
-      'Creates and posts a RETURN document (RTN-YYYYMM-NNNNN) linked line by line to the issue. Valued at the cost of the issue line. ' +
+      'Creates and posts a RETURN document (RTN-YYYYMM-NNNNN) linked line by line to the issue. ' +
       'Returning more than is still out: 409 RETURN_EXCEEDS_ISSUED. Assets go back IN_STOCK (or DAMAGED for DAMAGED / BROKEN) and their assignment is closed.',
   })
   @ApiHeader(IDEMPOTENCY_HEADER)

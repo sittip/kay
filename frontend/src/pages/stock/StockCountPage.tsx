@@ -34,7 +34,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { useI18n } from '@/i18n/I18nProvider';
 import { formatDateTime } from '@/lib/date';
 import { toastError } from '@/lib/errors';
-import { formatMoney, formatQty } from '@/lib/number';
+import { formatQty } from '@/lib/number';
 import { parseScan } from '@/lib/qr';
 import { cn } from '@/lib/utils';
 import { CountStatusBadge } from './StockCountsPage';
@@ -311,7 +311,6 @@ function CountLines({ count }: { count: StockCountDetail }) {
                   {showBook && (
                     <TableCell className={cn('text-right tabular-nums', tone === 'short' && 'text-destructive', tone === 'over' && 'text-success')}>
                       {i.varianceQty === null ? '—' : formatQty(i.varianceQty, locale)}
-                      {i.varianceValue !== null && tone !== 'none' && <p className="text-xs">{formatMoney(i.varianceValue, locale)}</p>}
                     </TableCell>
                   )}
                   <TableCell className="text-xs">
@@ -506,7 +505,6 @@ export function StockCountPage() {
                 {c.summary.countedLines} / {c.summary.totalLines}
               </Field>
               <Field label={t('count.varianceLinesLabel')}>{c.summary.varianceLines === null ? t('count.hiddenUntilComplete') : c.summary.varianceLines}</Field>
-              <Field label={t('count.varianceValue')}>{c.summary.varianceValue === null ? '—' : formatMoney(c.summary.varianceValue, locale)}</Field>
               <Field label={t('count.snapshotAt')}>{c.snapshotAt && formatDateTime(c.snapshotAt, locale)}</Field>
               <Field label={t('stock.createdBy')}>
                 {c.createdByName} · {formatDateTime(c.createdAt, locale)}

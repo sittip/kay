@@ -176,7 +176,6 @@ export interface AdjustmentLine {
   /** Quantity on hand when the line was filled in (sent as expectedQuantity: stale data -> 409). */
   currentQuantity: string | null;
   newQuantity: string;
-  unitCost: string;
   reasonCode: AdjustmentReasonCode | '';
   reason: string;
 }
@@ -188,7 +187,6 @@ export const emptyAdjustmentLine = (): AdjustmentLine => ({
   assetId: '',
   currentQuantity: null,
   newQuantity: '',
-  unitCost: '',
   reasonCode: '',
   reason: '',
 });
@@ -222,7 +220,6 @@ export function validateAdjustmentLines(lines: readonly AdjustmentLine[]): LineE
     const q = quantityError(line.newQuantity, line.product, true);
     if (q) errors[`lines.${i}.newQuantity`] = q;
     else if (line.currentQuantity !== null && compareDecimal(line.newQuantity.trim(), line.currentQuantity) === 0) errors[`lines.${i}.newQuantity`] = 'adjust.noChange';
-    if (line.unitCost.trim() && !DECIMAL_PATTERN.test(line.unitCost.trim())) errors[`lines.${i}.unitCost`] = 'validation.decimal';
     const key = `${line.product.id}:${line.locationId}`;
     if (line.locationId && keys.has(key)) errors[`lines.${i}.locationId`] = 'adjust.slotRepeated';
     keys.add(key);
@@ -246,7 +243,6 @@ export function buildAdjustmentBody(
         ...common,
         locationId: l.locationId,
         ...(l.currentQuantity !== null ? { expectedQuantity: l.currentQuantity } : {}),
-        ...(l.unitCost.trim() ? { unitCost: l.unitCost.trim() } : {}),
       };
     }),
   };

@@ -133,7 +133,7 @@ PostgreSQL error → API code ถูก map ใน `AllExceptionsFilter` (เช
 
 | Method | Path | Permission | หมายเหตุ |
 |---|---|---|---|
-| GET | `/products` | `product.read` (ทุก role) | page/pageSize, `search` (SKU/barcode/ชื่อไทย-อังกฤษ/ยี่ห้อ/รุ่น — trigram), `itemType`, `categoryId` (รวมหมวดย่อย), `trackingType`, `stockStatus` (`OUT_OF_STOCK`/`LOW_STOCK`/`NORMAL`), `warehouseId` 🏭, `supplierId`, `isActive`, `isAsset`; sort `sku,name,nameTh,category,itemType,totalQuantity,unitPrice,createdAt,updatedAt`. `totalQuantity` / `stockStatus` คิดเฉพาะคลังที่ผู้เรียกเห็น |
+| GET | `/products` | `product.read` (ทุก role) | page/pageSize, `search` (SKU/barcode/ชื่อไทย-อังกฤษ/ยี่ห้อ/รุ่น — trigram), `itemType`, `categoryId` (รวมหมวดย่อย), `trackingType`, `stockStatus` (`OUT_OF_STOCK`/`LOW_STOCK`/`NORMAL`), `warehouseId` 🏭, `supplierId`, `isActive`, `isAsset`; sort `sku,name,nameTh,category,itemType,totalQuantity,createdAt,updatedAt`. `totalQuantity` / `stockStatus` คิดเฉพาะคลังที่ผู้เรียกเห็น |
 | GET | `/products/lookup?code=` | `product.read` | SKU หรือ barcode ตรงตัว (ไม่สนตัวพิมพ์) สำหรับเครื่องสแกน; ไม่พบ → 404 |
 | GET | `/products/:id` | `product.read` | + `description`, `specifications`, `stockByWarehouse`, `hasMovements`, `imageUrl` (signed 1 ชม.), `ETag` |
 | POST | `/products` | `product.manage` (SA, IA) | ตัวอย่างด้านล่าง; `itemType` มาจากหมวดหมู่เสมอ |
@@ -142,7 +142,7 @@ PostgreSQL error → API code ถูก map ใน `AllExceptionsFilter` (เช
 | POST | `/products/:id/image/upload-url` | `product.manage` | `{fileName, mimeType: image/jpeg\|png\|webp, sizeBytes ≤ 5 MB}` → `{uploadUrl, storagePath, expiresIn}` (Supabase Storage signed upload URL) |
 | PUT | `/products/:id/image` | `product.manage` | If-Match; `{storagePath, fileName}` — API ดาวน์โหลดไฟล์มาตรวจขนาด + magic bytes + SHA-256 แล้วบันทึก `attachments` (รูปเดิม soft delete); ไม่ใช่รูป → `400 INVALID_FILE (NOT_AN_IMAGE)` และลบไฟล์ทิ้ง |
 | DELETE | `/products/:id/image` | `product.manage` | If-Match |
-| GET | `/products/:id/stock` | `product.read` + `inventory.read` 🏭 | ยอดต่อคลัง/ตำแหน่ง + ต้นทุนเฉลี่ย + มูลค่า |
+| GET | `/products/:id/stock` | `product.read` + `inventory.read` 🏭 | ยอดต่อคลัง/ตำแหน่ง (จำนวน) |
 | GET | `/products/:id/movements` | `product.read` + `inventory.read` 🏭 | stock card จาก ledger แบ่งหน้า (`warehouseId` optional) |
 | GET | `/products/import/template` | `product.import` (SA, IA) | .xlsx: ชีต Products (หัวคอลัมน์), Instructions (th/en), Codes (หมวด/หน่วย/ผู้จำหน่ายที่ใช้งาน) |
 | POST | `/products/import?dryRun=true&mode=create` | `product.import` | multipart `file` .xlsx ≤ 5 MB, ≤ 5,000 แถว; **`dryRun` ค่าเริ่มต้น `true`**; `mode=create` (SKU ซ้ำ = ผิด) หรือ `upsert` (แก้ตาม SKU). ตรวจ+เขียนใน transaction เดียว: ผิดแถวเดียว = ไม่บันทึกเลย (`422 IMPORT_INVALID`, `details.errors[]`) |
@@ -173,7 +173,6 @@ PostgreSQL error → API code ถูก map ใน `AllExceptionsFilter` (เช
   "isAsset": true,
   "brand": "Dell", "model": "5440",
   "specifications": { "cpu": "i5-1345U", "ram": "16GB" },
-  "unitPrice": "32500.00",
   "minStock": "2",
   "warrantyMonths": 36,
   "defaultSupplierId": "uuid"
@@ -184,7 +183,7 @@ PostgreSQL error → API code ถูก map ใน `AllExceptionsFilter` (เช
 
 | Method | Path | Permission | หมายเหตุ |
 |---|---|---|---|
-| GET | `/warehouses` | `warehouse.read` หรือ `user.manage` | กรองตามสิทธิ์คลัง (ผู้มี `warehouse.manage`/`user.manage` เห็นทุกคลัง) + `locationCount`, `slotCount`, `productCount`, `totalValue`, `canOperate/canAdjust`; `?includeInactive=true` |
+| GET | `/warehouses` | `warehouse.read` หรือ `user.manage` | กรองตามสิทธิ์คลัง (ผู้มี `warehouse.manage`/`user.manage` เห็นทุกคลัง) + `locationCount`, `slotCount`, `productCount`, `canOperate/canAdjust`; `?includeInactive=true` |
 | GET | `/warehouses/:id` | `warehouse.read` หรือ `warehouse.manage` 🏭 view | `ETag` |
 | POST | `/warehouses` | `warehouse.manage` (SA, IA) | `{code, name, nameTh, branchCode, branchName, address, phone, managerId}`; `DUPLICATE_CODE` 409 |
 | PATCH | `/warehouses/:id` | `warehouse.manage` | `If-Match`; **ห้ามส่ง `code`** (400) — รหัสคลังอยู่ใน QR ของทุกตำแหน่ง (DB trigger `WAREHOUSE_CODE_LOCKED`) |
@@ -238,8 +237,8 @@ PostgreSQL error → API code ถูก map ใน `AllExceptionsFilter` (เช
 **StockEngine (ทุกเอกสารสต็อก):**
 1. `pg_advisory_xact_lock(Idempotency-Key)` → ถ้ามีเอกสารคีย์เดิม: `request_hash` (SHA-256 ของ JSON แบบ canonical) ตรง ⇒ `200` + header `Idempotent-Replay: true` คืนเอกสารเดิม; ไม่ตรง ⇒ `409 IDEMPOTENCY_KEY_REUSED`
 2. ลำดับล็อกเดียวกันทุกเอกสาร: header → assets (`ORDER BY id`) → รายการอ้างอิง → `stock_balances` `FOR UPDATE` เรียงตาม (product, location) — ป้องกัน deadlock (ทดสอบโอน A→B และ B→A พร้อมกัน 30 คำขอ ไม่มี 40P01)
-   - แต่ละบรรทัดมี `from` (ledger OUT) และ/หรือ `to` (ledger IN); บรรทัดโอนมีทั้งสองฝั่ง และฝั่ง IN ใช้ต้นทุนที่ออกจากต้นทาง
-   - เอกสารที่มีบรรทัดโอน: (product, slot) เป็นได้ทั้งต้นทางและปลายทางไม่ได้ (`400`) — ต้นทุนจึงไม่ขึ้นกับลำดับการโพสต์
+   - แต่ละบรรทัดมี `from` (ledger OUT) และ/หรือ `to` (ledger IN); บรรทัดโอนมีทั้งสองฝั่ง
+   - เอกสารที่มีบรรทัดโอน: (product, slot) เป็นได้ทั้งต้นทางและปลายทางไม่ได้ (`400`)
 3. ตรวจยอดด้วย Decimal (ไม่ใช้ float) → ไม่พอ ⇒ `409 INSUFFICIENT_STOCK` `details.shortages[{line, productId, locationId, available, requested}]`
 4. header DRAFT + เลขที่ `RCV-/ISS-/TRF-/RTN-/ADJ-/CNA-/REV-YYYYMM-#####` → items → ledger (trigger คำนวณ moving average) → เทียบผลกับการจำลองฝั่ง service → `POSTED`
 5. ความจุ slot: `stock.capacity_mode` = `BLOCK` (`409 SLOT_CAPACITY_EXCEEDED`) / `WARN` (คืน `warnings`) / `OFF`
@@ -259,15 +258,15 @@ Idempotency-Key: 5f0c2c1e-8a4b-4b7e-9d1e-2f6a7c3b9e10
   "referenceDocNo": "PO-2026-0456 / INV-7781",
   "remarks": "รับเข้ารอบเดือนธันวาคม",
   "lines": [
-    { "productId": "uuid-lan", "toLocationId": "uuid-slot", "quantity": "305", "unitCost": "12.50" },
-    { "productId": "uuid-notebook", "toLocationId": "uuid-slot", "quantity": "2", "unitCost": "32500",
+    { "productId": "uuid-lan", "toLocationId": "uuid-slot", "quantity": "305" },
+    { "productId": "uuid-notebook", "toLocationId": "uuid-slot", "quantity": "2",
       "serialNumbers": ["5CD1234ABC", "5CD1234ABD"], "warrantyEnd": "2029-12-10" }
   ]
 }
 ```
 - SERIALIZED: `serialNumbers` ต้องมีจำนวนเท่ากับ `quantity` และไม่ซ้ำ (ซ้ำกับของเดิม ⇒ `409 DUPLICATE_SERIAL`); แตกเป็น 1 รายการต่อ serial และสร้าง `assets` (`AST-######`, สถานะ `IN_STOCK`); `warrantyEnd` ว่าง = วันที่รับ + `warranty_months` ของสินค้า
 - `toLocationId` ต้องเป็น SLOT ที่เปิดอยู่ในคลังของเอกสาร; แนบไฟล์หลังสร้างผ่าน `/stock-transactions/:id/attachments/*`
-- Response `201` (replay = `200` + `Idempotent-Replay: true`): รายละเอียดเอกสารเต็ม (`transactionNo` `RCV-202612-00012`, `status: POSTED`, `totalQuantity`, `totalValue`, `items[]` พร้อม `assetCode`) + `warnings[]`
+- Response `201` (replay = `200` + `Idempotent-Replay: true`): รายละเอียดเอกสารเต็ม (`transactionNo` `RCV-202612-00012`, `status: POSTED`, `totalQuantity`, `items[]` พร้อม `assetCode`) + `warnings[]`
 
 #### Stock Out — `POST /stock-out` (SA, IA, WS 🏭 operate; EM เฉพาะเบิกให้ตนเอง) ✅
 
@@ -285,7 +284,7 @@ Idempotency-Key: 5f0c2c1e-8a4b-4b7e-9d1e-2f6a7c3b9e10
 ```
 - QUANTITY: ต้องมี `fromLocationId` + `quantity`; SERIALIZED: ต้องมี `assetId` (จำนวน = 1) — asset ต้อง `IN_STOCK` ในคลังนี้ (ไม่ใช่ ⇒ `409 ASSET_NOT_AVAILABLE`) แล้วเปลี่ยนเป็น `IN_USE` + บันทึก `asset_assignments`
 - ผู้มีเพียง `stock.out.self`: ไม่ส่ง `requesterId` หรือส่งเป็นตนเองเท่านั้น (`403 SELF_SERVICE_ONLY`; ปิดด้วย setting ⇒ `403 SELF_SERVICE_DISABLED`)
-- `issuedBy` = ผู้ login; ไม่มีขั้นอนุมัติ — โพสต์ทันที; ราคาทุนที่ตัด = ต้นทุนเฉลี่ยถ่วงน้ำหนัก ณ ขณะโพสต์
+- `issuedBy` = ผู้ login; ไม่มีขั้นอนุมัติ — โพสต์ทันที
 
 #### Transfer — `POST /transfers` ✅ (Phase 8)
 
@@ -300,7 +299,7 @@ Idempotency-Key: 5f0c2c1e-8a4b-4b7e-9d1e-2f6a7c3b9e10
 }
 ```
 - โอนระหว่าง slot ในคลังเดียวกัน: `fromWarehouseId = toWarehouseId`; ต้นทาง = ปลายทาง ⇒ `400`
-- ต้นทุน = ต้นทุนเฉลี่ยของ slot ต้นทาง ณ ขณะโพสต์ (ฝั่งปลายทางรับเข้าที่ต้นทุนเดียวกัน); ทั้งเอกสารอยู่ใน transaction เดียว — ล้มกลางทาง ไม่มีอะไรเปลี่ยน
+- ทั้งเอกสารอยู่ใน transaction เดียว — ล้มกลางทาง ไม่มีอะไรเปลี่ยน
 - asset ต้อง `IN_STOCK` หรือ `DAMAGED` ในคลังต้นทาง (ไม่ใช่ ⇒ `409 ASSET_NOT_AVAILABLE`); ประวัติ `TRANSFERRED`; audit `TRANSFER.POST`
 
 #### Return — `POST /returns` ✅ (Phase 8)
@@ -317,7 +316,7 @@ Idempotency-Key: 5f0c2c1e-8a4b-4b7e-9d1e-2f6a7c3b9e10
 ```
 - `referenceItemId` ต้องเป็นบรรทัดของใบเบิก (`STOCK_OUT`, POSTED) ของ `requesterId` — ไม่ใช่ ⇒ `400` ที่ `lines.N.referenceItemId`
 - ล็อกบรรทัดเบิก `FOR UPDATE` ก่อนตรวจ: คืนเกิน `quantity − returned_quantity` ⇒ `409 RETURN_EXCEEDS_ISSUED` `details {lines, referenceItemId, transactionNo, remaining, requested}` (คืนพร้อมกันหลายคำขอ ผ่านได้แค่เท่าที่ค้าง; DB `chk_tx_item_returned` กันซ้ำอีกชั้น)
-- มูลค่าคืน = ต้นทุนต่อหน่วยของบรรทัดเบิก; `returned_quantity +=`
+- `returned_quantity +=` จำนวนที่คืน
 - asset: ต้อง `ASSIGNED` กับผู้เบิกจากใบเบิกนั้น (ไม่ใช่ ⇒ `409 ASSET_NOT_RETURNABLE`) → ปิด assignment, สถานะ `IN_STOCK` (หรือ `DAMAGED` เมื่อสภาพ `DAMAGED/BROKEN`); ประวัติ `RETURNED`; audit `RETURN.POST`
 
 #### Adjustment — `POST /adjustments` ✅ (Phase 8, 🏭 adjust)
@@ -337,7 +336,7 @@ Idempotency-Key: 5f0c2c1e-8a4b-4b7e-9d1e-2f6a7c3b9e10
 ```
 - `reasonCode`: `DAMAGED, LOST, FOUND, DATA_CORRECTION, EXPIRED, OTHER` (`COUNT_VARIANCE` ใช้กับการตรวจนับเท่านั้น); `reason` ≥ 3 ตัวอักษร
 - `expectedQuantity` (ยอดที่ผู้ใช้เห็น) ไม่ตรงกับยอดหลังล็อก ⇒ `409 BALANCE_CHANGED`; ยอดใหม่ = ยอดเดิม ⇒ `400`
-- เพิ่มยอด: ต้นทุน = `unitCost` ที่ส่งมา / ต้นทุนเฉลี่ยของ slot / ต้นทุนรับเข้าล่าสุดของสินค้า
+- เพิ่มยอด: ledger IN ตามจำนวน (ไม่มีต้นทุน — V3)
 - asset: `newQuantity 0` + `LOST` (asset → `LOST`) หรือ `1` + `FOUND` + `locationId` (LOST → `IN_STOCK`)
 - Server อ่านยอดก่อน/หลังจาก ledger → `stock_adjustments` (before/after/difference); audit `STOCK_ADJUSTMENT.POST`
 
@@ -346,7 +345,7 @@ Idempotency-Key: 5f0c2c1e-8a4b-4b7e-9d1e-2f6a7c3b9e10
 ```json
 { "reason": "บันทึกผิดคลัง", "transactionDate": "2026-12-10" }
 ```
-- ออกเอกสาร `REVERSAL` (`REV-…`) ที่สลับ from/to ของทุกบรรทัดที่ต้นทุนเดิม; ต้นฉบับ → `REVERSED`; `reversal_of_id` UNIQUE — กลับรายการครั้งที่สอง (รวมพร้อมกัน) ⇒ `409 ALREADY_REVERSED`
+- ออกเอกสาร `REVERSAL` (`REV-…`) ที่สลับ from/to ของทุกบรรทัดด้วยจำนวนเดิม; ต้นฉบับ → `REVERSED`; `reversal_of_id` UNIQUE — กลับรายการครั้งที่สอง (รวมพร้อมกัน) ⇒ `409 ALREADY_REVERSED`
 - ปฏิเสธ `409 REVERSAL_NOT_ALLOWED` `details.reason`: `IS_REVERSAL`, `NOT_POSTED`, `HAS_RETURNS` (ใบเบิกที่มีการคืนแล้ว — กลับใบคืนก่อน), `ASSET_MOVED`, `ASSET_STATE`, `ASSET_DISPOSED`; slot ปิดใช้งาน ⇒ `409 LOCATION_INACTIVE`; ยอดไม่พอ ⇒ `409 INSUFFICIENT_STOCK`
 - ผลต่อ asset: รับเข้า → `DISPOSED` + `voided_at` (serial ใช้ซ้ำได้); เบิก → ปิด assignment, `IN_STOCK`; โอน → ย้ายกลับ; คืน → เปิด assignment เดิม, `ASSIGNED`, `returned_quantity −=`; ปรับยอด/ตรวจนับ → `LOST ↔ IN_STOCK`
 - audit `STOCK_TRANSACTION.REVERSE`
@@ -414,7 +413,7 @@ Idempotency-Key: 5f0c2c1e-8a4b-4b7e-9d1e-2f6a7c3b9e10
 
 | GET | Response |
 |---|---|
-| `/dashboard/summary` | activeProducts, newProductsThisMonth, productsInStock, totalStockQty, stockValue, stockValueMonthStart (Σ ledger `value_change` ก่อนต้นเดือน), totalAssets / assetsInStock / assignedAssets / assetsInRepair, warrantyExpiring, totalWarehouses, branchCount, documentsThisMonth, lowStockCount, outOfStockCount |
+| `/dashboard/summary` | activeProducts, newProductsThisMonth, productsInStock, totalStockQty, totalAssets / assetsInStock / assignedAssets / assetsInRepair, warrantyExpiring, totalWarehouses, branchCount, documentsThisMonth, lowStockCount, outOfStockCount |
 | `/dashboard/monthly-movement?months=12` (1–24) | `[{month:'YYYY-MM', receivedQty, receivedValue, issuedQty, issuedValue, returnedQty, returnedValue, otherValue, netValue}]` เดือนตามเวลา Bangkok, เดือนที่ไม่มีรายการ = 0 |
 | `/dashboard/top-issued?days=30&limit=10` | `[{productId, sku, name, nameTh, unit, quantity, value, documents}]` จาก ledger STOCK_OUT |
 | `/dashboard/asset-status` | `[{status, count}]` ครบ 6 สถานะ |
@@ -436,15 +435,15 @@ Idempotency-Key: 5f0c2c1e-8a4b-4b7e-9d1e-2f6a7c3b9e10
 | key | Filters | ที่มาของข้อมูล |
 |---|---|---|
 | `stock-balance` | warehouseId, categoryId (รวมหมวดย่อย), itemType, asOfDate, search | `stock_balances`; ถ้ามี asOfDate = แถว ledger ล่าสุดของแต่ละ (slot, สินค้า) ก่อนสิ้นวันนั้น (เวลา Bangkok) |
-| `stock-movement` | warehouseId, productId, transactionType, dateFrom/dateTo (วันที่ post, Bangkok), search | `stock_ledger` (ยอดก่อน/หลัง, มูลค่า) |
+| `stock-movement` | warehouseId, productId, transactionType, dateFrom/dateTo (วันที่ post, Bangkok), search | `stock_ledger` (ยอดก่อน/หลัง) |
 | `stock-in` | warehouseId, supplierId, dateFrom/dateTo (วันที่เอกสาร), search | เอกสาร STOCK_IN ที่ POSTED |
 | `stock-out` | warehouseId, employeeId, departmentId, dateFrom/dateTo, search | เอกสาร STOCK_OUT ที่ POSTED |
 | `assets` | warehouseId, assetStatus, warrantyState, departmentId, employeeId, search | `assets` + ผู้ถือครองปัจจุบัน |
 | `employee-issues` | employeeId, departmentId, dateFrom/dateTo, outstandingOnly | บรรทัดเบิก − คืน (พนักงาน: ของตนเองเท่านั้น) |
-| `warehouses` | warehouseId | สรุปต่อคลัง: slot ใช้/ว่าง, สินค้า, จำนวน, มูลค่า |
+| `warehouses` | warehouseId | สรุปต่อคลัง: slot ใช้/ว่าง, สินค้า, จำนวน |
 | `slots` | warehouseId, slotState (EMPTY/IN_USE/FULL), search | ความจุ vs ยอดใน slot |
 | `low-stock` | warehouseId, categoryId, itemType, stockStatus | ยอดรวม ≤ `min_stock` (0 = หมด) + จำนวนแนะนำสั่ง |
-| `stock-valuation` | warehouseId, categoryId, itemType, groupBy (PRODUCT/WAREHOUSE/CATEGORY), asOfDate | ต้นทุนถัวเฉลี่ย × คงเหลือ + สัดส่วน % |
+| `stock-summary` | warehouseId, categoryId, itemType, groupBy (PRODUCT/WAREHOUSE/CATEGORY), asOfDate | สรุปจำนวนคงเหลือตามกลุ่ม (จำนวนคลัง/ตำแหน่ง/สินค้า) — แทน `stock-valuation` เดิม (V3) |
 
 - ไฟล์: หัวรายงาน = ชื่อบริษัท (`company.name_th`/`company.name`), ชื่อรายงาน, เงื่อนไขที่เลือก (แสดงเป็นรหัส+ชื่อ), เวลาที่สร้าง + ผู้สร้าง; แถวรวมท้าย; วันที่ภาษาไทยเป็น พ.ศ. (`Accept-Language: th`)
 - PDF: A4 (รายงานกว้างเป็นแนวนอน), ฟอนต์ **Sarabun** ฝังในไฟล์ (`backend/assets/fonts`, SIL OFL), หัวตารางซ้ำทุกหน้า, "หน้า x / y"; จำกัด `REPORT_PDF_MAX_ROWS` (10,000) · XLSX จำกัด `REPORT_XLSX_MAX_ROWS` (200,000)

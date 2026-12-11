@@ -17,22 +17,21 @@ const input = (overrides: Partial<RenderInput> = {}): RenderInput => ({
     { key: 'code', th: 'รหัส', en: 'Code', type: 'code', width: 10 },
     { key: 'name', th: 'ชื่อ', en: 'Name', type: 'text', width: 20 },
     { key: 'qty', th: 'จำนวน', en: 'Qty', type: 'qty', width: 8, total: true },
-    { key: 'value', th: 'มูลค่า', en: 'Value', type: 'money', width: 10, total: true },
+    { key: 'items', th: 'รายการ', en: 'Items', type: 'int', width: 10, total: true },
     { key: 'day', th: 'วันที่', en: 'Date', type: 'date', width: 8 },
   ],
   rows: [
-    { code: '00123', name: 'กระดาษ A4', qty: '2.5', value: '1234.5', day: '2026-01-31' },
-    { code: 'B', name: null, qty: '1', value: '0', day: null },
+    { code: '00123', name: 'กระดาษ A4', qty: '2.5', items: '1234', day: '2026-01-31' },
+    { code: 'B', name: null, qty: '1', items: '0', day: null },
   ],
-  totals: { qty: '3.5', value: '1234.50' },
+  totals: { qty: '3.5', items: '1234' },
   ...overrides,
 });
 
 describe('formatCell', () => {
   it('formats numbers, dates and text per locale', () => {
-    expect(formatCell('money', '1234567.5', 'th')).toBe('1,234,567.50');
+    expect(formatCell('qty', '1234567.5', 'th')).toBe('1,234,567.5');
     expect(formatCell('qty', '2.5000', 'en')).toBe('2.5');
-    expect(formatCell('cost', '110', 'en')).toBe('110.00');
     expect(formatCell('percent', '12.345', 'en')).toBe('12.35%');
     expect(formatCell('int', 7, 'th')).toBe('7');
     expect(formatCell('date', '2026-01-31', 'th')).toBe('31/01/2569'); // Buddhist Era
@@ -56,10 +55,10 @@ describe('renderXlsx', () => {
     expect(rows[2][0]).toBe('คลัง: WH-BKK-HQ');
     expect(String(rows[3][0])).toContain('ผู้ดูแลระบบ');
     const header = rows.findIndex((r) => r[0] === 'รหัส');
-    expect(rows[header]).toEqual(['รหัส', 'ชื่อ', 'จำนวน', 'มูลค่า', 'วันที่']);
-    expect(rows[header + 1]).toEqual(['00123', 'กระดาษ A4', 2.5, 1234.5, '2026-01-31']);
+    expect(rows[header]).toEqual(['รหัส', 'ชื่อ', 'จำนวน', 'รายการ', 'วันที่']);
+    expect(rows[header + 1]).toEqual(['00123', 'กระดาษ A4', 2.5, 1234, '2026-01-31']);
     expect(rows[header + 2].slice(0, 4)).toEqual(['B', null, 1, 0]); // trailing empty cells are not stored
-    expect(rows[header + 3]).toEqual(['รวม', null, 3.5, 1234.5]);
+    expect(rows[header + 3]).toEqual(['รวม', null, 3.5, 1234]);
   });
 
   it('uses English headers for en', () => {
@@ -75,7 +74,7 @@ describe('renderPdf', () => {
   });
 
   it('renders multi-page PDFs with the Sarabun font embedded', async () => {
-    const rows = Array.from({ length: 120 }, (_, i) => ({ code: `C-${i}`, name: 'ชื่อสินค้าที่ยาวมากเป็นพิเศษจนต้องตัดให้พอดีกับช่อง '.repeat(3), qty: '1', value: '10', day: '2026-01-31' }));
+    const rows = Array.from({ length: 120 }, (_, i) => ({ code: `C-${i}`, name: 'ชื่อสินค้าที่ยาวมากเป็นพิเศษจนต้องตัดให้พอดีกับช่อง '.repeat(3), qty: '1', items: '10', day: '2026-01-31' }));
     const pdf = await renderPdf(input({ rows, landscape: false }));
     expect(pdf.subarray(0, 5).toString()).toBe('%PDF-');
     const text = pdf.toString('latin1');
@@ -102,7 +101,7 @@ describe('report definitions', () => {
 
   it.each(REPORT_KEYS)('%s: every column is selected and every parameter is used', (key) => {
     const def = REPORTS[key];
-    for (const groupBy of key === 'stock-valuation' ? (['PRODUCT', 'WAREHOUSE', 'CATEGORY'] as const) : ([undefined] as const)) {
+    for (const groupBy of key === 'stock-summary' ? (['PRODUCT', 'WAREHOUSE', 'CATEGORY'] as const) : ([undefined] as const)) {
       const f = pickFilters(def, { ...filters, groupBy });
       const sql = def.build({ scope, filters: f, locale: 'th', alertDays: 30 });
       for (const c of def.columns(f)) expect(sql.sql).toMatch(new RegExp(`(AS |\\.)${c.key}\\b`));

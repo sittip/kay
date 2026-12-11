@@ -13,7 +13,6 @@ export interface ProductLite {
   unitName: string;
   unitNameTh: string | null;
   allowDecimal: boolean;
-  unitPrice: string;
 }
 
 export interface InLine {
@@ -21,7 +20,6 @@ export interface InLine {
   product: ProductLite | null;
   toLocationId: string;
   quantity: string;
-  unitCost: string;
   /** Serial numbers, one per line (or separated by commas). */
   serials: string;
   warrantyEnd: string;
@@ -42,7 +40,7 @@ export type LineErrors = Record<string, MessageKey>;
 let counter = 0;
 const uid = () => `l${++counter}`;
 
-export const emptyInLine = (): InLine => ({ uid: uid(), product: null, toLocationId: '', quantity: '', unitCost: '', serials: '', warrantyEnd: '' });
+export const emptyInLine = (): InLine => ({ uid: uid(), product: null, toLocationId: '', quantity: '', serials: '', warrantyEnd: '' });
 export const emptyOutLine = (): OutLine => ({ uid: uid(), product: null, fromLocationId: '', quantity: '', assetId: '', expectedReturnAt: '' });
 
 export function parseSerials(text: string): string[] {
@@ -76,7 +74,6 @@ export function validateInLines(lines: readonly InLine[]): LineErrors {
     if (!line.toLocationId) errors[`lines.${i}.toLocationId`] = 'validation.required';
     const q = quantityError(line.quantity, line.product);
     if (q) errors[`lines.${i}.quantity`] = q;
-    if (!DECIMAL_PATTERN.test(line.unitCost.trim())) errors[`lines.${i}.unitCost`] = 'validation.decimal';
     if (line.product.trackingType === 'SERIALIZED' && !q) {
       const serials = parseSerials(line.serials);
       if (serials.length !== Number(line.quantity)) errors[`lines.${i}.serialNumbers`] = 'stock.serialCount';
@@ -148,7 +145,6 @@ export function buildStockInBody(
       productId: l.product!.id,
       toLocationId: l.toLocationId,
       quantity: l.quantity.trim(),
-      unitCost: l.unitCost.trim(),
       ...(l.product!.trackingType === 'SERIALIZED' ? { serialNumbers: parseSerials(l.serials), warrantyEnd: l.warrantyEnd || null } : {}),
     })),
   };

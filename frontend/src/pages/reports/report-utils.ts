@@ -3,7 +3,7 @@
 import type { ExportFormat, ReportCatalogue, ReportFilters } from '@/api/reports';
 import type { Locale } from '@/i18n/messages';
 import { formatDate, formatDateTime } from '@/lib/date';
-import { formatMoney, formatQty } from '@/lib/number';
+import { formatQty } from '@/lib/number';
 
 export type FilterState = Partial<Record<keyof ReportFilters, string | boolean>>;
 
@@ -56,10 +56,6 @@ export function cellText(column: string, type: string, value: unknown, locale: L
   switch (type) {
     case 'qty':
       return formatQty(value as string, locale);
-    case 'money':
-      return new Intl.NumberFormat(locale === 'th' ? 'th-TH' : 'en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Number(value));
-    case 'cost':
-      return formatMoney(value as string, locale);
     case 'int':
       return Number(value).toLocaleString(locale === 'th' ? 'th-TH' : 'en-US');
     case 'percent':
@@ -75,7 +71,7 @@ export function cellText(column: string, type: string, value: unknown, locale: L
   }
 }
 
-export const isNumericType = (type: string): boolean => ['qty', 'money', 'cost', 'int', 'percent'].includes(type);
+export const isNumericType = (type: string): boolean => ['qty', 'int', 'percent'].includes(type);
 
 /** Human file size. */
 export function fileSize(bytes: number | null | undefined): string {

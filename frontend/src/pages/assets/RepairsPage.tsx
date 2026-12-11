@@ -9,7 +9,6 @@ import { PageHeader } from '@/components/ui/feedback';
 import { Input, Select } from '@/components/ui/input';
 import { useI18n } from '@/i18n/I18nProvider';
 import { formatDate } from '@/lib/date';
-import { formatMoney } from '@/lib/number';
 import { useListParams } from '@/lib/use-list-params';
 import { WarehouseSelect } from '../stock/StockComponents';
 import { RepairStatusBadge } from './AssetComponents';
@@ -73,14 +72,6 @@ export function RepairsPage() {
       ),
     },
     { key: 'status', header: t('common.status'), cell: (r) => <RepairStatusBadge status={r.status} /> },
-    {
-      key: 'cost',
-      header: t('repair.cost'),
-      sortField: 'cost',
-      className: 'text-right tabular-nums',
-      headerClassName: 'text-right',
-      cell: (r) => (r.status === 'COMPLETED' ? formatMoney(r.cost, locale) : '—'),
-    },
   ];
 
   return (

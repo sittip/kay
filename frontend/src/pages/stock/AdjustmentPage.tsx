@@ -83,7 +83,7 @@ function AdjustmentLineRow({
             label={t('stock.productOfLine', { n: index + 1 })}
             value={line.product}
             invalid={!!err('productId')}
-            onChange={(product) => onChange({ product, locationId: '', assetId: '', currentQuantity: null, newQuantity: '', unitCost: '' })}
+            onChange={(product) => onChange({ product, locationId: '', assetId: '', currentQuantity: null, newQuantity: '' })}
           />
           {err('productId') && <p className="text-xs text-destructive">{err('productId')}</p>}
         </div>
@@ -165,11 +165,6 @@ function AdjustmentLineRow({
         <FormField id={`reason-${line.uid}`} label={t('asset.reason')} error={err('reason')}>
           <Input id={`reason-${line.uid}`} maxLength={500} value={line.reason} onChange={(e) => onChange({ reason: e.target.value })} />
         </FormField>
-        {!serialized && (
-          <FormField id={`cost-${line.uid}`} label={t('adjust.unitCostOptional')} error={err('unitCost')}>
-            <Input id={`cost-${line.uid}`} inputMode="decimal" placeholder={t('adjust.unitCostHint')} value={line.unitCost} onChange={(e) => onChange({ unitCost: e.target.value })} />
-          </FormField>
-        )}
       </div>
     </div>
   );

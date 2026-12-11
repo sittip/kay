@@ -21,7 +21,7 @@ type WriteXlsx = (sheets: { name: string; rows: (string | number | null)[][] }[]
 const writeXlsx: WriteXlsx = (sheets) =>
   (createRequire(import.meta.url)('../../backend/dist/common/xlsx/xlsx.js') as { writeXlsx: WriteXlsx }).writeXlsx(sheets);
 
-const HEADER = ['sku*', 'barcode', 'name*', 'nameTh', 'categoryCode*', 'unitCode*', 'trackingType', 'isAsset', 'unitPrice', 'minStock', 'maxStock'];
+const HEADER = ['sku*', 'barcode', 'name*', 'nameTh', 'categoryCode*', 'unitCode*', 'trackingType', 'isAsset', 'minStock', 'maxStock'];
 
 function xlsxFile(rows: (string | number | null)[][]) {
   return { name: 'products.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer: writeXlsx([{ name: 'Products', rows: [HEADER, ...rows] }]) };
@@ -112,7 +112,6 @@ test('products: create, validate, view, edit and deactivate', async ({ page }) =
   await page.getByLabel('จุดสั่งซื้อ').fill('8');
   await page.getByLabel('เป็นทรัพย์สิน (ออกรหัสทรัพย์สินเมื่อรับเข้า)').check();
   await expect(page.getByLabel('วิธีติดตาม')).toHaveValue('SERIALIZED');
-  await page.getByLabel('ราคาอ้างอิงต่อหน่วย').fill('32500.50');
   await page.getByLabel('ผู้จำหน่ายหลัก').selectOption({ label: 'SUP-ITS · IT Supply Demo Co., Ltd.' });
   await page.getByRole('button', { name: 'เพิ่มคุณสมบัติ' }).click();
   await page.getByLabel('ชื่อคุณสมบัติ 1').fill('RAM');
@@ -123,7 +122,6 @@ test('products: create, validate, view, edit and deactivate', async ({ page }) =
   await expect(page.getByText('เพิ่มสินค้าเรียบร้อย')).toBeVisible();
   await expect(page.getByRole('heading', { name: /โน้ตบุ๊กทดสอบ/ })).toBeVisible();
   await expect(page.getByText('NB-E2E-001')).toBeVisible();
-  await expect(page.getByText('32,500.50')).toBeVisible();
   await expect(page.getByText('16 GB')).toBeVisible();
   await expect(page.getByText('ยังไม่มีความเคลื่อนไหว')).toBeVisible();
 
@@ -174,8 +172,8 @@ test('products: Excel import validates the whole file, then commits it', async (
   // One bad row: nothing is saved and the row is reported.
   await dialog.getByLabel(/ไฟล์ .xlsx/).setInputFiles(
     xlsxFile([
-      ['IMP-E2E-001', null, 'Imported pen', 'ปากกานำเข้า', 'OS-STA', 'PCS', null, null, 12, 10, 100],
-      ['IMP-E2E-002', null, 'Bad unit', null, 'OS-STA', 'NOPE', null, null, 1, 0, null],
+      ['IMP-E2E-001', null, 'Imported pen', 'ปากกานำเข้า', 'OS-STA', 'PCS', null, null, 10, 100],
+      ['IMP-E2E-002', null, 'Bad unit', null, 'OS-STA', 'NOPE', null, null, 0, null],
     ]),
   );
   await dialog.getByRole('button', { name: 'ตรวจสอบไฟล์' }).click();
@@ -185,8 +183,8 @@ test('products: Excel import validates the whole file, then commits it', async (
   // Fixed file: dry run, then confirm.
   await dialog.getByLabel(/ไฟล์ .xlsx/).setInputFiles(
     xlsxFile([
-      ['IMP-E2E-001', null, 'Imported pen', 'ปากกานำเข้า', 'OS-STA', 'PCS', null, null, 12, 10, 100],
-      ['IMP-E2E-002', null, 'Imported cable', 'สายนำเข้า', 'SP-CBL', 'M', null, null, 25.5, 0.5, null],
+      ['IMP-E2E-001', null, 'Imported pen', 'ปากกานำเข้า', 'OS-STA', 'PCS', null, null, 10, 100],
+      ['IMP-E2E-002', null, 'Imported cable', 'สายนำเข้า', 'SP-CBL', 'M', null, null, 0.5, null],
     ]),
   );
   await dialog.getByRole('button', { name: 'ตรวจสอบไฟล์' }).click();

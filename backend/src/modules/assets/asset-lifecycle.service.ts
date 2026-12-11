@@ -186,10 +186,10 @@ export class AssetLifecycleService {
       const { asset, repair } = await this.lockRepair(client, actor, repairId);
       const target = statusAfterRepair(dto.conditionAfter);
       await client.query(
-        `UPDATE asset_repairs SET status = 'COMPLETED', completed_at = now(), completed_by = $2, cost = $3::numeric,
-                                  result = $4, condition_after = $5
+        `UPDATE asset_repairs SET status = 'COMPLETED', completed_at = now(), completed_by = $2,
+                                  result = $3, condition_after = $4
           WHERE id = $1`,
-        [repair.id, actor.id, dto.cost ?? '0', dto.result ?? null, dto.conditionAfter],
+        [repair.id, actor.id, dto.result ?? null, dto.conditionAfter],
       );
       await this.setStatus(client, asset, target, dto.conditionAfter, actor.id);
       await this.history(client, {
@@ -201,7 +201,7 @@ export class AssetLifecycleService {
         toLocationId: asset.location_id,
         condition: dto.conditionAfter,
         repairId: repair.id,
-        details: { repairNo: repair.repair_no, cost: dto.cost ?? '0', result: dto.result ?? null },
+        details: { repairNo: repair.repair_no, result: dto.result ?? null },
         actorId: actor.id,
       });
       await this.audit.record(
@@ -210,7 +210,7 @@ export class AssetLifecycleService {
           entityType: 'asset_repairs',
           entityId: repair.id,
           warehouseId: asset.warehouse_id,
-          newValues: { repairNo: repair.repair_no, assetCode: asset.asset_code, conditionAfter: dto.conditionAfter, status: target, cost: dto.cost ?? '0' },
+          newValues: { repairNo: repair.repair_no, assetCode: asset.asset_code, conditionAfter: dto.conditionAfter, status: target },
           actorId: actor.id,
         },
         client,
@@ -349,9 +349,9 @@ export class AssetLifecycleService {
       );
       await client.query(
         `UPDATE assets SET status = 'DISPOSED', location_id = NULL, disposed_at = now(), disposal_method = $2,
-                           disposal_value = $3::numeric, disposal_reason = $4, version = version + 1, updated_by = $5
+                           disposal_reason = $3, version = version + 1, updated_by = $4
           WHERE id = $1`,
-        [asset.id, dto.method, dto.value ?? '0', dto.reason, actor.id],
+        [asset.id, dto.method, dto.reason, actor.id],
       );
       await this.history(client, {
         assetId: asset.id,
@@ -362,7 +362,7 @@ export class AssetLifecycleService {
         fromLocationId: locationId,
         condition: asset.condition,
         transactionId: header.id,
-        details: { transactionNo: header.transactionNo, method: dto.method, value: dto.value ?? '0', reason: dto.reason, bookValue: posted.totalValue },
+        details: { transactionNo: header.transactionNo, method: dto.method, reason: dto.reason },
         actorId: actor.id,
       });
       await this.audit.record(
@@ -376,10 +376,8 @@ export class AssetLifecycleService {
             status: 'DISPOSED',
             assetCode: asset.asset_code,
             method: dto.method,
-            value: dto.value ?? '0',
             reason: dto.reason,
             transactionNo: header.transactionNo,
-            bookValue: posted.totalValue,
           },
           actorId: actor.id,
         },

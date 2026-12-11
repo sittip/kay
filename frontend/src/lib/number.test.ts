@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { compareDecimal, DECIMAL_PATTERN, formatMoney, formatQty, isWholeDecimal } from './number';
+import { compareDecimal, DECIMAL_PATTERN, formatQty, isWholeDecimal } from './number';
 
 describe('decimal helpers', () => {
   it('compares decimal strings exactly, without floating point', () => {
@@ -22,10 +22,8 @@ describe('decimal helpers', () => {
     expect(isWholeDecimal('5.5')).toBe(false);
   });
 
-  it('formats quantities and money per locale', () => {
+  it('formats quantities per locale', () => {
     expect(formatQty('1234.5', 'en')).toBe('1,234.5');
     expect(formatQty(null, 'th')).toBe('—');
-    expect(formatMoney('1500', 'en')).toBe('1,500.00');
-    expect(formatMoney('0.1234', 'th')).toBe('0.1234');
   });
 });

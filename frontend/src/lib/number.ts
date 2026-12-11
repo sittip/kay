@@ -12,13 +12,6 @@ export function formatQty(value: string | number | null | undefined, locale: Loc
   return new Intl.NumberFormat(INTL[locale], { maximumFractionDigits: 4 }).format(n);
 }
 
-export function formatMoney(value: string | number | null | undefined, locale: Locale): string {
-  if (value === null || value === undefined || value === '') return '—';
-  const n = Number(value);
-  if (!Number.isFinite(n)) return String(value);
-  return new Intl.NumberFormat(INTL[locale], { minimumFractionDigits: 2, maximumFractionDigits: 4 }).format(n);
-}
-
 /** Same rule as the API: non-negative, at most 14 integer digits and 4 decimals. */
 export const DECIMAL_PATTERN = /^\d{1,14}(\.\d{1,4})?$/;
 

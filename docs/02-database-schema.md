@@ -12,8 +12,6 @@
 |---|---|
 | Primary key | `uuid DEFAULT gen_random_uuid()` |
 | จำนวน | `NUMERIC(18,4)` |
-| ต้นทุนต่อหน่วย | `NUMERIC(18,4)` |
-| มูลค่ารวม | `NUMERIC(20,4)` |
 | รหัส (code, sku, email) | `citext` — unique แบบไม่สนตัวพิมพ์ |
 | เวลา | `timestamptz`; เอกสารใช้ `transaction_date date` แยกจาก `posted_at` |
 | Soft delete | `is_active` สำหรับ master data; เอกสารที่ POSTED ห้ามลบ |
@@ -38,7 +36,7 @@
 | `categories` | หมวดหมู่ (tree) ผูก `item_type` 1 ใน 5 ประเภท | `code` unique |
 | `units` | หน่วยนับ, `allow_decimal` (เช่น เมตร) | `code` unique |
 | `suppliers` | ผู้ขาย | `code` unique, trigram index ชื่อ |
-| `products` | สินค้า: SKU, barcode, หน่วย, tracking type, min/max stock, ราคา, รูป | `sku` unique, `barcode` unique, `min_stock ≥ 0`, `max ≥ min`, `is_asset ⇒ SERIALIZED` |
+| `products` | สินค้า: SKU, barcode, หน่วย, tracking type, min/max stock, รูป | `sku` unique, `barcode` unique, `min_stock ≥ 0`, `max ≥ min`, `is_asset ⇒ SERIALIZED` |
 
 ### 2.3 Warehouse & Location
 
@@ -102,16 +100,20 @@
 | Decimal | `Decimal.js`, API รับ/ส่ง decimal เป็น string | `NUMERIC` ทั้งหมด |
 | Audit Log | `AuditInterceptor` + StockEngine | `audit_logs` append-only |
 
-### Costing (Moving Weighted Average per Slot)
+### Quantity-only ledger (V3, migration 0019)
 
 ```
-IN  : new_value = old_value + qty × unit_cost
-      avg_cost  = new_value / new_qty
-OUT : value_out = qty × avg_cost   (ถ้าออกหมด: value_out = old_value ทั้งหมด ป้องกันเศษสะสม)
-TRANSFER : OUT ที่ต้นทางด้วย avg ต้นทาง → IN ที่ปลายทางด้วย unit_cost เดียวกัน
-RETURN   : IN ด้วย unit_cost ของรายการเบิกเดิม (ledger OUT ของ reference_item_id)
-REVERSAL : กลับทิศทุกแถว ledger ของเอกสารเดิมด้วย unit_cost เดิม
+IN       : balance_qty_after = qty เดิม + quantity
+OUT      : balance_qty_after = qty เดิม − quantity (ติดลบไม่ได้ → INSUFFICIENT_STOCK)
+TRANSFER : OUT ที่ต้นทาง + IN ที่ปลายทาง ในธุรกรรมเดียว
+RETURN   : IN ตามจำนวนที่คืน (อ้างบรรทัดเบิกเดิม reference_item_id)
+REVERSAL : กลับทิศทุกแถว ledger ของเอกสารเดิมด้วยจำนวนเดิม
 ```
+
+Migration 0019 ลบคอลัมน์ราคา/ต้นทุน/มูลค่าทั้งหมด (`products.unit_price`, `stock_balances.avg_cost/total_value`,
+`stock_ledger.unit_cost/value_change/...`, `stock_transaction_items.unit_cost/total_cost`, `stock_transactions.total_value`,
+`stock_count_items.unit_cost`, `assets.purchase_cost/disposal_value`, `asset_repairs.cost`, `departments.cost_center`)
+และ setting `stock.costing_method` — **ข้อมูลเดิมถูกทิ้งถาวร** ต้องสำรองฐานข้อมูลก่อน migrate
 
 ### Document Numbering
 

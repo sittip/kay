@@ -1,7 +1,7 @@
 // File: frontend/src/pages/dashboard/DashboardPage.tsx
 // Home page. Users with dashboard.read get KPIs and charts for the warehouses they can view (or one
 // of them); everybody sees the warehouses they can access.
-import { AlertTriangle, Boxes, Building2, Coins, Laptop, Package, Table2, BarChart3 } from 'lucide-react';
+import { AlertTriangle, Boxes, Building2, Laptop, Package, Table2, BarChart3 } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import {
@@ -24,7 +24,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { useI18n } from '@/i18n/I18nProvider';
 import type { Locale } from '@/i18n/messages';
 import { formatDateTime } from '@/lib/date';
-import { formatMoney, formatQty } from '@/lib/number';
+import { formatQty } from '@/lib/number';
 import { cn } from '@/lib/utils';
 import { DocumentTypeBadge, WarehouseSelect } from '@/pages/stock/StockComponents';
 import { MyWarehouses } from './MyWarehouses';
@@ -42,14 +42,6 @@ export function monthLabel(month: string, locale: Locale, long = false): string 
     year: long ? 'numeric' : '2-digit',
     timeZone: 'UTC',
   }).format(new Date(Date.UTC(y, m - 1, 1)));
-}
-
-/** Change of the stock value since the start of the month, as a signed percentage (null when undefined). */
-export function changePercent(now: string, start: string): number | null {
-  const a = Number(now);
-  const b = Number(start);
-  if (!Number.isFinite(a) || !Number.isFinite(b) || b === 0) return null;
-  return ((a - b) / b) * 100;
 }
 
 const TILE_TONES = {
@@ -107,25 +99,16 @@ function Kpis({ warehouseId }: { warehouseId: string }) {
   if (error) return <Alert variant="error">{t('dashboard.loadFailed')}</Alert>;
   if (isLoading || !data) {
     return (
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
-        {Array.from({ length: 5 }, (_, i) => (
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        {Array.from({ length: 4 }, (_, i) => (
           <Skeleton key={i} className="h-[118px] rounded-xl" />
         ))}
       </div>
     );
   }
-  const change = changePercent(data.stockValue, data.stockValueMonthStart);
   const reports = can('report.read');
   return (
-    <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5" data-testid="dashboard-kpis">
-      <StatTile
-        icon={<Coins className="size-5" />}
-        tone="emerald"
-        label={t('dashboard.stockValue')}
-        value={`฿${formatMoney(data.stockValue, locale)}`}
-        sub={change === null ? t('dashboard.sinceMonthStartNone') : t('dashboard.sinceMonthStart', { pct: `${change >= 0 ? '+' : ''}${change.toFixed(1)}%` })}
-        to={reports ? '/reports?r=stock-valuation' : undefined}
-      />
+    <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4" data-testid="dashboard-kpis">
       <StatTile
         icon={<Boxes className="size-5" />}
         tone="navy"
@@ -157,7 +140,7 @@ function Kpis({ warehouseId }: { warehouseId: string }) {
         sub={t('dashboard.lowStockSub', { low: data.lowStockCount, out: data.outOfStockCount })}
         to={reports ? '/reports?r=low-stock' : undefined}
       />
-      <p className="text-xs text-muted-foreground sm:col-span-2 xl:col-span-5">
+      <p className="text-xs text-muted-foreground sm:col-span-2 xl:col-span-4">
         <Building2 className="mr-1 inline size-3.5 align-[-2px]" aria-hidden />
         {t('dashboard.scopeNote', { warehouses: data.totalWarehouses, branches: data.branchCount, docs: data.documentsThisMonth })}
       </p>
@@ -176,7 +159,7 @@ function MovementChart({ warehouseId }: { warehouseId: string }) {
   const rows = (data ?? []).map((m: MonthlyMovement) => ({
     label: monthLabel(m.month, locale),
     fullLabel: monthLabel(m.month, locale, true),
-    values: { received: Number(m.receivedValue), issued: Number(m.issuedValue) },
+    values: { received: Number(m.receivedQty), issued: Number(m.issuedQty) },
     raw: m,
   }));
   return (
@@ -202,19 +185,17 @@ function MovementChart({ warehouseId }: { warehouseId: string }) {
                 <TableHead className="text-right">{t('dashboard.received')}</TableHead>
                 <TableHead className="text-right">{t('dashboard.issued')}</TableHead>
                 <TableHead className="text-right">{t('dashboard.returned')}</TableHead>
-                <TableHead className="text-right">{t('dashboard.other')}</TableHead>
-                <TableHead className="text-right">{t('dashboard.net')}</TableHead>
+                <TableHead className="text-right">{t('dashboard.transferred')}</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {rows.map((r) => (
                 <TableRow key={r.raw.month}>
                   <TableCell>{r.fullLabel}</TableCell>
-                  <TableCell className="text-right tabular-nums">{formatMoney(r.raw.receivedValue, locale)}</TableCell>
-                  <TableCell className="text-right tabular-nums">{formatMoney(r.raw.issuedValue, locale)}</TableCell>
-                  <TableCell className="text-right tabular-nums">{formatMoney(r.raw.returnedValue, locale)}</TableCell>
-                  <TableCell className="text-right tabular-nums">{formatMoney(r.raw.otherValue, locale)}</TableCell>
-                  <TableCell className="text-right tabular-nums">{formatMoney(r.raw.netValue, locale)}</TableCell>
+                  <TableCell className="text-right tabular-nums">{formatQty(r.raw.receivedQty, locale)}</TableCell>
+                  <TableCell className="text-right tabular-nums">{formatQty(r.raw.issuedQty, locale)}</TableCell>
+                  <TableCell className="text-right tabular-nums">{formatQty(r.raw.returnedQty, locale)}</TableCell>
+                  <TableCell className="text-right tabular-nums">{formatQty(r.raw.transferredQty, locale)}</TableCell>
                 </TableRow>
               ))}
             </TableBody>
@@ -226,7 +207,7 @@ function MovementChart({ warehouseId }: { warehouseId: string }) {
               data={rows}
               series={series}
               ariaLabel={t('dashboard.monthlyTitle')}
-              formatValue={(n) => `฿${formatMoney(n, locale)}`}
+              formatValue={(n) => formatQty(n, locale)}
               formatAxis={(n) => compactNumber(n, locale)}
             />
           </>
@@ -257,7 +238,7 @@ function TopIssued({ warehouseId }: { warehouseId: string }) {
               label: <span title={p.sku}>{pick(p.name, p.nameTh)}</span>,
               value: Number(p.quantity),
               display: `${formatQty(p.quantity, locale)} ${p.unit}`,
-              hint: `${p.sku} · ฿${formatMoney(p.value, locale)} · ${t('dashboard.documentsN', { n: p.documents })}`,
+              hint: `${p.sku} · ${t('dashboard.documentsN', { n: p.documents })}`,
             }))}
           />
         )}
@@ -388,7 +369,7 @@ function RecentCard({ warehouseId }: { warehouseId: string }) {
                     {a.toWarehouseCode && a.toWarehouseCode !== a.warehouseCode ? ` → ${a.toWarehouseCode}` : ''} · {a.postedBy ?? '—'} · {formatDateTime(a.postedAt, locale)}
                   </p>
                 </div>
-                <span className="shrink-0 tabular-nums text-muted-foreground">฿{formatMoney(a.totalValue, locale)}</span>
+                <span className="shrink-0 tabular-nums text-muted-foreground">{formatQty(a.totalQuantity, locale)}</span>
               </li>
             ))}
           </ul>

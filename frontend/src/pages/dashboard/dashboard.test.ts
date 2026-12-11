@@ -1,7 +1,7 @@
 // File: frontend/src/pages/dashboard/dashboard.test.ts
 import { describe, expect, it } from 'vitest';
 import { barPath, niceMax } from '@/components/charts/charts';
-import { changePercent, monthLabel } from './DashboardPage';
+import { monthLabel } from './DashboardPage';
 
 describe('chart helpers', () => {
   it('rounds the axis maximum up to a nice number', () => {
@@ -27,11 +27,5 @@ describe('dashboard helpers', () => {
   it('labels months in the Buddhist calendar for Thai', () => {
     expect(monthLabel('2026-12', 'th', true)).toContain('2569');
     expect(monthLabel('2026-12', 'en')).toBe('Dec 26');
-  });
-
-  it('computes the change since the start of the month', () => {
-    expect(changePercent('110', '100')).toBeCloseTo(10);
-    expect(changePercent('90.00', '100.00')).toBeCloseTo(-10);
-    expect(changePercent('100', '0')).toBeNull();
   });
 });

@@ -54,8 +54,6 @@ export class InventoryBalanceDto {
   @ApiProperty({ format: 'uuid' }) locationId!: string;
   @ApiProperty() locationCode!: string;
   @ApiProperty({ description: 'Decimal string' }) quantity!: string;
-  @ApiProperty({ description: 'Decimal string (moving average)' }) avgCost!: string;
-  @ApiProperty({ description: 'Decimal string' }) totalValue!: string;
   @ApiProperty({ nullable: true, type: String, format: 'date-time' }) lastMovementAt!: string | null;
 }
 
@@ -74,7 +72,6 @@ export class AvailableSlotDto {
   @ApiProperty() locationCode!: string;
   @ApiProperty() locationActive!: boolean;
   @ApiProperty({ description: 'Decimal string' }) quantity!: string;
-  @ApiProperty({ description: 'Decimal string' }) avgCost!: string;
 }
 
 export class AvailableAssetDto {
@@ -158,10 +155,6 @@ export class LedgerEntryDto {
   @ApiProperty() locationCode!: string;
   @ApiProperty({ nullable: true, type: String }) assetCode!: string | null;
   @ApiProperty({ description: 'Decimal string, signed' }) quantityChange!: string;
-  @ApiProperty({ description: 'Decimal string' }) unitCost!: string;
-  @ApiProperty({ description: 'Decimal string, signed' }) valueChange!: string;
   @ApiProperty({ description: 'Decimal string' }) balanceQtyAfter!: string;
-  @ApiProperty({ description: 'Decimal string' }) balanceValueAfter!: string;
-  @ApiProperty({ description: 'Decimal string' }) avgCostAfter!: string;
   @ApiProperty() createdByName!: string;
 }

@@ -116,7 +116,7 @@ describe('HTTP: security', () => {
   it('enforces role and warehouse boundaries (no IDOR)', async () => {
     const employee = await token('somchai@example.com');
     await http().get('/api/v1/users').set('Authorization', `Bearer ${employee}`).expect(403);
-    await http().get('/api/v1/reports/stock-valuation').set('Authorization', `Bearer ${employee}`).expect(403);
+    await http().get('/api/v1/reports/stock-summary').set('Authorization', `Bearer ${employee}`).expect(403);
 
     const viewer = await token('viewer@example.com');
     await http().get('/api/v1/reports/stock-balance/export').query({ format: 'xlsx' }).set('Authorization', `Bearer ${viewer}`).expect(403);

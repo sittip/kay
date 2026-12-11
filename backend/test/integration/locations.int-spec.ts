@@ -50,16 +50,15 @@ describe('HTTP: warehouses & locations', () => {
       [whId, actor],
     );
     const { rows: item } = await client.query<{ id: string }>(
-      `INSERT INTO stock_transaction_items(transaction_id, line_no, product_id, to_location_id, quantity, unit_cost)
-       VALUES ($1, 1, $2, $3, $4, 10) RETURNING id`,
+      `INSERT INTO stock_transaction_items(transaction_id, line_no, product_id, to_location_id, quantity)
+       VALUES ($1, 1, $2, $3, $4) RETURNING id`,
       [tx[0].id, productId, locationId, quantity],
     );
     await client.query(`UPDATE stock_transactions SET status = 'POSTED', posted_at = now(), posted_by = $2 WHERE id = $1`, [tx[0].id, actor]);
     await client.query(
       `INSERT INTO stock_ledger(transaction_id, transaction_item_id, transaction_type, direction, product_id, warehouse_id,
-                                location_id, quantity, unit_cost, value_change, balance_qty_after, balance_value_after,
-                                avg_cost_after, created_by)
-       VALUES ($1, $2, 'STOCK_IN', 'IN', $3, $4, $5, $6, 10, $6::numeric * 10, 0, 0, 0, $7)`,
+                                location_id, quantity, balance_qty_after, created_by)
+       VALUES ($1, $2, 'STOCK_IN', 'IN', $3, $4, $5, $6, 0, $7)`,
       [tx[0].id, item[0].id, productId, whId, locationId, quantity, actor],
     );
   }
@@ -86,7 +85,8 @@ describe('HTTP: warehouses & locations', () => {
       expect(hq).toMatchObject({ isActive: true, canOperate: true, canAdjust: true });
       expect(hq.slotCount).toBeGreaterThan(0);
       expect(hq.locationCount).toBeGreaterThan(hq.slotCount);
-      expect(Number(hq.totalValue)).toBeGreaterThan(0);
+      expect(hq.productCount).toBeGreaterThan(0);
+      expect(hq).not.toHaveProperty('totalValue');
 
       const cnx = await http().get('/api/v1/warehouses').set(await as(STAFF_CNX)).expect(200);
       expect(cnx.body.map((w: { code: string }) => w.code)).toEqual(['WH-CNX']);
@@ -106,7 +106,7 @@ describe('HTTP: warehouses & locations', () => {
         .set(await as(INV_ADMIN))
         .send({ code: ' wh-test ', name: 'Test warehouse', nameTh: 'คลังทดสอบ', branchCode: 'bkk', managerId: manager })
         .expect(201);
-      expect(created.body).toMatchObject({ code: 'WH-TEST', branchCode: 'BKK', manager: { id: manager }, locationCount: 0, totalValue: '0' });
+      expect(created.body).toMatchObject({ code: 'WH-TEST', branchCode: 'BKK', manager: { id: manager }, locationCount: 0, productCount: 0 });
       expect(created.headers.etag).toBe(`"${created.body.version}"`);
 
       const dup = await http().post('/api/v1/warehouses').set(await as(INV_ADMIN)).send({ code: 'wh-test', name: 'Again', branchCode: 'BKK' }).expect(409);
@@ -299,7 +299,7 @@ describe('HTTP: warehouses & locations', () => {
       await service.withTransaction((c) => receive(c, wh, ids.slot, product, '5'));
 
       const contents = await http().get(`/api/v1/locations/${ids.zone}/contents`).set(await as(INV_ADMIN)).expect(200);
-      expect(contents.body.stock).toEqual([expect.objectContaining({ locationCode: 'Z-07-01-01', productId: product, quantity: '5', avgCost: '10' })]);
+      expect(contents.body.stock).toEqual([expect.objectContaining({ locationCode: 'Z-07-01-01', productId: product, quantity: '5' })]);
       const own = await http().get(`/api/v1/locations/${ids.zone}/contents?includeChildren=false`).set(await as(INV_ADMIN)).expect(200);
       expect(own.body.stock).toEqual([]);
       await http().get(`/api/v1/locations/${ids.zone}/contents`).set(await as(EMPLOYEE)).expect(403);

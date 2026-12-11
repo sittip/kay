@@ -193,7 +193,6 @@ describe('HTTP: products', () => {
           unitId: await idOf('units', 'code', 'UNIT'),
           trackingType: 'SERIALIZED',
           isAsset: true,
-          unitPrice: 7990.5,
           minStock: '2.0000',
           maxStock: '10',
           specifications: { ram: '4GB', storageGb: 64, cellular: false },
@@ -204,7 +203,6 @@ describe('HTTP: products', () => {
       expect(res.body).toMatchObject({
         sku: 'TAB-SAM-A9',
         itemType: 'IT_EQUIPMENT',
-        unitPrice: '7990.5',
         minStock: '2',
         maxStock: '10',
         reorderPoint: null,
@@ -245,7 +243,9 @@ describe('HTTP: products', () => {
       expect(fields(await post({ isAsset: true }, 400))).toEqual(['isAsset']);
       expect(fields(await post({ unitId: metre, trackingType: 'SERIALIZED' }, 400))).toEqual(['unitId']);
       expect(fields(await post({ minStock: '1.5', maxStock: '0.5' }, 400))).toEqual(['maxStock', 'minStock']);
-      expect(fields(await post({ unitPrice: '1.23456', minStock: '-1' }, 400))).toEqual(['minStock', 'unitPrice']);
+      expect(fields(await post({ reorderPoint: '1.23456', minStock: '-1' }, 400))).toEqual(['minStock', 'reorderPoint']);
+      // V3: products carry no price.
+      expect((await post({ unitPrice: '10' }, 400)).body.code).toBe('VALIDATION_ERROR');
       expect(fields(await post({ specifications: { a: { nested: true } } }, 400))).toEqual(['specifications']);
       expect(fields(await post({ sku: 'has space', barcode: 'ไทย' }, 400))).toEqual(['barcode', 'sku']);
       // Decimal unit: fractional settings are fine.
@@ -263,7 +263,7 @@ describe('HTTP: products', () => {
         .patch(`/api/v1/products/${created.id}`)
         .set(await as(ADMIN))
         .set('If-Match', current.headers.etag)
-        .send({ unitPrice: '7990.50', minStock: 2, specifications: { cellular: false, ram: '4GB', storageGb: 64 } })
+        .send({ minStock: '2.0', specifications: { cellular: false, ram: '4GB', storageGb: 64 } })
         .expect(200);
       expect(same.body.version).toBe(current.body.version);
 

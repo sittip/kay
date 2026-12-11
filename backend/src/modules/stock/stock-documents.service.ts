@@ -41,7 +41,7 @@ const LIST_SELECT = `
          t.requester_id, r.full_name AS requester_name, r.employee_code::text AS requester_employee_code,
          t.requester_department_id, d.code::text AS department_code, d.name AS department_name,
          t.issued_by, ib.full_name AS issued_by_name, t.purpose, t.remarks,
-         trim_scale(t.total_quantity)::text AS total_quantity, trim_scale(t.total_value)::text AS total_value,
+         trim_scale(t.total_quantity)::text AS total_quantity,
          (SELECT count(*)::int FROM stock_transaction_items i WHERE i.transaction_id = t.id) AS line_count,
          t.posted_at, pb.full_name AS posted_by_name, t.created_at, t.created_by, cb.full_name AS created_by_name
     FROM stock_transactions t
@@ -93,7 +93,6 @@ interface ListRow {
   purpose: string | null;
   remarks: string | null;
   total_quantity: string;
-  total_value: string;
   line_count: number;
   posted_at: Date | null;
   posted_by_name: string | null;
@@ -116,7 +115,6 @@ const SORTS = {
   transactionDate: 't.transaction_date',
   transactionNo: 't.transaction_no',
   createdAt: 't.created_at',
-  totalValue: 't.total_value',
   totalQuantity: 't.total_quantity',
 };
 
@@ -150,7 +148,7 @@ export class StockDocumentsService {
       const issues: ValidationIssue[] = [];
       const lines: EngineLine[] = [];
       const serialsSeen = new Map<string, number>(); // product:serial(lower) -> request line
-      const newAssets: { requestIndex: number; productId: string; serial: string; locationId: string; unitCost: string; warrantyEnd: string | null }[] = [];
+      const newAssets: { requestIndex: number; productId: string; serial: string; locationId: string; warrantyEnd: string | null }[] = [];
 
       dto.lines.forEach((line, i) => {
         const product = this.support.requireProduct(products, line.productId, `lines.${i}.productId`);
@@ -176,15 +174,15 @@ export class StockDocumentsService {
               return;
             }
             serialsSeen.set(key, i);
-            newAssets.push({ requestIndex: i, productId: product.id, serial, locationId: location.id, unitCost: line.unitCost, warrantyEnd: line.warrantyEnd ?? null });
-            lines.push({ requestIndex: i, productId: product.id, to: { warehouseId, locationId: location.id }, quantity: '1', unitCost: line.unitCost, serialNumber: serial, remarks: line.remarks ?? null });
+            newAssets.push({ requestIndex: i, productId: product.id, serial, locationId: location.id, warrantyEnd: line.warrantyEnd ?? null });
+            lines.push({ requestIndex: i, productId: product.id, to: { warehouseId, locationId: location.id }, quantity: '1', serialNumber: serial, remarks: line.remarks ?? null });
           });
         } else {
           if (line.serialNumbers?.length) {
             issues.push({ field: `lines.${i}.serialNumbers`, messages: ['serial numbers are only for serialized products'] });
             return;
           }
-          lines.push({ requestIndex: i, productId: product.id, to: { warehouseId, locationId: location.id }, quantity: qty.toFixed(), unitCost: line.unitCost, remarks: line.remarks ?? null });
+          lines.push({ requestIndex: i, productId: product.id, to: { warehouseId, locationId: location.id }, quantity: qty.toFixed(), remarks: line.remarks ?? null });
         }
       });
       if (issues.length) throw new AppException('VALIDATION_ERROR', { details: issues });
@@ -233,7 +231,6 @@ export class StockDocumentsService {
             lines: posted.lines.length,
             assetsCreated: assetIds.size,
             totalQuantity: posted.totalQuantity,
-            totalValue: posted.totalValue,
             warnings: warnings.map((w) => w.code),
           },
           actorId: actor.id,
@@ -390,7 +387,6 @@ export class StockDocumentsService {
             lines: posted.lines.length,
             assetsAssigned: posted.lines.filter((l) => l.assetId).length,
             totalQuantity: posted.totalQuantity,
-            totalValue: posted.totalValue,
           },
           actorId: actor.id,
         },
@@ -499,7 +495,7 @@ export class StockDocumentsService {
       `SELECT i.id, i.line_no, i.product_id, p.sku::text AS sku, p.name AS product_name, p.name_th AS product_name_th, p.tracking_type,
               u.code::text AS unit_code, u.name AS unit_name, i.asset_id, a.asset_code::text AS asset_code, i.serial_number,
               i.from_location_id, fl.full_code::text AS from_location_code, i.to_location_id, tl.full_code::text AS to_location_code,
-              trim_scale(i.quantity)::text AS quantity, trim_scale(i.unit_cost)::text AS unit_cost, trim_scale(i.total_cost)::text AS total_cost,
+              trim_scale(i.quantity)::text AS quantity,
               to_char(aa.expected_return_at, 'YYYY-MM-DD') AS expected_return_at, i.condition, i.reference_item_id,
               trim_scale(i.returned_quantity)::text AS returned_quantity, sa.reason_code,
               trim_scale(sa.qty_before)::text AS qty_before, trim_scale(sa.qty_after)::text AS qty_after, i.remarks
@@ -580,20 +576,20 @@ export class StockDocumentsService {
     supplierId: string | null,
     receiptDate: string,
     actorId: string,
-    assets: ReadonlyArray<{ productId: string; serial: string; locationId: string; unitCost: string; warrantyEnd: string | null }>,
+    assets: ReadonlyArray<{ productId: string; serial: string; locationId: string; warrantyEnd: string | null }>,
   ): Promise<Map<string, string>> {
     if (!assets.length) return new Map();
     const { rows } = await client.query<{ id: string; product_id: string; serial_number: string }>(
       `INSERT INTO assets(asset_code, product_id, serial_number, qr_code, status, condition, warehouse_id, location_id, supplier_id,
-                          receipt_transaction_id, purchase_date, purchase_cost, warranty_start, warranty_end, created_by, updated_by)
-       SELECT k.code, k.product_id, k.serial, 'AST:' || k.code, 'IN_STOCK', 'NEW', $1, k.location_id, $2, $3, $4::date, k.unit_cost::numeric,
+                          receipt_transaction_id, purchase_date, warranty_start, warranty_end, created_by, updated_by)
+       SELECT k.code, k.product_id, k.serial, 'AST:' || k.code, 'IN_STOCK', 'NEW', $1, k.location_id, $2, $3, $4::date,
               $4::date,
               COALESCE(k.warranty_end::date,
                        CASE WHEN p.warranty_months IS NULL THEN NULL ELSE ($4::date + make_interval(months => p.warranty_months))::date END),
               $5, $5
          FROM (SELECT u.*, fn_next_document_no('AST', '') AS code  -- volatile: one number per row
-                 FROM unnest($6::uuid[], $7::text[], $8::uuid[], $9::text[], $10::text[]) WITH ORDINALITY
-                      AS u(product_id, serial, location_id, unit_cost, warranty_end, ord)
+                 FROM unnest($6::uuid[], $7::text[], $8::uuid[], $9::text[]) WITH ORDINALITY
+                      AS u(product_id, serial, location_id, warranty_end, ord)
                 ORDER BY u.ord) k
          JOIN products p ON p.id = k.product_id
        RETURNING id, product_id, serial_number::text AS serial_number`,
@@ -606,7 +602,6 @@ export class StockDocumentsService {
         assets.map((a) => a.productId),
         assets.map((a) => a.serial),
         assets.map((a) => a.locationId),
-        assets.map((a) => a.unitCost),
         assets.map((a) => a.warrantyEnd),
       ],
     );
@@ -633,8 +628,6 @@ interface ItemRow {
   to_location_id: string | null;
   to_location_code: string | null;
   quantity: string;
-  unit_cost: string;
-  total_cost: string;
   expected_return_at: string | null;
   condition: StockTransactionItemDto['condition'];
   reference_item_id: string | null;
@@ -682,7 +675,6 @@ function toDto(r: ListRow): StockTransactionDto {
     purpose: r.purpose,
     remarks: r.remarks,
     totalQuantity: r.total_quantity,
-    totalValue: r.total_value,
     lineCount: r.line_count,
     postedAt: iso(r.posted_at),
     postedByName: r.posted_by_name,
@@ -711,8 +703,6 @@ function toItemDto(r: ItemRow): StockTransactionItemDto {
     toLocationId: r.to_location_id,
     toLocationCode: r.to_location_code,
     quantity: r.quantity,
-    unitCost: r.unit_cost,
-    totalCost: r.total_cost,
     expectedReturnAt: r.expected_return_at,
     condition: r.condition,
     referenceItemId: r.reference_item_id,

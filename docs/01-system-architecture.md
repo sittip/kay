@@ -18,7 +18,7 @@
 ### สมมติฐาน (Assumptions) — ยืนยันได้ก่อนเริ่ม Phase 2
 
 1. **พนักงาน = users**: พนักงานที่เบิกของเก็บในตาราง `users` (role `EMPLOYEE`); พนักงานที่ไม่มีบัญชี login ได้ (`auth_user_id = NULL`) เพื่อให้ Warehouse Staff เบิกแทนได้
-2. **Costing = Moving Weighted Average ต่อ Slot**: รับเข้าคำนวณ avg ใหม่, จ่ายออกใช้ avg ปัจจุบัน, โอนย้ายพกต้นทุนเดิมไปปลายทาง
+2. **Quantity only (V3)**: ระบบเก็บเฉพาะจำนวน — ไม่มีราคา ต้นทุน หรือมูลค่าในฐานข้อมูล API หน้าจอ และรายงาน (ดู `docs/12-v3-change-spec.md`)
 3. **ไม่มี Lot/Expiry** ใน MVP (เพิ่มได้ภายหลังโดยเพิ่ม `lot_no` ใน balance key)
 4. **ไม่มีสถานะ In-Transit** ในการโอน: การโอนตัดต้นทาง/เพิ่มปลายทางทันทีแบบ atomic ตาม requirement
 5. **การยกเลิกเอกสาร** ที่ POSTED แล้วทำได้ด้วย REVERSAL เท่านั้น (สิทธิ์ Inventory Admin ขึ้นไป)
@@ -65,7 +65,7 @@ flowchart LR
 | หลักการ | รายละเอียด |
 |---|---|
 | **Database is the last line of defence** | กฎสำคัญ (ห้ามติดลบ, ledger immutable, 1 asset 1 holder, ห้ามโพสต์ซ้ำ) ถูก enforce ทั้งใน Service และใน DB (CHECK / UNIQUE / trigger) ทดสอบแล้วใน `docs/database/schema-verification.sql` |
-| **Single write path for stock** | Service ไม่เขียน `stock_balances` ตรง; insert `stock_ledger` → trigger `fn_ledger_apply()` ล็อกแถว balance (`FOR UPDATE`), ตรวจยอด, คำนวณต้นทุน, อัปเดต balance |
+| **Single write path for stock** | Service ไม่เขียน `stock_balances` ตรง; insert `stock_ledger` → trigger `fn_ledger_apply()` ล็อกแถว balance (`FOR UPDATE`), ตรวจยอด, อัปเดต balance |
 | **One DB transaction per business document** | สร้างหัวเอกสาร + รายการ + ledger + asset updates + audit log ใน `BEGIN … COMMIT` เดียว (isolation READ COMMITTED + row locks) |
 | **Deterministic lock ordering** | Service ล็อก balance/asset rows เรียงตาม `(product_id, location_id)` / `asset_id` ก่อนเขียน เพื่อป้องกัน deadlock |
 | **Idempotency** | Client ส่ง `Idempotency-Key` header (UUID) ทุก POST ที่สร้างเอกสาร; เก็บใน `stock_transactions.idempotency_key UNIQUE` — ส่งซ้ำได้ผลเดิม |
@@ -100,7 +100,7 @@ backend/
 │       ├── products/                # CRUD, import/export Excel, images
 │       ├── warehouses/              # warehouses + locations tree + QR
 │       ├── inventory/               # balances, ledger queries, search by location
-│       ├── stock-engine/            # ★ core: post(), reverse(), locking, costing
+│       ├── stock-engine/            # ★ core: post(), reverse(), locking, numbering
 │       ├── stock-in/
 │       ├── stock-out/
 │       ├── transfers/
@@ -121,7 +121,7 @@ backend/
 ```
 PostingCommand {
   type, warehouseId, toWarehouseId?, header fields...,
-  lines: [{ productId, assetId?, serialNumber?, fromLocationId?, toLocationId?, quantity, unitCost? }]
+  lines: [{ productId, assetId?, serialNumber?, fromLocationId?, toLocationId?, quantity }]
 }
 StockEngine.post(cmd, actor, idempotencyKey):
   BEGIN

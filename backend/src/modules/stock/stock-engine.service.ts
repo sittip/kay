@@ -3,15 +3,15 @@
 // ledger trigger) balances. Every method runs inside the caller's transaction.
 //
 // A document line is a movement of one product: it leaves a slot (`from`, ledger OUT), enters a slot
-// (`to`, ledger IN) or both (transfer: two ledger rows on the same line, the IN side valued at the
-// cost that left the source). Every document type uses the same protocol:
+// (`to`, ledger IN) or both (transfer: two ledger rows on the same line). V3: quantities only — no
+// prices, costs or values. Every document type uses the same protocol:
 //
 // Posting protocol (one DB transaction, READ COMMITTED):
 //   1. claimIdempotencyKey  - advisory lock on the key; an existing document is replayed or refused
 //   2. lockBalances         - SELECT ... FOR UPDATE on every touched balance, in (product, location) order
 //   3. createHeader         - DRAFT header with the next document number (RCV-, ISS-, TRF-, RTN-, ADJ-, CNA-, REV-)
 //   4. postLines            - lines -> ledger rows in (product, location) order (trigger fn_ledger_apply keeps
-//                             balances and refuses negative stock) -> totals read back from the ledger -> POSTED
+//                             balances and refuses negative stock) -> ledger checked against the plan -> POSTED
 // Locks are always taken in a fixed order (assets by id, then balances by product/location, then
 // ledger rows in the same order) so concurrent documents cannot deadlock on each other — also not
 // two transfers A->B and B->A running at the same time.
@@ -19,7 +19,7 @@ import { Injectable } from '@nestjs/common';
 import Decimal from 'decimal.js';
 import { AppException } from '../../common/errors/app-exception';
 import type { TxClient } from '../../database/database.service';
-import { Balance, issue, receive, ZERO_BALANCE, toBalance } from './costing';
+import { Balance, issue, receive, ZERO_BALANCE, toBalance } from './balances';
 
 export type EngineDocumentType = 'STOCK_IN' | 'STOCK_OUT' | 'TRANSFER' | 'RETURN' | 'ADJUSTMENT' | 'COUNT_ADJUSTMENT' | 'REVERSAL';
 export type EngineDirection = 'IN' | 'OUT';
@@ -69,12 +69,10 @@ export interface EngineLine {
   requestIndex: number;
   productId: string;
   quantity: string;
-  /** Stock leaves this slot (ledger OUT, costed at the moving average). */
+  /** Stock leaves this slot (ledger OUT). */
   from?: EngineSide | null;
   /** Stock enters this slot (ledger IN). */
   to?: EngineSide | null;
-  /** Lines with only `to`: cost per unit. Lines with `from` and `to` take the cost that left `from`. */
-  unitCost?: string;
   assetId?: string | null;
   serialNumber?: string | null;
   referenceItemId?: string | null;
@@ -85,8 +83,6 @@ export interface EngineLine {
 export interface PostedLine extends EngineLine {
   itemId: string;
   lineNo: number;
-  /** Cost per unit of the line (OUT side when it has one). */
-  unitCost: string;
 }
 
 export interface CreatedHeader {
@@ -98,7 +94,6 @@ export interface CreatedHeader {
 export interface PostedDocument extends CreatedHeader {
   lines: PostedLine[];
   totalQuantity: string;
-  totalValue: string;
 }
 
 export const balanceKey = (productId: string, locationId: string) => `${productId}:${locationId}`;
@@ -123,22 +118,19 @@ interface LedgerRow {
 }
 
 export interface PlannedDocument {
-  /** Ledger rows in posting order: (product, location), then line, OUT before IN. */
-  rows: (LedgerRow & { unitCost: Decimal; valueChange: Decimal })[];
-  /** Cost per unit of each line (OUT side when present). */
-  lineUnitCost: Map<number, Decimal>;
+  /** Ledger rows in posting order: (product, location), then line, OUT before IN — with the balance after each. */
+  rows: (LedgerRow & { balanceAfter: Decimal })[];
   totalQuantity: Decimal;
-  totalValue: Decimal;
 }
 
 /**
- * Costs a document exactly like the ledger trigger will, in posting order. Pure: used by postLines and
- * by unit tests. Throws INSUFFICIENT_STOCK (409) for the first balance that would go negative.
+ * Plans a document exactly like the ledger trigger will post it, in posting order. Pure: used by
+ * postLines and by unit tests. Throws INSUFFICIENT_STOCK (409) for the first balance that would go negative.
  *
  * When a document has transfer lines (both `from` and `to`), a (product, slot) may not be both a
- * source and a destination in it: the IN cost of a transfer line is the OUT cost of its source, and
- * keeping the two sets of balances apart makes that cost independent of the posting order. Documents
- * without transfer lines (adjustments, counts) may take out of and put into the same balance.
+ * source and a destination in it, so whether a transfer document fits never depends on the order its
+ * lines are posted in. Documents without transfer lines (adjustments, counts) may take out of and put
+ * into the same balance.
  */
 export function planDocument(lines: readonly (EngineLine & { lineNo: number })[], balances: ReadonlyMap<string, Balance>): PlannedDocument {
   const outKeys = new Set<string>();
@@ -170,70 +162,33 @@ export function planDocument(lines: readonly (EngineLine & { lineNo: number })[]
   );
   const byLine = new Map(lines.map((l) => [l.lineNo, l]));
 
-  const shortage = (row: LedgerRow, available: Decimal): never => {
-    throw new AppException('INSUFFICIENT_STOCK', {
-      details: {
-        shortages: [
-          {
-            lines: [byLine.get(row.lineNo)!.requestIndex],
-            productId: row.productId,
-            locationId: row.side.locationId,
-            available: available.toFixed(),
-            requested: new Decimal(row.quantity).toFixed(),
-          },
-        ],
-      },
-    });
-  };
-
-  // Transfer documents: OUT costs first (sources are never destinations, so they only depend on
-  // the OUT rows of their own balance) — the IN side of a line needs the cost its source gave up.
-  const transferOutCost = new Map<number, Decimal>();
-  if (hasTransfer) {
-    const running = new Map(balances);
-    for (const row of rows) {
-      if (row.direction !== 'OUT') continue;
-      const key = balanceKey(row.productId, row.side.locationId);
-      const current = running.get(key) ?? ZERO_BALANCE;
-      if (current.quantity.lessThan(row.quantity)) shortage(row, current.quantity);
-      const movement = issue(current, row.quantity);
-      running.set(key, movement.after);
-      transferOutCost.set(row.lineNo, movement.unitCost);
-    }
-  }
-
   const running = new Map(balances);
   const planned: PlannedDocument['rows'] = [];
-  const outValue = new Map<number, Decimal>();
-  const inValue = new Map<number, Decimal>();
-  const lineUnitCost = new Map<number, Decimal>();
   for (const row of rows) {
     const key = balanceKey(row.productId, row.side.locationId);
     const current = running.get(key) ?? ZERO_BALANCE;
-    const line = byLine.get(row.lineNo)!;
-    let movement;
-    if (row.direction === 'OUT') {
-      if (current.quantity.lessThan(row.quantity)) shortage(row, current.quantity);
-      movement = issue(current, row.quantity);
-      outValue.set(row.lineNo, movement.valueChange.abs());
-      lineUnitCost.set(row.lineNo, movement.unitCost);
-    } else {
-      const cost = line.from ? transferOutCost.get(row.lineNo)! : new Decimal(line.unitCost ?? '0');
-      movement = receive(current, row.quantity, cost);
-      inValue.set(row.lineNo, movement.valueChange);
-      if (!line.from) lineUnitCost.set(row.lineNo, movement.unitCost);
+    if (row.direction === 'OUT' && current.quantity.lessThan(row.quantity)) {
+      throw new AppException('INSUFFICIENT_STOCK', {
+        details: {
+          shortages: [
+            {
+              lines: [byLine.get(row.lineNo)!.requestIndex],
+              productId: row.productId,
+              locationId: row.side.locationId,
+              available: current.quantity.toFixed(),
+              requested: new Decimal(row.quantity).toFixed(),
+            },
+          ],
+        },
+      });
     }
-    running.set(key, movement.after);
-    planned.push({ ...row, unitCost: movement.unitCost, valueChange: movement.valueChange });
+    const next = row.direction === 'OUT' ? issue(current, row.quantity) : receive(current, row.quantity);
+    running.set(key, next);
+    planned.push({ ...row, balanceAfter: next.quantity });
   }
 
-  let totalQuantity = new Decimal(0);
-  let totalValue = new Decimal(0);
-  for (const line of lines) {
-    totalQuantity = totalQuantity.plus(line.quantity);
-    totalValue = totalValue.plus(outValue.get(line.lineNo) ?? inValue.get(line.lineNo)!);
-  }
-  return { rows: planned, lineUnitCost, totalQuantity, totalValue };
+  const totalQuantity = lines.reduce((sum, line) => sum.plus(line.quantity), new Decimal(0));
+  return { rows: planned, totalQuantity };
 }
 
 @Injectable()
@@ -262,8 +217,8 @@ export class StockEngine {
     const unique = new Map(keys.map((k) => [balanceKey(k.productId, k.locationId), k]));
     if (unique.size === 0) return new Map();
     const list = [...unique.values()];
-    const { rows } = await client.query<{ product_id: string; location_id: string; quantity: string; total_value: string; avg_cost: string }>(
-      `SELECT b.product_id, b.location_id, b.quantity::text AS quantity, b.total_value::text AS total_value, b.avg_cost::text AS avg_cost
+    const { rows } = await client.query<{ product_id: string; location_id: string; quantity: string }>(
+      `SELECT b.product_id, b.location_id, b.quantity::text AS quantity
          FROM stock_balances b
          JOIN unnest($1::uuid[], $2::uuid[]) AS k(product_id, location_id)
            ON b.product_id = k.product_id AND b.location_id = k.location_id
@@ -306,8 +261,8 @@ export class StockEngine {
   }
 
   /**
-   * Writes the lines and their ledger rows, then posts the document with totals read back from the
-   * ledger. `balances` must hold the locked balances of every touched key (see lockBalances / touchedKeys).
+   * Writes the lines and their ledger rows, checks the ledger against the plan, then posts the document.
+   * `balances` must hold the locked balances of every touched key (see lockBalances / touchedKeys).
    */
   async postLines(
     client: TxClient,
@@ -322,11 +277,11 @@ export class StockEngine {
 
     const { rows: items } = await client.query<{ id: string; line_no: number }>(
       `INSERT INTO stock_transaction_items(transaction_id, line_no, product_id, asset_id, serial_number, from_location_id, to_location_id,
-                                           quantity, unit_cost, condition, reference_item_id, remarks)
+                                           quantity, condition, reference_item_id, remarks)
        SELECT $1, k.line_no, k.product_id, k.asset_id, k.serial_number, k.from_location_id, k.to_location_id,
-              k.quantity::numeric, k.unit_cost::numeric, k.condition::asset_condition, k.reference_item_id, k.remarks
-         FROM unnest($2::int[], $3::uuid[], $4::uuid[], $5::text[], $6::uuid[], $7::uuid[], $8::text[], $9::text[], $10::text[], $11::uuid[], $12::text[])
-              AS k(line_no, product_id, asset_id, serial_number, from_location_id, to_location_id, quantity, unit_cost, condition, reference_item_id, remarks)
+              k.quantity::numeric, k.condition::asset_condition, k.reference_item_id, k.remarks
+         FROM unnest($2::int[], $3::uuid[], $4::uuid[], $5::text[], $6::uuid[], $7::uuid[], $8::text[], $9::text[], $10::uuid[], $11::text[])
+              AS k(line_no, product_id, asset_id, serial_number, from_location_id, to_location_id, quantity, condition, reference_item_id, remarks)
        RETURNING id, line_no`,
       [
         doc.id,
@@ -337,7 +292,6 @@ export class StockEngine {
         numbered.map((l) => l.from?.locationId ?? null),
         numbered.map((l) => l.to?.locationId ?? null),
         numbered.map((l) => l.quantity),
-        numbered.map((l) => plan.lineUnitCost.get(l.lineNo)!.toFixed(4)),
         numbered.map((l) => l.condition ?? null),
         numbered.map((l) => l.referenceItemId ?? null),
         numbered.map((l) => l.remarks ?? null),
@@ -345,14 +299,14 @@ export class StockEngine {
     );
     const itemIdByLine = new Map(items.map((r) => [r.line_no, r.id]));
 
-    // value_change and balance_* are placeholders: fn_ledger_apply() computes them and updates the balance.
+    // balance_qty_after is a placeholder: fn_ledger_apply() sets it and updates the balance.
     await client.query(
       `INSERT INTO stock_ledger(transaction_id, transaction_item_id, transaction_type, direction, product_id, warehouse_id, location_id,
-                                asset_id, quantity, unit_cost, value_change, balance_qty_after, balance_value_after, avg_cost_after, created_by)
+                                asset_id, quantity, balance_qty_after, created_by)
        SELECT $1, k.item_id, $2::transaction_type, k.direction::ledger_direction, k.product_id, k.warehouse_id, k.location_id, k.asset_id,
-              k.quantity::numeric, k.unit_cost::numeric, 0, 0, 0, 0, $3
-         FROM unnest($4::uuid[], $5::text[], $6::uuid[], $7::uuid[], $8::uuid[], $9::uuid[], $10::text[], $11::text[]) WITH ORDINALITY
-              AS k(item_id, direction, product_id, warehouse_id, location_id, asset_id, quantity, unit_cost, ord)
+              k.quantity::numeric, 0, $3
+         FROM unnest($4::uuid[], $5::text[], $6::uuid[], $7::uuid[], $8::uuid[], $9::uuid[], $10::text[]) WITH ORDINALITY
+              AS k(item_id, direction, product_id, warehouse_id, location_id, asset_id, quantity, ord)
         ORDER BY k.ord`,
       [
         doc.id,
@@ -365,49 +319,43 @@ export class StockEngine {
         plan.rows.map((r) => r.side.locationId),
         plan.rows.map((r) => r.assetId),
         plan.rows.map((r) => r.quantity),
-        plan.rows.map((r) => r.unitCost.toFixed(4)),
       ],
     );
 
-    // Document totals: quantity of every line; value of the OUT side when a line has one, else the IN side.
-    const { rows: totals } = await client.query<{ qty: string; value: string }>(
-      `SELECT COALESCE(sum(i.quantity), 0)::text AS qty,
-              COALESCE(sum(COALESCE(
-                (SELECT abs(l.value_change) FROM stock_ledger l WHERE l.transaction_item_id = i.id AND l.direction = 'OUT'),
-                (SELECT l.value_change FROM stock_ledger l WHERE l.transaction_item_id = i.id AND l.direction = 'IN'))), 0)::text AS value
-         FROM stock_transaction_items i WHERE i.transaction_id = $1`,
-      [doc.id],
+    // Every ledger row must leave its balance exactly where the plan said: if not, balances moved
+    // without our lock and the document is not posted.
+    const { rows: check } = await client.query<{ qty: string; mismatched: number }>(
+      `SELECT (SELECT COALESCE(sum(quantity), 0) FROM stock_transaction_items WHERE transaction_id = $1)::text AS qty,
+              (SELECT count(*) FROM stock_ledger l
+                 JOIN unnest($2::uuid[], $3::text[], $4::text[]) AS k(item_id, direction, balance_after)
+                   ON l.transaction_item_id = k.item_id AND l.direction = k.direction::ledger_direction
+                WHERE l.transaction_id = $1 AND l.balance_qty_after <> k.balance_after::numeric)::int AS mismatched`,
+      [
+        doc.id,
+        plan.rows.map((r) => itemIdByLine.get(r.lineNo)!),
+        plan.rows.map((r) => r.direction),
+        plan.rows.map((r) => r.balanceAfter.toFixed(4)),
+      ],
     );
-    const totalQuantity = new Decimal(totals[0].qty);
-    const totalValue = new Decimal(totals[0].value);
-    const { rows: mismatch } = await client.query<{ n: number }>(
-      `SELECT count(*)::int AS n
-         FROM stock_ledger l
-         JOIN unnest($2::uuid[], $3::text[], $4::text[]) AS k(item_id, direction, value_change)
-           ON l.transaction_item_id = k.item_id AND l.direction = k.direction::ledger_direction
-        WHERE l.transaction_id = $1 AND l.value_change <> k.value_change::numeric`,
-      [doc.id, plan.rows.map((r) => itemIdByLine.get(r.lineNo)!), plan.rows.map((r) => r.direction), plan.rows.map((r) => r.valueChange.toFixed(4))],
-    );
-    if (!totalQuantity.equals(plan.totalQuantity) || !totalValue.equals(plan.totalValue) || mismatch[0].n > 0) {
-      // Balances moved without our lock: never post a document whose costing we cannot explain.
+    const totalQuantity = new Decimal(check[0].qty);
+    if (!totalQuantity.equals(plan.totalQuantity) || check[0].mismatched > 0) {
       throw new Error(
-        `Stock engine costing mismatch on ${doc.transactionNo}: ledger ${totalQuantity.toFixed()}/${totalValue.toFixed()}, ` +
-          `expected ${plan.totalQuantity.toFixed()}/${plan.totalValue.toFixed()} (${mismatch[0].n} row(s) differ)`,
+        `Stock engine ledger mismatch on ${doc.transactionNo}: ledger ${totalQuantity.toFixed()}, ` +
+          `expected ${plan.totalQuantity.toFixed()} (${check[0].mismatched} row(s) differ)`,
       );
     }
 
     await client.query(
       `UPDATE stock_transactions
-          SET status = 'POSTED', posted_at = now(), posted_by = $2, total_quantity = $3, total_value = $4, updated_by = $2
+          SET status = 'POSTED', posted_at = now(), posted_by = $2, total_quantity = $3, updated_by = $2
         WHERE id = $1 AND status = 'DRAFT'`,
-      [doc.id, actorId, totalQuantity.toFixed(4), totalValue.toFixed(4)],
+      [doc.id, actorId, totalQuantity.toFixed(4)],
     );
 
     return {
       ...doc,
-      lines: numbered.map((l) => ({ ...l, itemId: itemIdByLine.get(l.lineNo)!, unitCost: plan.lineUnitCost.get(l.lineNo)!.toFixed(4) })),
+      lines: numbered.map((l) => ({ ...l, itemId: itemIdByLine.get(l.lineNo)! })),
       totalQuantity: totalQuantity.toFixed(),
-      totalValue: totalValue.toFixed(),
     };
   }
 }

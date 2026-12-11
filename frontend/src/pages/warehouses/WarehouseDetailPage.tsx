@@ -40,7 +40,7 @@ import { Checkbox, Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useI18n } from '@/i18n/I18nProvider';
 import { toastError } from '@/lib/errors';
-import { formatMoney, formatQty } from '@/lib/number';
+import { formatQty } from '@/lib/number';
 import { cn } from '@/lib/utils';
 import { BulkLocationsDialog, LocationDialog, type ParentRef } from './LocationDialogs';
 import { countByLevel, filterTree, pathTo } from './location-tree';
@@ -443,7 +443,6 @@ function ContentsCard({ location }: { location: LocationDetail }) {
     },
     { key: 'location', header: t('location.slot'), cell: (s) => <span className="font-mono">{s.locationCode}</span> },
     { key: 'qty', header: t('location.quantity'), className: 'text-right tabular-nums', headerClassName: 'text-right', cell: (s) => `${formatQty(s.quantity, locale)} ${s.unit.code}` },
-    { key: 'value', header: t('warehouse.value'), className: 'text-right tabular-nums', headerClassName: 'text-right', cell: (s) => formatMoney(s.totalValue, locale) },
   ];
   const assetColumns: Column<AssetLine>[] = [
     { key: 'code', header: t('location.assetCode'), cell: (a) => <span className="font-mono">{a.assetCode}</span> },

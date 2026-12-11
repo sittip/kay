@@ -47,8 +47,8 @@ test('transfer between warehouses, then reversed once by an administrator', asyn
   const transferUrl = page.url();
   await expect(page.getByText('WH-BKK-IT · ')).toBeVisible();
   await expect(page.getByRole('table').getByText('B-02-01-01 → A-02-02-03')).toBeVisible();
-  // 5 x 265 (source average cost)
-  await expect(page.getByRole('table').getByText('1,325.00').first()).toBeVisible();
+  // Quantities only: no cost or value on the document.
+  await expect(page.getByRole('table')).not.toContainText(/มูลค่า|ต้นทุน|ราคา/);
   // Warehouse staff may not reverse.
   await expect(page.getByRole('button', { name: 'กลับรายการ' })).toHaveCount(0);
 

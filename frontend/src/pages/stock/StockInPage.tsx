@@ -15,7 +15,7 @@ import { Alert, PageHeader } from '@/components/ui/feedback';
 import { Input, Select, Textarea } from '@/components/ui/input';
 import { FormField, Label } from '@/components/ui/label';
 import { useI18n } from '@/i18n/I18nProvider';
-import { formatMoney, formatQty } from '@/lib/number';
+import { formatQty } from '@/lib/number';
 import { cn } from '@/lib/utils';
 import { ProductPicker, useOperableWarehouses, WarehouseSelect } from './StockComponents';
 import { buildStockInBody, emptyInLine, linesFromError, parseSerials, todayBangkok, validateInLines, type InLine } from './stock-form';
@@ -52,14 +52,11 @@ export function StockInPage() {
   const activeSlots = useMemo(() => (slots.data ?? []).filter((s) => s.isActive), [slots.data]);
   const totals = useMemo(() => {
     let qty = 0;
-    let value = 0;
     for (const l of lines) {
       const q = Number(l.quantity);
-      const c = Number(l.unitCost);
       if (Number.isFinite(q)) qty += q;
-      if (Number.isFinite(q) && Number.isFinite(c)) value += q * c;
     }
-    return { qty, value };
+    return { qty };
   }, [lines]);
 
   const setLine = (i: number, patch: Partial<InLine>) => setLines((ls) => ls.map((l, j) => (j === i ? { ...l, ...patch } : l)));
@@ -176,7 +173,7 @@ export function StockInPage() {
                 <div
                   key={line.uid}
                   data-testid={`line-${i}`}
-                  className={cn('grid gap-3 rounded-md border p-3 lg:grid-cols-[2fr_1.4fr_0.8fr_0.9fr_auto]', problem?.lines.includes(i) && 'border-destructive bg-red-50/50')}
+                  className={cn('grid gap-3 rounded-md border p-3 lg:grid-cols-[2fr_1.4fr_0.9fr_auto]', problem?.lines.includes(i) && 'border-destructive bg-red-50/50')}
                 >
                   <div className="space-y-1">
                     <Label>
@@ -186,7 +183,7 @@ export function StockInPage() {
                       label={t('stock.productOfLine', { n: i + 1 })}
                       value={line.product}
                       invalid={!!err(i, 'productId')}
-                      onChange={(product) => setLine(i, { product, unitCost: product && !line.unitCost ? product.unitPrice : line.unitCost, serials: '' })}
+                      onChange={(product) => setLine(i, { product, serials: '' })}
                     />
                     {err(i, 'productId') && <p className="text-xs text-destructive">{err(i, 'productId')}</p>}
                   </div>
@@ -204,9 +201,6 @@ export function StockInPage() {
                   <FormField id={`qty-${line.uid}`} label={line.product ? `${t('stock.quantity')} (${pick(line.product.unitName, line.product.unitNameTh)})` : t('stock.quantity')} error={err(i, 'quantity')}>
                     <Input id={`qty-${line.uid}`} inputMode="decimal" value={line.quantity} onChange={(e) => setLine(i, { quantity: e.target.value })} />
                   </FormField>
-                  <FormField id={`cost-${line.uid}`} label={t('stockIn.unitCost')} error={err(i, 'unitCost')}>
-                    <Input id={`cost-${line.uid}`} inputMode="decimal" value={line.unitCost} onChange={(e) => setLine(i, { unitCost: e.target.value })} />
-                  </FormField>
                   <div className="flex items-end">
                     <Button variant="ghost" size="icon" aria-label={t('stock.removeLine', { n: i + 1 })} disabled={lines.length === 1} onClick={() => setLines((ls) => ls.filter((_, j) => j !== i))}>
                       <Trash2 />
@@ -219,7 +213,7 @@ export function StockInPage() {
                         label={t('stockIn.serials')}
                         hint={t('stockIn.serialsHint', { count: serialCount, quantity: line.quantity || '0' })}
                         error={err(i, 'serialNumbers')}
-                        className="lg:col-span-3"
+                        className="lg:col-span-2"
                       >
                         <Textarea id={`sn-${line.uid}`} rows={3} className="font-mono" value={line.serials} onChange={(e) => setLine(i, { serials: e.target.value })} />
                       </FormField>
@@ -234,8 +228,7 @@ export function StockInPage() {
           </CardContent>
           <CardFooter className="justify-between">
             <p className="text-sm text-muted-foreground">
-              {t('stock.totalQuantity')}: <span className="font-medium text-foreground tabular-nums">{formatQty(totals.qty, locale)}</span> · {t('stock.totalValue')}:{' '}
-              <span className="font-medium text-foreground tabular-nums">{formatMoney(totals.value, locale)}</span>
+              {t('stock.totalQuantity')}: <span className="font-medium text-foreground tabular-nums">{formatQty(totals.qty, locale)}</span>
             </p>
             <Button onClick={() => void submit()} disabled={post.isPending}>
               <ArrowDownToLine />

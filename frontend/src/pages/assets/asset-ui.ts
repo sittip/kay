@@ -1,7 +1,6 @@
 // File: frontend/src/pages/assets/asset-ui.ts
 // Pure helpers of the asset pages: badge colours, condition rules (mirroring the API), label ids.
 import type { AssetCondition, AssetStatus, WarrantyState } from '@/api/assets';
-import { DECIMAL_PATTERN } from '@/lib/number';
 
 type BadgeVariant = 'default' | 'outline' | 'success' | 'warning' | 'muted' | 'destructive';
 
@@ -51,8 +50,3 @@ export function labelsHref(ids: readonly string[]): string {
   return `/assets/labels?ids=${ids.slice(0, MAX_LABELS).join(',')}`;
 }
 
-/** Empty or a non-negative amount with at most 4 decimals (cost / sale value). */
-export function isMoney(value: string): boolean {
-  const v = value.trim();
-  return v === '' || DECIMAL_PATTERN.test(v);
-}

@@ -16,7 +16,6 @@ import { Checkbox } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useI18n } from '@/i18n/I18nProvider';
 import { toastError } from '@/lib/errors';
-import { formatMoney } from '@/lib/number';
 import { cn } from '@/lib/utils';
 import { WarehouseDialog } from './WarehouseDialog';
 
@@ -87,7 +86,7 @@ function WarehouseCard({ warehouse: w, canManage, onEdit }: { warehouse: Warehou
     }
   };
   // Deactivation is refused while stock remains: say so up front.
-  const hasStock = w.totalValue !== '0' || w.productCount > 0;
+  const hasStock = w.productCount > 0;
 
   return (
     <Card className={cn('flex flex-col', !w.isActive && 'opacity-70')} data-testid={`warehouse-${w.code}`}>
@@ -116,7 +115,7 @@ function WarehouseCard({ warehouse: w, canManage, onEdit }: { warehouse: Warehou
         <dl className="grid grid-cols-3 gap-2 rounded-md bg-muted/50 p-3 text-center">
           <Stat label={t('warehouse.slots')} value={w.slotCount.toLocaleString(locale === 'th' ? 'th-TH' : 'en-US')} />
           <Stat label={t('warehouse.products')} value={w.productCount.toLocaleString(locale === 'th' ? 'th-TH' : 'en-US')} />
-          <Stat label={t('warehouse.value')} value={formatMoney(w.totalValue, locale)} />
+          <Stat label={t('warehouse.locations')} value={w.locationCount.toLocaleString(locale === 'th' ? 'th-TH' : 'en-US')} />
         </dl>
         {!w.canOperate && <p className="text-xs text-muted-foreground">{t('common.readOnly')}</p>}
       </CardContent>

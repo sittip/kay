@@ -13,7 +13,7 @@ import {
   type ProductLite,
 } from './stock-form';
 
-const pcs: ProductLite = { id: 'p1', sku: 'MOUSE', name: 'Mouse', nameTh: null, trackingType: 'QUANTITY', unitName: 'Piece', unitNameTh: null, allowDecimal: false, unitPrice: '290' };
+const pcs: ProductLite = { id: 'p1', sku: 'MOUSE', name: 'Mouse', nameTh: null, trackingType: 'QUANTITY', unitName: 'Piece', unitNameTh: null, allowDecimal: false };
 const meter: ProductLite = { ...pcs, id: 'p2', sku: 'CABLE', allowDecimal: true };
 const laptop: ProductLite = { ...pcs, id: 'p3', sku: 'NB', trackingType: 'SERIALIZED' };
 
@@ -29,15 +29,14 @@ describe('stock form', () => {
 
   it('validates stock-in lines', () => {
     const lines = [
-      { ...emptyInLine(), product: pcs, toLocationId: 's1', quantity: '1.5', unitCost: '10' },
-      { ...emptyInLine(), product: meter, toLocationId: 's1', quantity: '1.5', unitCost: '-1' },
-      { ...emptyInLine(), product: laptop, toLocationId: '', quantity: '2', unitCost: '1', serials: 'X1' },
-      { ...emptyInLine(), product: laptop, toLocationId: 's1', quantity: '2', unitCost: '1', serials: 'Y1\ny1' },
+      { ...emptyInLine(), product: pcs, toLocationId: 's1', quantity: '1.5' },
+      { ...emptyInLine(), product: meter, toLocationId: 's1', quantity: '1.5' },
+      { ...emptyInLine(), product: laptop, toLocationId: '', quantity: '2', serials: 'X1' },
+      { ...emptyInLine(), product: laptop, toLocationId: 's1', quantity: '2', serials: 'Y1\ny1' },
       emptyInLine(),
     ];
     expect(validateInLines(lines)).toEqual({
       'lines.0.quantity': 'validation.wholeForUnit',
-      'lines.1.unitCost': 'validation.decimal',
       'lines.2.toLocationId': 'validation.required',
       'lines.2.serialNumbers': 'stock.serialCount',
       'lines.3.serialNumbers': 'stock.serialRepeated',
@@ -63,8 +62,8 @@ describe('stock form', () => {
     const header = { warehouseId: 'w', transactionDate: '', supplierId: '', referenceDocNo: ' PO-1 ', remarks: '' };
     expect(
       buildStockInBody(header, [
-        { ...emptyInLine(), product: pcs, toLocationId: 's', quantity: '2', unitCost: '5' },
-        { ...emptyInLine(), product: laptop, toLocationId: 's', quantity: '1', unitCost: '5', serials: 'SN1' },
+        { ...emptyInLine(), product: pcs, toLocationId: 's', quantity: '2' },
+        { ...emptyInLine(), product: laptop, toLocationId: 's', quantity: '1', serials: 'SN1' },
       ]),
     ).toEqual({
       warehouseId: 'w',
@@ -73,8 +72,8 @@ describe('stock form', () => {
       referenceDocNo: 'PO-1',
       remarks: null,
       lines: [
-        { productId: 'p1', toLocationId: 's', quantity: '2', unitCost: '5' },
-        { productId: 'p3', toLocationId: 's', quantity: '1', unitCost: '5', serialNumbers: ['SN1'], warrantyEnd: null },
+        { productId: 'p1', toLocationId: 's', quantity: '2' },
+        { productId: 'p3', toLocationId: 's', quantity: '1', serialNumbers: ['SN1'], warrantyEnd: null },
       ],
     });
     const out = buildStockOutBody({ warehouseId: 'w', transactionDate: '2026-12-10', requesterId: '', purpose: ' x ', referenceDocNo: '', remarks: '' }, [

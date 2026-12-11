@@ -254,9 +254,7 @@ export class ReportsService {
     if (!sums.length) return { total, totals: null };
     const totals: ReportRow = {};
     sums.forEach((c, i) => {
-      let value = rows[0][`s${i}`] as string;
-      if (c.type === 'money') value = Number(value).toFixed(2);
-      totals[c.key] = value;
+      totals[c.key] = rows[0][`s${i}`] as string;
     });
     return { total, totals };
   }

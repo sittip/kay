@@ -28,21 +28,13 @@ import {
 const toDecimalString = ({ value }: { value: unknown }) =>
   typeof value === 'number' && Number.isFinite(value) ? String(value) : typeof value === 'string' ? value.trim() : value;
 
-/** Non-negative NUMERIC(18,4) as a string. */
-const Money = () =>
-  applyDecorators(
-    Transform(toDecimalString),
-    IsString(),
-    Matches(DECIMAL_PATTERN, { message: '$property must be a non-negative number with at most 4 decimals' }),
-  );
-
 const DateOnly = () => applyDecorators(IsISO8601({ strict: true }), Matches(/^\d{4}-\d{2}-\d{2}$/, { message: '$property must be YYYY-MM-DD' }));
 
 const Reason = () => applyDecorators(Trim(), IsString(), MinLength(3), MaxLength(500));
 
 // ---------------------------------------------------------------------------------------------- queries
 
-export const ASSET_SORTS = ['assetCode', 'serialNumber', 'status', 'warrantyEnd', 'purchaseDate', 'purchaseCost', 'updatedAt', 'sku'] as const;
+export const ASSET_SORTS = ['assetCode', 'serialNumber', 'status', 'warrantyEnd', 'purchaseDate', 'updatedAt', 'sku'] as const;
 
 export class ListAssetsQueryDto extends PaginationQueryDto {
   @ApiPropertyOptional({ enum: ASSET_STATUSES, enumName: 'AssetStatus' })
@@ -207,11 +199,6 @@ export class CompleteRepairDto {
   @IsIn(ASSET_CONDITIONS)
   conditionAfter!: AssetCondition;
 
-  @ApiPropertyOptional({ example: '1500.00', default: '0', description: 'Repair cost (decimal string >= 0)' })
-  @IsOptional()
-  @Money()
-  cost?: string;
-
   @ApiPropertyOptional({ type: String, nullable: true, maxLength: 1000, example: 'เปลี่ยนแบตเตอรี่' })
   @IsOptional()
   @Trim()
@@ -247,11 +234,6 @@ export class DisposeAssetDto {
   @IsIn(DISPOSAL_METHODS)
   method!: DisposalMethod;
 
-  @ApiPropertyOptional({ example: '2500.00', description: 'Money received (SOLD); default 0' })
-  @IsOptional()
-  @Money()
-  value?: string;
-
   @ApiProperty({ minLength: 3, maxLength: 500 })
   @Reason()
   reason!: string;
@@ -286,14 +268,12 @@ export class AssetDto {
   @ApiProperty({ nullable: true, type: String, format: 'uuid' }) supplierId!: string | null;
   @ApiProperty({ nullable: true, type: String }) supplierName!: string | null;
   @ApiProperty({ nullable: true, type: String, format: 'date' }) purchaseDate!: string | null;
-  @ApiProperty({ description: 'Decimal string' }) purchaseCost!: string;
   @ApiProperty({ nullable: true, type: String, format: 'date' }) warrantyStart!: string | null;
   @ApiProperty({ nullable: true, type: String, format: 'date' }) warrantyEnd!: string | null;
   @ApiProperty({ enum: WARRANTY_STATES, enumName: 'WarrantyState' }) warrantyState!: WarrantyState;
   @ApiProperty({ nullable: true, type: Number, description: 'Days until the warranty ends (negative = expired)' }) warrantyDaysLeft!: number | null;
   @ApiProperty({ nullable: true, type: String, format: 'date-time' }) disposedAt!: string | null;
   @ApiProperty({ nullable: true, enum: DISPOSAL_METHODS, enumName: 'DisposalMethod' }) disposalMethod!: DisposalMethod | null;
-  @ApiProperty({ nullable: true, type: String }) disposalValue!: string | null;
   @ApiProperty({ nullable: true, type: String }) disposalReason!: string | null;
   @ApiProperty({ nullable: true, type: String }) notes!: string | null;
   @ApiProperty({ description: 'Opaque version for If-Match (also sent as ETag)' }) version!: string;
@@ -342,7 +322,6 @@ export class RepairDto {
   @ApiProperty() isWarrantyClaim!: boolean;
   @ApiProperty({ format: 'date-time' }) sentAt!: string;
   @ApiProperty({ nullable: true, type: String, format: 'date-time' }) completedAt!: string | null;
-  @ApiProperty({ description: 'Decimal string' }) cost!: string;
   @ApiProperty({ nullable: true, type: String }) result!: string | null;
   @ApiProperty({ nullable: true, enum: ASSET_CONDITIONS, enumName: 'AssetCondition' }) conditionAfter!: AssetCondition | null;
   @ApiProperty() createdByName!: string;

@@ -31,7 +31,6 @@ interface IssuedLineRow {
   asset_id: string | null;
   quantity: string;
   returned_quantity: string;
-  unit_cost: string;
 }
 
 @Injectable()
@@ -120,8 +119,8 @@ export class StockMovementsService {
         };
       });
 
-      // A slot that both gives and receives the same product would make the transfer cost depend on
-      // the order of the lines: refuse it (move the goods in two documents instead).
+      // A slot that both gives and receives the same product would make the outcome depend on the
+      // order of the lines: refuse it (move the goods in two documents instead).
       const sources = new Map(lines.map((l) => [balanceKey(l.productId, l.from!.locationId), l.requestIndex]));
       const clash = lines.filter((l) => sources.has(balanceKey(l.productId, l.to!.locationId)));
       if (clash.length) {
@@ -189,7 +188,6 @@ export class StockMovementsService {
             lines: posted.lines.length,
             assetsMoved: history.length,
             totalQuantity: posted.totalQuantity,
-            totalValue: posted.totalValue,
             warnings: warnings.map((w) => w.code),
           },
           actorId: actor.id,
@@ -308,7 +306,6 @@ export class StockMovementsService {
           productId: ref.product_id,
           quantity: asset ? '1' : new Decimal(line.quantity!).toFixed(),
           to: { warehouseId, locationId: slot.id },
-          unitCost: ref.unit_cost,
           assetId: asset?.id ?? null,
           serialNumber: asset?.serial_number ?? null,
           referenceItemId: ref.id,
@@ -385,7 +382,6 @@ export class StockMovementsService {
             lines: posted.lines.length,
             assetsReturned: history.length,
             totalQuantity: posted.totalQuantity,
-            totalValue: posted.totalValue,
           },
           actorId: actor.id,
         },
@@ -442,7 +438,6 @@ export class StockMovementsService {
       quantity: string;
       returned_quantity: string;
       remaining_quantity: string;
-      unit_cost: string;
       expected_return_at: string | null;
     }>(
       `SELECT i.id AS item_id, t.id AS transaction_id, t.transaction_no, to_char(t.transaction_date, 'YYYY-MM-DD') AS transaction_date,
@@ -450,7 +445,7 @@ export class StockMovementsService {
               i.product_id, p.sku::text AS sku, p.name AS product_name, p.name_th AS product_name_th, p.tracking_type, u.code::text AS unit_code,
               i.asset_id, a.asset_code::text AS asset_code, i.serial_number, i.from_location_id, fl.full_code::text AS from_location_code,
               trim_scale(i.quantity)::text AS quantity, trim_scale(i.returned_quantity)::text AS returned_quantity,
-              trim_scale(i.quantity - i.returned_quantity)::text AS remaining_quantity, trim_scale(i.unit_cost)::text AS unit_cost,
+              trim_scale(i.quantity - i.returned_quantity)::text AS remaining_quantity,
               to_char(aa.expected_return_at, 'YYYY-MM-DD') AS expected_return_at
          FROM stock_transaction_items i
          JOIN stock_transactions t ON t.id = i.transaction_id
@@ -491,7 +486,6 @@ export class StockMovementsService {
       quantity: r.quantity,
       returnedQuantity: r.returned_quantity,
       remainingQuantity: r.remaining_quantity,
-      unitCost: r.unit_cost,
       expectedReturnAt: r.expected_return_at,
     }));
   }
@@ -548,7 +542,7 @@ export class StockMovementsService {
       const locations = await this.support.loadLocations(client, dto.lines.map((l) => l.locationId ?? ''));
 
       // Assets first: where they leave from / go to.
-      const assetMoves = new Map<number, { asset: LockedAsset; from?: string; to?: string; unitCost?: string }>();
+      const assetMoves = new Map<number, { asset: LockedAsset; from?: string; to?: string }>();
       for (const [i, line] of dto.lines.entries()) {
         if (!line.assetId) continue;
         const asset = assets.get(line.assetId.toLowerCase());
@@ -564,7 +558,7 @@ export class StockMovementsService {
           assetMoves.set(i, { asset: asset!, from: asset!.location_id! });
         } else {
           const slot = this.support.requireSlot(locations, line.locationId!, warehouseId, `lines.${i}.locationId`, true);
-          assetMoves.set(i, { asset: asset!, to: slot.id, unitCost: line.unitCost ?? (await this.lastAssetCost(client, asset!)) });
+          assetMoves.set(i, { asset: asset!, to: slot.id });
         }
       }
 
@@ -589,7 +583,6 @@ export class StockMovementsService {
             quantity: '1',
             from: move.from ? { warehouseId, locationId: move.from } : null,
             to: move.to ? { warehouseId, locationId: move.to } : null,
-            unitCost: move.unitCost,
             assetId: move.asset.id,
             serialNumber: move.asset.serial_number,
             remarks: line.reason,
@@ -606,8 +599,7 @@ export class StockMovementsService {
         if (diff.isZero()) throw fieldError(`lines.${i}.newQuantity`, `newQuantity equals the current quantity (${before.toFixed()})`);
         if (diff.greaterThan(0)) {
           if (!location.is_active) throw new AppException('LOCATION_INACTIVE', { details: [{ field: `lines.${i}.locationId`, messages: [`location ${location.full_code} is inactive`] }] });
-          const unitCost = line.unitCost ?? (balance && balance.quantity.greaterThan(0) ? balance.avgCost.toFixed(4) : await this.lastCost(client, product.id, location.id));
-          lines.push({ requestIndex: i, productId: product.id, quantity: diff.toFixed(), to: { warehouseId, locationId: location.id }, unitCost, remarks: line.reason });
+          lines.push({ requestIndex: i, productId: product.id, quantity: diff.toFixed(), to: { warehouseId, locationId: location.id }, remarks: line.reason });
         } else {
           lines.push({ requestIndex: i, productId: product.id, quantity: diff.negated().toFixed(), from: { warehouseId, locationId: location.id }, remarks: line.reason });
         }
@@ -679,7 +671,6 @@ export class StockMovementsService {
               reason: l.reason,
               change: posted.lines.find((p) => p.requestIndex === i)?.from ? `-${posted.lines.find((p) => p.requestIndex === i)!.quantity}` : `+${posted.lines.find((p) => p.requestIndex === i)!.quantity}`,
             })),
-            totalValue: posted.totalValue,
           },
           actorId: actor.id,
         },
@@ -723,25 +714,6 @@ export class StockMovementsService {
     );
   }
 
-  /** Cost for stock that appears from nowhere: the slot's last movement, else the product's, else 0. */
-  async lastCost(client: TxClient, productId: string, locationId: string): Promise<string> {
-    const { rows } = await client.query<{ unit_cost: string }>(
-      `SELECT unit_cost::text AS unit_cost FROM stock_ledger
-        WHERE product_id = $1 ORDER BY (location_id = $2) DESC, entry_no DESC LIMIT 1`,
-      [productId, locationId],
-    );
-    return rows[0]?.unit_cost ?? '0';
-  }
-
-  /** A found asset comes back at the cost it left with (its last OUT), else its purchase cost. */
-  async lastAssetCost(client: TxClient, asset: Pick<LockedAsset, 'id' | 'purchase_cost'>): Promise<string> {
-    const { rows } = await client.query<{ unit_cost: string }>(
-      `SELECT unit_cost::text AS unit_cost FROM stock_ledger WHERE asset_id = $1 AND direction = 'OUT' ORDER BY entry_no DESC LIMIT 1`,
-      [asset.id],
-    );
-    return rows[0]?.unit_cost ?? asset.purchase_cost;
-  }
-
   private async issuedLines(client: TxClient, ids: string[], lock: boolean): Promise<Map<string, IssuedLineRow>> {
     if (lock) {
       await client.query('SELECT id FROM stock_transaction_items WHERE id = ANY($1::uuid[]) ORDER BY id FOR UPDATE', [ids]);
@@ -749,7 +721,7 @@ export class StockMovementsService {
     // Read after the lock (separate statement): sees the latest committed header status and returned quantity.
     const { rows } = await client.query<IssuedLineRow>(
       `SELECT i.id, i.transaction_id, t.transaction_no, t.transaction_type, t.status, t.requester_id, i.product_id, i.asset_id,
-              i.quantity::text AS quantity, i.returned_quantity::text AS returned_quantity, i.unit_cost::text AS unit_cost
+              i.quantity::text AS quantity, i.returned_quantity::text AS returned_quantity
          FROM stock_transaction_items i JOIN stock_transactions t ON t.id = i.transaction_id
         WHERE i.id = ANY($1::uuid[])`,
       [ids],

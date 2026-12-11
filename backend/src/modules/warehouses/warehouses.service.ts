@@ -25,7 +25,6 @@ export interface WarehouseRow {
   location_count: number;
   slot_count: number;
   product_count: number;
-  total_value: string;
   created_at: Date;
   updated_at: Date;
   version: string;
@@ -38,7 +37,6 @@ const SELECT = `
          (SELECT count(*)::int FROM warehouse_locations l WHERE l.warehouse_id = w.id AND l.is_active) AS location_count,
          (SELECT count(*)::int FROM warehouse_locations l WHERE l.warehouse_id = w.id AND l.is_active AND l.level = 'SLOT') AS slot_count,
          (SELECT count(DISTINCT b.product_id)::int FROM stock_balances b WHERE b.warehouse_id = w.id AND b.quantity > 0) AS product_count,
-         (SELECT trim_scale(COALESCE(sum(b.total_value), 0))::text FROM stock_balances b WHERE b.warehouse_id = w.id) AS total_value,
          w.created_at, w.updated_at, ${versionSql('w.updated_at')} AS version
     FROM warehouses w
     LEFT JOIN users m ON m.id = w.manager_id`;
@@ -78,7 +76,6 @@ export class WarehousesService {
       locationCount: r.location_count,
       slotCount: r.slot_count,
       productCount: r.product_count,
-      totalValue: r.total_value,
       createdAt: r.created_at.toISOString(),
       updatedAt: r.updated_at.toISOString(),
       version: r.version,

@@ -75,7 +75,7 @@ export class CreateReportJobDto {
 export class ReportColumnDto {
   @ApiProperty() key!: string;
   @ApiProperty() label!: string;
-  @ApiProperty({ enum: ['text', 'code', 'int', 'qty', 'money', 'cost', 'percent', 'date', 'datetime'] }) type!: string;
+  @ApiProperty({ enum: ['text', 'code', 'int', 'qty', 'percent', 'date', 'datetime'] }) type!: string;
   @ApiProperty() width!: number;
   @ApiProperty() total!: boolean;
 }
@@ -91,7 +91,7 @@ export class ReportInfoDto {
   @ApiProperty() title!: string;
   @ApiProperty() description!: string;
   @ApiProperty({ enum: FILTER_KEYS, isArray: true }) filters!: string[];
-  @ApiProperty({ type: ReportColumnDto, isArray: true, description: 'Columns for the default filters (stock-valuation changes with groupBy)' })
+  @ApiProperty({ type: ReportColumnDto, isArray: true, description: 'Columns for the default filters (stock-summary changes with groupBy)' })
   columns!: ReportColumnDto[];
   @ApiProperty() canExport!: boolean;
 }
@@ -169,8 +169,6 @@ export class DashboardSummaryDto {
   @ApiProperty() newProductsThisMonth!: number;
   @ApiProperty({ description: 'Products with stock > 0 in scope' }) productsInStock!: number;
   @ApiProperty({ description: 'Σ on-hand quantity (all units)' }) totalStockQty!: string;
-  @ApiProperty({ description: 'Σ stock value = Σ ledger value_change' }) stockValue!: string;
-  @ApiProperty({ description: 'Stock value at the start of this month (Bangkok)' }) stockValueMonthStart!: string;
   @ApiProperty() totalAssets!: number;
   @ApiProperty() assetsInStock!: number;
   @ApiProperty() assignedAssets!: number;
@@ -186,14 +184,10 @@ export class DashboardSummaryDto {
 
 export class MonthlyMovementDto {
   @ApiProperty({ example: '2026-01' }) month!: string;
-  @ApiProperty() receivedQty!: string;
-  @ApiProperty() receivedValue!: string;
-  @ApiProperty() issuedQty!: string;
-  @ApiProperty() issuedValue!: string;
-  @ApiProperty() returnedQty!: string;
-  @ApiProperty() returnedValue!: string;
-  @ApiProperty({ description: 'Net value of transfers, adjustments, counts and reversals' }) otherValue!: string;
-  @ApiProperty({ description: 'Σ value_change in the month' }) netValue!: string;
+  @ApiProperty({ description: 'Quantity received (STOCK_IN)' }) receivedQty!: string;
+  @ApiProperty({ description: 'Quantity issued (STOCK_OUT)' }) issuedQty!: string;
+  @ApiProperty({ description: 'Quantity returned (RETURN)' }) returnedQty!: string;
+  @ApiProperty({ description: 'Quantity moved between locations / warehouses (TRANSFER)' }) transferredQty!: string;
 }
 
 export class TopIssuedDto {
@@ -203,7 +197,6 @@ export class TopIssuedDto {
   @ApiProperty({ nullable: true, type: String }) nameTh!: string | null;
   @ApiProperty() unit!: string;
   @ApiProperty() quantity!: string;
-  @ApiProperty() value!: string;
   @ApiProperty() documents!: number;
 }
 
@@ -237,7 +230,6 @@ export class RecentActivityDto {
   @ApiProperty() warehouseCode!: string;
   @ApiProperty({ nullable: true, type: String }) toWarehouseCode!: string | null;
   @ApiProperty() totalQuantity!: string;
-  @ApiProperty() totalValue!: string;
   @ApiProperty({ nullable: true, type: String }) postedBy!: string | null;
   @ApiProperty({ nullable: true, type: String }) requester!: string | null;
 }

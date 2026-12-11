@@ -192,9 +192,6 @@ function ProductForm({ product, onConflict }: { product?: Schemas['ProductDetail
             <CardTitle>{t('product.stockControl')}</CardTitle>
           </CardHeader>
           <CardContent className="grid gap-4 md:grid-cols-3">
-            <FormField id="p-price" label={t('product.unitPrice')} error={errors.unitPrice?.message} required>
-              <Input id="p-price" inputMode="decimal" className="text-right tabular-nums" aria-invalid={!!errors.unitPrice} {...register('unitPrice')} />
-            </FormField>
             <FormField id="p-min" label={t('product.minStock')} error={errors.minStock?.message} hint={t('product.minStockHint')} required>
               <Input id="p-min" inputMode="decimal" className="text-right tabular-nums" aria-invalid={!!errors.minStock} {...register('minStock')} />
             </FormField>

@@ -18,9 +18,9 @@ async function login(page: Page, email: string) {
 test('dashboard shows KPIs, the monthly chart with a table view, and links into reports', async ({ page }) => {
   await login(page, 'admin@example.com');
   const kpis = page.getByTestId('dashboard-kpis');
-  await expect(kpis.getByText('มูลค่าสต็อกคงเหลือ')).toBeVisible();
+  await expect(kpis.getByText('จำนวนคงเหลือรวม')).toBeVisible();
   await expect(kpis.getByText('สินค้าใกล้หมด/หมด')).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'มูลค่ารับเข้าและเบิกออกรายเดือน (บาท)' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'จำนวนรับเข้าและเบิกออกรายเดือน' })).toBeVisible();
 
   // The chart has a table view with one row per month (12) for readers who cannot use the bars.
   await page.getByRole('button', { name: 'แสดงตาราง' }).click();

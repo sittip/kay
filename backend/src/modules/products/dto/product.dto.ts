@@ -79,7 +79,6 @@ export class ProductDto {
   @ApiProperty({ type: UnitRefDto }) unit!: UnitRefDto;
   @ApiProperty({ nullable: true, type: String }) brand!: string | null;
   @ApiProperty({ nullable: true, type: String }) model!: string | null;
-  @ApiProperty({ description: 'Decimal string', example: '32900' }) unitPrice!: string;
   @ApiProperty({ description: 'Decimal string', example: '2' }) minStock!: string;
   @ApiProperty({ nullable: true, type: String, description: 'Decimal string' }) maxStock!: string | null;
   @ApiProperty({ nullable: true, type: String, description: 'Decimal string' }) reorderPoint!: string | null;
@@ -101,7 +100,6 @@ export class WarehouseStockDto {
   @ApiProperty({ example: 'WH-BKK-HQ' }) warehouseCode!: string;
   @ApiProperty() warehouseName!: string;
   @ApiProperty({ description: 'Decimal string' }) quantity!: string;
-  @ApiProperty({ description: 'Decimal string' }) totalValue!: string;
 }
 
 export class ProductDetailDto extends ProductDto {
@@ -121,8 +119,6 @@ export class LocationStockDto {
   @ApiProperty({ format: 'uuid' }) locationId!: string;
   @ApiProperty({ example: 'A-01-03-05' }) locationCode!: string;
   @ApiProperty({ description: 'Decimal string' }) quantity!: string;
-  @ApiProperty({ description: 'Moving-average cost (decimal string)' }) avgCost!: string;
-  @ApiProperty({ description: 'Decimal string' }) totalValue!: string;
   @ApiProperty({ nullable: true, type: String, format: 'date-time' }) lastMovementAt!: string | null;
 }
 
@@ -137,8 +133,6 @@ export class MovementDto {
   @ApiProperty() locationCode!: string;
   @ApiProperty({ description: 'Decimal string, always positive' }) quantity!: string;
   @ApiProperty({ description: 'Signed decimal string' }) quantityChange!: string;
-  @ApiProperty({ description: 'Decimal string' }) unitCost!: string;
-  @ApiProperty({ description: 'Signed decimal string' }) valueChange!: string;
   @ApiProperty({ description: 'Balance at the location after this entry' }) balanceQtyAfter!: string;
   @ApiProperty({ nullable: true, type: String }) createdByName!: string | null;
 }
@@ -273,10 +267,6 @@ export class CreateProductDto {
   @IsOptional()
   @IsObject()
   specifications?: Record<string, string | number | boolean>;
-
-  @ApiPropertyOptional({ type: String, example: '32900.00', description: 'Reference price (decimal string)' })
-  @DecimalField(false)
-  unitPrice?: string;
 
   @ApiPropertyOptional({ type: String, example: '2' })
   @DecimalField(false)

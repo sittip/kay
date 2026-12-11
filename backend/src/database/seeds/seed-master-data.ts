@@ -52,11 +52,11 @@ export async function seedMasterData(client: TxClient): Promise<MasterDataIds> {
       d.code,
       await upsertReturningId(
         client,
-        `INSERT INTO departments(code, name, name_th, cost_center)
-         VALUES ($1, $2, $3, $4)
-         ON CONFLICT (code) DO UPDATE SET name = EXCLUDED.name, name_th = EXCLUDED.name_th, cost_center = EXCLUDED.cost_center
+        `INSERT INTO departments(code, name, name_th)
+         VALUES ($1, $2, $3)
+         ON CONFLICT (code) DO UPDATE SET name = EXCLUDED.name, name_th = EXCLUDED.name_th
          RETURNING id`,
-        [d.code, d.name, d.nameTh, d.costCenter],
+        [d.code, d.name, d.nameTh],
       ),
     );
   }
@@ -145,14 +145,14 @@ export async function seedMasterData(client: TxClient): Promise<MasterDataIds> {
       await upsertReturningId(
         client,
         `INSERT INTO products(sku, barcode, name, name_th, category_id, item_type, unit_id, tracking_type, is_asset,
-                              brand, model, specifications, unit_price, min_stock, max_stock, warranty_months,
+                              brand, model, specifications, min_stock, max_stock, warranty_months,
                               default_supplier_id, created_by, updated_by)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12::jsonb, $13, $14, $15, $16, $17, $18, $18)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12::jsonb, $13, $14, $15, $16, $17, $17)
          ON CONFLICT (sku) DO UPDATE
            SET barcode = EXCLUDED.barcode, name = EXCLUDED.name, name_th = EXCLUDED.name_th,
                category_id = EXCLUDED.category_id, item_type = EXCLUDED.item_type, unit_id = EXCLUDED.unit_id,
                brand = EXCLUDED.brand, model = EXCLUDED.model, specifications = EXCLUDED.specifications,
-               unit_price = EXCLUDED.unit_price, min_stock = EXCLUDED.min_stock, max_stock = EXCLUDED.max_stock,
+               min_stock = EXCLUDED.min_stock, max_stock = EXCLUDED.max_stock,
                warranty_months = EXCLUDED.warranty_months, default_supplier_id = EXCLUDED.default_supplier_id,
                updated_by = EXCLUDED.updated_by
          RETURNING id`,
@@ -169,7 +169,6 @@ export async function seedMasterData(client: TxClient): Promise<MasterDataIds> {
           p.brand ?? null,
           p.model ?? null,
           JSON.stringify(p.specifications ?? {}),
-          p.unitPrice,
           p.minStock,
           p.maxStock ?? null,
           p.warrantyMonths ?? null,

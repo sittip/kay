@@ -54,7 +54,6 @@ erDiagram
     citext code UK
     text name
     uuid parent_id FK
-    text cost_center
     boolean is_active
   }
   users {
@@ -104,7 +103,6 @@ erDiagram
     item_type item_type
     uuid unit_id FK
     tracking_type tracking_type
-    numeric unit_price
     numeric min_stock
     text image_path
     boolean is_asset
@@ -176,8 +174,6 @@ erDiagram
     uuid from_location_id FK
     uuid to_location_id FK
     numeric quantity
-    numeric unit_cost
-    numeric total_cost "generated"
     asset_condition condition
     uuid reference_item_id FK
     numeric returned_quantity
@@ -194,10 +190,7 @@ erDiagram
     uuid asset_id FK
     numeric quantity
     numeric quantity_change "generated, signed"
-    numeric unit_cost
-    numeric value_change
     numeric balance_qty_after
-    numeric avg_cost_after
     timestamptz posted_at
   }
   stock_balances {
@@ -206,8 +199,6 @@ erDiagram
     uuid warehouse_id FK
     uuid location_id FK "UK with product"
     numeric quantity "CHECK >= 0"
-    numeric avg_cost
-    numeric total_value
     bigint version
   }
   stock_adjustments {
@@ -242,7 +233,6 @@ erDiagram
     numeric system_qty
     numeric counted_qty
     numeric variance_qty "generated"
-    numeric variance_value "generated"
   }
   document_sequences {
     uuid id PK
@@ -280,7 +270,6 @@ erDiagram
     uuid location_id FK
     uuid current_holder_id FK
     uuid receipt_transaction_id FK
-    numeric purchase_cost
     date warranty_end
     timestamptz disposed_at
   }
@@ -302,7 +291,6 @@ erDiagram
     uuid asset_id FK
     repair_status status
     text problem
-    numeric cost
     boolean is_warranty_claim
   }
   asset_history {

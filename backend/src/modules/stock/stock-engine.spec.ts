@@ -1,6 +1,5 @@
-import Decimal from 'decimal.js';
 import { AppException } from '../../common/errors/app-exception';
-import { Balance, toBalance } from './costing';
+import { Balance, toBalance } from './balances';
 import { balanceKey, EngineLine, planDocument, touchedKeys } from './stock-engine.service';
 
 const WH_A = 'wh-a';
@@ -8,8 +7,7 @@ const WH_B = 'wh-b';
 const P = 'product-1';
 const Q = 'product-2';
 
-const bal = (quantity: string, totalValue: string): Balance =>
-  toBalance({ quantity, total_value: totalValue, avg_cost: new Decimal(totalValue).div(quantity).toFixed() });
+const bal = (quantity: string): Balance => toBalance({ quantity });
 
 const balances = (entries: [string, string, Balance][]) => new Map(entries.map(([p, l, b]) => [balanceKey(p, l), b]));
 
@@ -36,21 +34,19 @@ describe('planDocument', () => {
     seq = 0;
   });
 
-  it('costs a receipt line at its unit cost', () => {
-    const plan = planDocument([line({ productId: P, quantity: '4', unitCost: '12.5', to: { warehouseId: WH_A, locationId: 's1' } })], new Map());
+  it('adds a receipt line to the balance', () => {
+    const plan = planDocument([line({ productId: P, quantity: '4', to: { warehouseId: WH_A, locationId: 's1' } })], new Map());
     expect(plan.rows).toHaveLength(1);
     expect(plan.rows[0]).toMatchObject({ direction: 'IN' });
-    expect(plan.rows[0].valueChange.toFixed()).toBe('50');
+    expect(plan.rows[0].balanceAfter.toFixed()).toBe('4');
     expect(plan.totalQuantity.toFixed()).toBe('4');
-    expect(plan.totalValue.toFixed()).toBe('50');
   });
 
-  it('costs an issue at the moving average and refuses to go below zero', () => {
-    const start = balances([[P, 's1', bal('10', '125')]]);
+  it('takes an issue off the balance and refuses to go below zero', () => {
+    const start = balances([[P, 's1', bal('10')]]);
     const plan = planDocument([line({ productId: P, quantity: '4', from: { warehouseId: WH_A, locationId: 's1' } })], start);
-    expect(plan.rows[0].valueChange.toFixed()).toBe('-50');
-    expect(plan.lineUnitCost.get(1)!.toFixed()).toBe('12.5');
-    expect(plan.totalValue.toFixed()).toBe('50');
+    expect(plan.rows[0].balanceAfter.toFixed()).toBe('6');
+    expect(plan.totalQuantity.toFixed()).toBe('4');
 
     const details = insufficient(() =>
       planDocument([line({ productId: P, quantity: '11', from: { warehouseId: WH_A, locationId: 's1' }, lineNo: 3 })], start),
@@ -58,33 +54,27 @@ describe('planDocument', () => {
     expect(details.shortages).toEqual([{ lines: [2], productId: P, locationId: 's1', available: '10', requested: '11' }]);
   });
 
-  it('carries the source cost to the destination of a transfer line, OUT before IN', () => {
+  it('moves a transfer line out of the source and into the destination', () => {
     const start = balances([
-      [P, 's1', bal('10', '100')],
-      [P, 'd1', bal('10', '300')],
+      [P, 's1', bal('10')],
+      [P, 'd1', bal('10')],
     ]);
     const plan = planDocument(
       [line({ productId: P, quantity: '5', from: { warehouseId: WH_A, locationId: 's1' }, to: { warehouseId: WH_B, locationId: 'd1' } })],
       start,
     );
     // Sorted by location: d1 (IN, destination warehouse) before s1 (OUT, source warehouse).
-    expect(plan.rows.map((r) => [r.direction, r.side.warehouseId])).toEqual([
-      ['IN', WH_B],
-      ['OUT', WH_A],
+    expect(plan.rows.map((r) => [r.direction, r.side.warehouseId, r.balanceAfter.toFixed()])).toEqual([
+      ['IN', WH_B, '15'],
+      ['OUT', WH_A, '5'],
     ]);
-    const out = plan.rows.find((r) => r.direction === 'OUT')!;
-    const inn = plan.rows.find((r) => r.direction === 'IN')!;
-    expect(out.valueChange.toFixed()).toBe('-50');
-    expect(inn.unitCost.toFixed()).toBe('10');
-    expect(inn.valueChange.toFixed()).toBe('50');
-    // Document value counts the line once, at the value that left the source.
-    expect(plan.totalValue.toFixed()).toBe('50');
+    // The document quantity counts the line once.
     expect(plan.totalQuantity.toFixed()).toBe('5');
   });
 
-  it('gives the same transfer costs whatever the ledger posting order', () => {
+  it('tracks the running balance across lines of the same source', () => {
     // Line 1's destination sorts before its source; line 2 moves out of the same source after line 1.
-    const start = balances([[P, 'z-source', bal('10', '100')]]);
+    const start = balances([[P, 'z-source', bal('10')]]);
     const plan = planDocument(
       [
         line({ productId: P, quantity: '3', from: { warehouseId: WH_A, locationId: 'z-source' }, to: { warehouseId: WH_B, locationId: 'a-dest' } }),
@@ -92,9 +82,13 @@ describe('planDocument', () => {
       ],
       start,
     );
-    expect(plan.rows.map((r) => `${r.direction}:${r.side.locationId}`)).toEqual(['IN:a-dest', 'IN:b-dest', 'OUT:z-source', 'OUT:z-source']);
-    for (const row of plan.rows) expect(row.unitCost.toFixed()).toBe('10');
-    expect(plan.totalValue.toFixed()).toBe('50');
+    expect(plan.rows.map((r) => `${r.direction}:${r.side.locationId}:${r.balanceAfter.toFixed()}`)).toEqual([
+      'IN:a-dest:3',
+      'IN:b-dest:2',
+      'OUT:z-source:7',
+      'OUT:z-source:5',
+    ]);
+    expect(plan.totalQuantity.toFixed()).toBe('5');
   });
 
   it('refuses a transfer document whose source is also a destination', () => {
@@ -105,8 +99,8 @@ describe('planDocument', () => {
           line({ productId: P, quantity: '1', from: { warehouseId: WH_A, locationId: 's2' }, to: { warehouseId: WH_A, locationId: 's3' } }),
         ],
         balances([
-          [P, 's1', bal('5', '5')],
-          [P, 's2', bal('5', '5')],
+          [P, 's1', bal('5')],
+          [P, 's2', bal('5')],
         ]),
       ),
     ).toThrow(/both a source and a destination/);
@@ -119,49 +113,48 @@ describe('planDocument', () => {
         line({ productId: Q, quantity: '1', from: { warehouseId: WH_A, locationId: 's2' }, to: { warehouseId: WH_A, locationId: 's1' } }),
       ],
       balances([
-        [P, 's1', bal('1', '7')],
-        [Q, 's2', bal('1', '9')],
+        [P, 's1', bal('1')],
+        [Q, 's2', bal('1')],
       ]),
     );
-    expect(plan.totalValue.toFixed()).toBe('16');
+    expect(plan.totalQuantity.toFixed()).toBe('2');
   });
 
   it('reports a transfer shortage against the source before anything is posted', () => {
     const details = insufficient(() =>
       planDocument(
         [line({ productId: P, quantity: '3', from: { warehouseId: WH_A, locationId: 's1' }, to: { warehouseId: WH_B, locationId: 'd1' } })],
-        balances([[P, 's1', bal('2', '20')]]),
+        balances([[P, 's1', bal('2')]]),
       ),
     );
     expect(details.shortages[0]).toMatchObject({ locationId: 's1', available: '2', requested: '3' });
   });
 
   it('lets an adjustment-style document take out of and put into the same balance', () => {
-    // Count adjustment: one line found 2 more at the moving average, another wrote 5 off.
-    const start = balances([[P, 's1', bal('10', '100')]]);
+    // Count adjustment: one line wrote 5 off, another found 2 more.
+    const start = balances([[P, 's1', bal('10')]]);
     const plan = planDocument(
       [
         line({ productId: P, quantity: '5', from: { warehouseId: WH_A, locationId: 's1' } }),
-        line({ productId: P, quantity: '2', unitCost: '10', to: { warehouseId: WH_A, locationId: 's1' } }),
+        line({ productId: P, quantity: '2', to: { warehouseId: WH_A, locationId: 's1' } }),
       ],
       start,
     );
-    expect(plan.rows.map((r) => [r.lineNo, r.direction])).toEqual([
-      [1, 'OUT'],
-      [2, 'IN'],
+    expect(plan.rows.map((r) => [r.lineNo, r.direction, r.balanceAfter.toFixed()])).toEqual([
+      [1, 'OUT', '5'],
+      [2, 'IN', '7'],
     ]);
     expect(plan.totalQuantity.toFixed()).toBe('7');
-    expect(plan.totalValue.toFixed()).toBe('70');
   });
 
   it('posts rows in (product, location, line, OUT before IN) order', () => {
     const plan = planDocument(
       [
-        line({ productId: Q, quantity: '1', unitCost: '1', to: { warehouseId: WH_A, locationId: 's1' } }),
-        line({ productId: P, quantity: '1', unitCost: '1', to: { warehouseId: WH_A, locationId: 's2' } }),
+        line({ productId: Q, quantity: '1', to: { warehouseId: WH_A, locationId: 's1' } }),
+        line({ productId: P, quantity: '1', to: { warehouseId: WH_A, locationId: 's2' } }),
         line({ productId: P, quantity: '1', from: { warehouseId: WH_A, locationId: 's1' } }),
       ],
-      balances([[P, 's1', bal('1', '1')]]),
+      balances([[P, 's1', bal('1')]]),
     );
     expect(plan.rows.map((r) => `${r.productId}:${r.side.locationId}:${r.lineNo}`)).toEqual([`${P}:s1:3`, `${P}:s2:2`, `${Q}:s1:1`]);
   });

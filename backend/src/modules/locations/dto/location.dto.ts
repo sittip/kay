@@ -86,8 +86,6 @@ export class LocationStockLineDto {
   @ApiProperty({ enum: ['QUANTITY', 'SERIALIZED'], enumName: 'TrackingType' }) trackingType!: 'QUANTITY' | 'SERIALIZED';
   @ApiProperty({ type: UnitRefLiteDto }) unit!: UnitRefLiteDto;
   @ApiProperty() quantity!: string;
-  @ApiProperty() avgCost!: string;
-  @ApiProperty() totalValue!: string;
   @ApiProperty({ nullable: true, type: String, format: 'date-time' }) lastMovementAt!: string | null;
 }
 

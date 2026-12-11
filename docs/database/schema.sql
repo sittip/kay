@@ -9,7 +9,7 @@
 --
 -- Conventions
 --   * UUID primary keys (gen_random_uuid())
---   * NUMERIC(18,4) for quantities, NUMERIC(18,4) unit costs, NUMERIC(20,4) values
+--   * NUMERIC(18,4) for quantities (no prices or monetary values: see section 17)
 --   * timestamptz everywhere, snake_case names
 --   * Soft-disable via is_active; hard delete only for drafts
 --   * Ledger + audit logs are append-only (enforced by triggers)
@@ -1491,5 +1491,127 @@ CREATE INDEX idx_report_jobs_queue ON report_jobs (created_at) WHERE status = 'Q
 CREATE INDEX idx_report_jobs_expires ON report_jobs (expires_at);
 
 CREATE INDEX idx_ledger_posted_at ON stock_ledger (posted_at);
+
+-- =============================================================================
+-- 17. V3: NO FINANCIAL DATA (migration 0019)
+-- =============================================================================
+DROP VIEW v_stock_reconciliation;
+DROP VIEW v_product_stock_summary;
+
+-- Ledger keeps quantities only: lock the balance row, refuse negative stock, record the balance after.
+CREATE OR REPLACE FUNCTION fn_ledger_apply() RETURNS trigger
+LANGUAGE plpgsql AS $$
+DECLARE
+  b stock_balances%ROWTYPE;
+  loc_level location_level;
+  loc_active boolean;
+  new_qty numeric(18,4);
+BEGIN
+  SELECT level, is_active INTO loc_level, loc_active
+    FROM warehouse_locations WHERE id = NEW.location_id;
+  IF loc_level IS DISTINCT FROM 'SLOT' THEN
+    RAISE EXCEPTION 'Stock can only be stored in a SLOT location' USING ERRCODE = 'check_violation';
+  END IF;
+  IF NEW.direction = 'IN' AND NOT loc_active THEN
+    RAISE EXCEPTION 'Location is inactive' USING ERRCODE = 'check_violation', HINT = 'LOCATION_INACTIVE';
+  END IF;
+
+  -- Ensure row exists, then lock it (row-level lock, FOR UPDATE semantics).
+  INSERT INTO stock_balances(product_id, warehouse_id, location_id)
+  VALUES (NEW.product_id, NEW.warehouse_id, NEW.location_id)
+  ON CONFLICT (product_id, location_id) DO NOTHING;
+
+  SELECT * INTO b FROM stock_balances
+   WHERE product_id = NEW.product_id AND location_id = NEW.location_id
+   FOR UPDATE;
+
+  IF NEW.direction = 'IN' THEN
+    new_qty := b.quantity + NEW.quantity;
+  ELSE
+    IF b.quantity < NEW.quantity THEN
+      RAISE EXCEPTION 'Insufficient stock: product %, location %, on hand %, requested %',
+        NEW.product_id, NEW.location_id, b.quantity, NEW.quantity
+        USING ERRCODE = 'check_violation', HINT = 'INSUFFICIENT_STOCK';
+    END IF;
+    new_qty := b.quantity - NEW.quantity;
+  END IF;
+
+  NEW.balance_qty_after := new_qty;
+
+  UPDATE stock_balances
+     SET quantity = new_qty,
+         last_movement_at = NEW.posted_at,
+         version = version + 1,
+         updated_at = now()
+   WHERE id = b.id;
+  RETURN NEW;
+END $$;
+
+-- Posted lines: only returned_quantity may change.
+CREATE OR REPLACE FUNCTION fn_tx_item_guard_posted() RETURNS trigger
+LANGUAGE plpgsql AS $$
+DECLARE s transaction_status;
+BEGIN
+  SELECT status INTO s FROM stock_transactions
+   WHERE id = COALESCE(NEW.transaction_id, OLD.transaction_id);
+  IF s IS NULL OR s = 'DRAFT' THEN
+    RETURN COALESCE(NEW, OLD);
+  END IF;
+  IF TG_OP = 'UPDATE'
+     AND (to_jsonb(NEW) - 'returned_quantity') = (to_jsonb(OLD) - 'returned_quantity') THEN
+    RETURN NEW;
+  END IF;
+  RAISE EXCEPTION 'Items of a % transaction cannot be modified', s
+    USING ERRCODE = 'restrict_violation';
+END $$;
+
+ALTER TABLE products DROP CONSTRAINT chk_products_unit_price;
+ALTER TABLE products DROP COLUMN unit_price;
+ALTER TABLE departments DROP COLUMN cost_center;
+ALTER TABLE stock_transactions DROP COLUMN total_value;
+ALTER TABLE stock_transaction_items DROP CONSTRAINT chk_tx_item_cost;
+ALTER TABLE stock_transaction_items DROP COLUMN total_cost;
+ALTER TABLE stock_transaction_items DROP COLUMN unit_cost;
+ALTER TABLE stock_balances DROP CONSTRAINT chk_balance_value_non_negative;
+ALTER TABLE stock_balances DROP CONSTRAINT chk_balance_avg_cost;
+ALTER TABLE stock_balances DROP COLUMN avg_cost;
+ALTER TABLE stock_balances DROP COLUMN total_value;
+ALTER TABLE stock_ledger DROP CONSTRAINT chk_ledger_cost;
+ALTER TABLE stock_ledger DROP COLUMN unit_cost;
+ALTER TABLE stock_ledger DROP COLUMN value_change;
+ALTER TABLE stock_ledger DROP COLUMN balance_value_after;
+ALTER TABLE stock_ledger DROP COLUMN avg_cost_after;
+ALTER TABLE stock_count_items DROP COLUMN variance_value;
+ALTER TABLE stock_count_items DROP COLUMN unit_cost;
+ALTER TABLE assets DROP CONSTRAINT chk_asset_cost;
+ALTER TABLE assets DROP COLUMN purchase_cost;
+ALTER TABLE assets DROP COLUMN disposal_value;
+ALTER TABLE asset_repairs DROP CONSTRAINT chk_repair_cost;
+ALTER TABLE asset_repairs DROP COLUMN cost;
+
+-- Reconciliation compares quantities only (must always return 0 rows).
+CREATE VIEW v_stock_reconciliation AS
+SELECT b.product_id, b.location_id, b.quantity AS balance_qty,
+       COALESCE(l.ledger_qty, 0) AS ledger_qty
+  FROM stock_balances b
+  LEFT JOIN (
+    SELECT product_id, location_id, SUM(quantity_change) AS ledger_qty
+      FROM stock_ledger GROUP BY product_id, location_id
+  ) l ON l.product_id = b.product_id AND l.location_id = b.location_id
+ WHERE b.quantity <> COALESCE(l.ledger_qty, 0);
+
+CREATE VIEW v_product_stock_summary AS
+SELECT p.id AS product_id, p.sku, p.name, p.item_type, p.tracking_type, p.min_stock,
+       COALESCE(SUM(b.quantity), 0) AS total_quantity,
+       CASE WHEN COALESCE(SUM(b.quantity), 0) = 0 THEN 'OUT_OF_STOCK'
+            WHEN COALESCE(SUM(b.quantity), 0) <= p.min_stock THEN 'LOW_STOCK'
+            ELSE 'NORMAL' END AS stock_status
+  FROM products p
+  LEFT JOIN stock_balances b ON b.product_id = p.id
+ WHERE p.is_active
+ GROUP BY p.id;
+
+-- The costing method setting no longer applies.
+DELETE FROM system_settings WHERE key = 'stock.costing_method';
 
 COMMIT;

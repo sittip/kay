@@ -491,7 +491,6 @@ function DepartmentsTab({ search, showInactive, canManage, creating, setCreating
         return p ? pick(p.name, p.nameTh) : (d.parentCode ?? '—');
       },
     },
-    { key: 'cost', header: t('department.costCenter'), cell: (d) => d.costCenter ?? '—' },
     { key: 'users', header: t('department.users'), sortField: 'userCount', className: 'text-right tabular-nums', headerClassName: 'text-right', cell: (d) => d.userCount },
     { key: 'status', header: t('common.status'), cell: (d) => <StatusBadge active={d.isActive} /> },
   ];
@@ -541,5 +540,5 @@ function DepartmentsTab({ search, showInactive, canManage, creating, setCreating
   );
 }
 
-const searchDepartment = (d: Department) => `${d.code} ${d.name} ${d.nameTh ?? ''} ${d.costCenter ?? ''}`;
+const searchDepartment = (d: Department) => `${d.code} ${d.name} ${d.nameTh ?? ''}`;
 const DEPARTMENT_ACCESSORS = { code: (d: Department) => d.code, name: (d: Department) => d.nameTh ?? d.name, userCount: (d: Department) => d.userCount };

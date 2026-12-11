@@ -16,11 +16,11 @@ const INV_ADMIN = 'inventory.admin@example.com';
 const STAFF = 'staff.bkk@example.com';
 const VIEWER = 'viewer@example.com';
 
-const HEADER = ['sku*', 'barcode', 'name*', 'nameTh', 'categoryCode*', 'unitCode*', 'trackingType', 'isAsset', 'unitPrice', 'minStock', 'maxStock', 'supplierCode'];
+const HEADER = ['sku*', 'barcode', 'name*', 'nameTh', 'categoryCode*', 'unitCode*', 'trackingType', 'isAsset', 'minStock', 'maxStock', 'supplierCode'];
 
 function productRow(prefix: string, i: number): CellValue[] {
   const n = String(i).padStart(4, '0');
-  return [`${prefix}-${n}`, `99${prefix.length}${n}`.padEnd(13, '7'), `Item ${prefix} ${n}`, `สินค้า ${n}`, 'OS-STA', 'PCS', '', '', 12.5, 10, 100, 'SUP-OFF'];
+  return [`${prefix}-${n}`, `99${prefix.length}${n}`.padEnd(13, '7'), `Item ${prefix} ${n}`, `สินค้า ${n}`, 'OS-STA', 'PCS', '', '', 10, 100, 'SUP-OFF'];
 }
 
 function workbook(rows: CellValue[][], header: CellValue[] = HEADER): Buffer {
@@ -96,10 +96,10 @@ describe('HTTP: product Excel import / export', () => {
     expect(res.status).toBe(200);
     expect(res.body).toMatchObject({ dryRun: false, committed: true, toCreate: 1000, valid: true });
     expect(await count('IMP-%')).toBe(1000);
-    const p = await service.query<{ item_type: string; unit_price: string; min_stock: string; created_by: string | null }>(
-      `SELECT item_type, trim_scale(unit_price)::text AS unit_price, trim_scale(min_stock)::text AS min_stock, created_by FROM products WHERE sku = 'IMP-0500'`,
+    const p = await service.query<{ item_type: string; min_stock: string; created_by: string | null }>(
+      `SELECT item_type, trim_scale(min_stock)::text AS min_stock, created_by FROM products WHERE sku = 'IMP-0500'`,
     );
-    expect(p.rows[0]).toMatchObject({ item_type: 'OFFICE_SUPPLY', unit_price: '12.5', min_stock: '10' });
+    expect(p.rows[0]).toMatchObject({ item_type: 'OFFICE_SUPPLY', min_stock: '10' });
     expect(p.rows[0].created_by).toBeTruthy();
     const audit = await service.query<{ new_values: { created: string[] } }>(`SELECT new_values FROM audit_logs WHERE action = 'PRODUCT.IMPORT'`);
     expect(audit.rows).toHaveLength(1);
@@ -143,7 +143,7 @@ describe('HTTP: product Excel import / export', () => {
       ['NB-DELL-5440', '', 'Exists', '', 'IT-NB', 'UNIT'], // exists (create mode)
       ['E-6', '8850000000011', 'Barcode taken', '', 'OS-STA', 'PCS'], // barcode of NB-DELL-5440
       ['E-7', '', 'Asset', '', 'OS-STA', 'PCS', 'QUANTITY', 'Y'], // isAsset needs SERIALIZED
-      ['E-8', '', 'Bad numbers', '', 'OS-STA', 'PCS', '', '', 'abc', 1.5], // price + fractional min for PCS
+      ['E-8', '', 'Bad numbers', '', 'OS-STA', 'PCS', '', '', 'abc', 1.5], // bad min stock
       ['E-9', '', 'Bad tracking', '', 'OS-STA', 'PCS', 'LOTS', 'maybe'],
     ];
     const res = await upload(workbook(rows), '');
@@ -159,7 +159,7 @@ describe('HTTP: product Excel import / export', () => {
         '6:sku:DUPLICATE_SKU',
         '7:barcode:DUPLICATE_BARCODE',
         '8:isAsset:BUSINESS_RULE',
-        '9:unitPrice:INVALID_VALUE',
+        '9:minStock:INVALID_VALUE',
         '10:trackingType:INVALID_VALUE',
         '10:isAsset:INVALID_VALUE',
       ]),

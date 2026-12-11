@@ -1,5 +1,8 @@
 # 06 — UI/UX Wireframes
 
+> **V3**: ภาพร่างด้านล่างทำก่อน V3 — ช่อง/คอลัมน์ราคา ต้นทุน และมูลค่า (฿) ถูกตัดออกจากระบบแล้ว
+> (ดู `docs/12-v3-change-spec.md`) หน้าจริงแสดงเฉพาะจำนวน
+
 ## 1. Design System
 
 | Token | ค่า | ใช้กับ |
@@ -20,7 +23,7 @@
 - **Spacing / รูปทรง**: 4px grid; การ์ด radius 12px (`rounded-xl`), dialog 16px; เงา `shadow-card` (เส้นบาง + เงานุ่ม) และ `shadow-raised` เมื่อ hover/เมนูลอย
 - **Sidebar**: gradient Navy 900 → 950, เมนู active = พื้นขาวโปร่ง 9% + แถบซ้าย Navy 300; โลโก้ `BrandMark` (SVG กล่องไอโซเมตริก)
 - **Header**: breadcrumb หมวด › เมนู (คำนวณจาก `activeNav()` ใน `nav.ts`), เมนูผู้ใช้ avatar gradient
-- **KPI tile**: ไอคอนในกรอบสีอ่อนแยกตามความหมาย (มูลค่า = เขียว, จำนวน = navy, สินค้า = ฟ้า, ทรัพย์สิน = ม่วง, ใกล้หมด = เหลือง) ตัวเลข 24px
+- **KPI tile**: ไอคอนในกรอบสีอ่อนแยกตามความหมาย (จำนวน = navy, สินค้า = ฟ้า, ทรัพย์สิน = ม่วง, ใกล้หมด = เหลือง) ตัวเลข 24px
 - **Motion**: transition 150ms เฉพาะสี/เงา; เคารพ `prefers-reduced-motion`
 - **Density**: ตาราง row 44px (compact 36px สลับได้)
 - **Breakpoints**: `sm 640` มือถือ (sidebar → drawer, ตาราง → card list) · `md 768` แท็บเล็ต (sidebar ย่อเป็น icon) · `lg 1024+` เดสก์ท็อป

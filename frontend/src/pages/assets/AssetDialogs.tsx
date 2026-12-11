@@ -27,8 +27,7 @@ import { Checkbox, Input, Select, Textarea } from '@/components/ui/input';
 import { FormField } from '@/components/ui/label';
 import { useI18n } from '@/i18n/I18nProvider';
 import { toastError } from '@/lib/errors';
-import { formatMoney } from '@/lib/number';
-import { conditionsFor, isMoney, statusAfterRepair } from './asset-ui';
+import { conditionsFor, statusAfterRepair } from './asset-ui';
 
 type Errors = Record<string, string>;
 
@@ -237,23 +236,17 @@ export function SendRepairDialog({ asset, open, onOpenChange }: DialogProps) {
 }
 
 export function CompleteRepairDialog({ repair, open, onOpenChange }: { repair: Repair; open: boolean; onOpenChange: (open: boolean) => void }) {
-  const { t, locale } = useI18n();
+  const { t } = useI18n();
   const complete = useCompleteRepair();
   const { error, setError, handle } = useSubmitError();
   const [condition, setCondition] = useState<AssetCondition>('GOOD');
-  const [cost, setCost] = useState('');
   const [result, setResult] = useState('');
-  const [errors, setErrors] = useState<Errors>({});
   const after = statusAfterRepair(condition);
 
   const submit = () => {
-    const next: Errors = {};
-    if (!isMoney(cost)) next.cost = t('validation.decimal');
-    setErrors(next);
     setError(null);
-    if (Object.keys(next).length) return;
     complete.mutate(
-      { repairId: repair.id, body: { conditionAfter: condition, cost: cost.trim() || '0', result: result.trim() || null } },
+      { repairId: repair.id, body: { conditionAfter: condition, result: result.trim() || null } },
       {
         onSuccess: () => {
           toast.success(t('repair.completed', { no: repair.repairNo }));
@@ -283,9 +276,6 @@ export function CompleteRepairDialog({ repair, open, onOpenChange }: { repair: R
             </option>
           ))}
         </Select>
-      </FormField>
-      <FormField id="repair-cost" label={t('repair.cost')} error={errors.cost} hint={cost && isMoney(cost) ? formatMoney(cost || '0', locale) : undefined}>
-        <Input id="repair-cost" inputMode="decimal" value={cost} onChange={(e) => setCost(e.target.value)} aria-invalid={!!errors.cost} placeholder="0.00" />
       </FormField>
       <FormField id="repair-result" label={t('repair.result')}>
         <Textarea id="repair-result" rows={3} value={result} onChange={(e) => setResult(e.target.value)} maxLength={1000} />
@@ -398,27 +388,25 @@ export function StatusDialog({ asset, target, open, onOpenChange }: DialogProps 
 // --------------------------------------------------------------------------------------------- dispose
 
 export function DisposeDialog({ asset, open, onOpenChange }: DialogProps) {
-  const { t, locale } = useI18n();
+  const { t } = useI18n();
   const dispose = useDisposeAsset(asset.id);
   const { error, setError, handle } = useSubmitError();
   // One key per dialog: a retry after a timeout replays the same disposal instead of failing.
   const [key] = useState(newIdempotencyKey);
   const [method, setMethod] = useState<DisposalMethod>('SCRAPPED');
-  const [value, setValue] = useState('');
   const [reason, setReason] = useState('');
   const [confirm, setConfirm] = useState('');
   const [errors, setErrors] = useState<Errors>({});
 
   const submit = () => {
     const next: Errors = {};
-    if (!isMoney(value)) next.value = t('validation.decimal');
     if (reason.trim().length < 3) next.reason = t('asset.minChars', { count: 3 });
     if (confirm.trim().toUpperCase() !== asset.assetCode.toUpperCase()) next.confirm = t('asset.disposeConfirmMismatch');
     setErrors(next);
     setError(null);
     if (Object.keys(next).length) return;
     dispose.mutate(
-      { key, body: { method, value: value.trim() || undefined, reason: reason.trim() } },
+      { key, body: { method, reason: reason.trim() } },
       {
         onSuccess: (res) => {
           toast.success(t('asset.disposed', { no: res.transactionNo }));
@@ -434,27 +422,22 @@ export function DisposeDialog({ asset, open, onOpenChange }: DialogProps) {
       open={open}
       onOpenChange={onOpenChange}
       title={t('asset.dispose')}
-      description={t('asset.disposeHint', { cost: formatMoney(asset.purchaseCost, locale) })}
+      description={t('asset.disposeHint')}
       error={error}
       pending={dispose.isPending}
       submitLabel={t('asset.disposeSubmit')}
       destructive
       onSubmit={submit}
     >
-      <div className="grid gap-4 sm:grid-cols-2">
-        <FormField id="dispose-method" label={t('asset.disposalMethod')} required>
-          <Select id="dispose-method" value={method} onChange={(e) => setMethod(e.target.value as DisposalMethod)}>
-            {DISPOSAL_METHODS.map((m) => (
-              <option key={m} value={m}>
-                {t(`disposal.${m}`)}
-              </option>
-            ))}
-          </Select>
-        </FormField>
-        <FormField id="dispose-value" label={t('asset.disposalValue')} error={errors.value}>
-          <Input id="dispose-value" inputMode="decimal" value={value} onChange={(e) => setValue(e.target.value)} aria-invalid={!!errors.value} placeholder="0.00" />
-        </FormField>
-      </div>
+      <FormField id="dispose-method" label={t('asset.disposalMethod')} required>
+        <Select id="dispose-method" value={method} onChange={(e) => setMethod(e.target.value as DisposalMethod)}>
+          {DISPOSAL_METHODS.map((m) => (
+            <option key={m} value={m}>
+              {t(`disposal.${m}`)}
+            </option>
+          ))}
+        </Select>
+      </FormField>
       <FormField id="dispose-reason" label={t('asset.reason')} error={errors.reason} required>
         <Textarea id="dispose-reason" rows={2} value={reason} onChange={(e) => setReason(e.target.value)} aria-invalid={!!errors.reason} maxLength={500} />
       </FormField>

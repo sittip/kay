@@ -137,7 +137,7 @@ sequenceDiagram
   API->>DB: INSERT TRF-… header + items → POSTED
   loop ต่อบรรทัด
     API->>DB: ledger OUT (ต้นทาง, avg cost ต้นทาง)
-    API->>DB: ledger IN (ปลายทาง, unit_cost = cost ที่ออกจากต้นทาง)
+    API->>DB: ledger IN (ปลายทาง, จำนวนเดียวกัน)
   end
   API->>DB: asset: warehouse_id/location_id ใหม่ + asset_history TRANSFERRED
   API->>DB: audit · COMMIT
@@ -145,7 +145,7 @@ sequenceDiagram
 ถ้าบรรทัดใดล้มเหลว ทั้งเอกสาร ROLLBACK — ไม่มีสถานะต้นทางถูกตัดแต่ปลายทางไม่ได้รับ (integration test บังคับให้ ledger แถวสุดท้ายล้ม แล้วตรวจว่ายอด/เอกสาร/asset ไม่เปลี่ยน)
 
 - โอน A→B และ B→A พร้อมกัน: ทุกคำขอล็อกในลำดับ (product, location) เดียวกัน จึงไม่เกิด deadlock (ทดสอบ 30 คำขอพร้อมกัน ไม่มี retry 40P01)
-- ในเอกสารที่มีบรรทัดโอน (product, slot) เป็นทั้งต้นทางและปลายทางไม่ได้ — ต้นทุนฝั่งปลายทางจึงคำนวณได้แน่นอนไม่ขึ้นกับลำดับ
+- ในเอกสารที่มีบรรทัดโอน (product, slot) เป็นทั้งต้นทางและปลายทางไม่ได้ — ผลลัพธ์จึงไม่ขึ้นกับลำดับการโพสต์
 - UI `/transfers`: เลือกคลังต้นทาง/ปลายทาง, slot ต้นทาง (แสดงยอดคงเหลือ) หรือ asset, slot ปลายทาง
 
 ## 5.5 Stock Return (รับคืน เชื่อมรายการเบิกเดิม) ✅ (Phase 8)
@@ -179,7 +179,7 @@ flowchart TD
 1. ผู้มีสิทธิ์ `stock.adjust.create` + `can_adjust` ของคลังเลือกสินค้า/slot (หรือ asset)
 2. กรอก **ยอดใหม่** + reason code + เหตุผล (บังคับ); UI ส่งยอดที่ผู้ใช้เห็นเป็น `expectedQuantity`
 3. Server: BEGIN → lock balance → อ่าน `qty_before` (ไม่ตรง `expectedQuantity` ⇒ `409 BALANCE_CHANGED` ให้ผู้ใช้ตัดสินใหม่) → `diff = new − before`
-   - diff > 0 → ledger IN @ `unitCost` ที่ระบุ / avg cost ของ slot / ต้นทุนรับเข้าล่าสุด
+   - diff > 0 → ledger IN ตามผลต่าง
    - diff < 0 → ledger OUT
    - diff = 0 → ปฏิเสธ (ไม่มีอะไรเปลี่ยน)
 4. INSERT `stock_adjustments` (before/after/difference/reason), asset → LOST/IN_STOCK ตามกรณี
@@ -213,7 +213,7 @@ flowchart LR
 
 1. SA/IA เปิดเอกสาร → "ยกเลิกด้วย Reversal" + เหตุผล
 2. BEGIN → lock header เดิม `FOR UPDATE` → ต้องเป็น POSTED และยังไม่มี reversal (`reversal_of_id UNIQUE`)
-3. สร้างเอกสาร REVERSAL (REV-…) ที่ ledger กลับทิศทุกแถวด้วย unit_cost เดิม
+3. สร้างเอกสาร REVERSAL (REV-…) ที่ ledger กลับทิศทุกแถวด้วยจำนวนเดิม
    - ย้อน STOCK_IN: ตัดออก → ถ้าของถูกเบิกไปแล้ว ยอดไม่พอ ⇒ 409 (ต้องคืนก่อน)
    - ย้อน STOCK_OUT ที่มี asset: asset ต้องยังถือโดยผู้เบิก → ปิด assignment, กลับ IN_STOCK
    - ย้อน STOCK_OUT ที่มีการคืนแล้ว ⇒ `409 REVERSAL_NOT_ALLOWED (HAS_RETURNS)` ต้องย้อน RETURN ก่อน

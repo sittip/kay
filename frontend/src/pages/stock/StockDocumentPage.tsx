@@ -18,7 +18,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { useI18n } from '@/i18n/I18nProvider';
 import { formatDate, formatDateTime } from '@/lib/date';
 import { toastError } from '@/lib/errors';
-import { formatMoney, formatQty } from '@/lib/number';
+import { formatQty } from '@/lib/number';
 import { labelsHref } from '../assets/asset-ui';
 import { DocumentStatusBadge, DocumentTypeBadge } from './StockComponents';
 import { todayBangkok } from './stock-form';
@@ -109,8 +109,6 @@ export function DocumentLinesTable({ doc }: { doc: StockDocumentDetail }) {
           <TableHead>{t('stock.slotMove')}</TableHead>
           <TableHead>{t('stock.serialOrAsset')}</TableHead>
           <TableHead className="text-right">{t('stock.quantity')}</TableHead>
-          <TableHead className="text-right">{t('stock.unitCost')}</TableHead>
-          <TableHead className="text-right">{t('stock.lineTotal')}</TableHead>
         </TableRow>
       </TableHeader>
       <TableBody>
@@ -152,8 +150,6 @@ export function DocumentLinesTable({ doc }: { doc: StockDocumentDetail }) {
             <TableCell className="text-right tabular-nums whitespace-nowrap">
               {formatQty(i.quantity, locale)} <span className="text-xs text-muted-foreground">{pick(i.unitName, null) || i.unitCode}</span>
             </TableCell>
-            <TableCell className="text-right tabular-nums">{formatMoney(i.unitCost, locale)}</TableCell>
-            <TableCell className="text-right tabular-nums">{formatMoney(i.totalCost, locale)}</TableCell>
           </TableRow>
         ))}
         <TableRow className="font-medium">
@@ -161,8 +157,6 @@ export function DocumentLinesTable({ doc }: { doc: StockDocumentDetail }) {
             {t('stock.total')}
           </TableCell>
           <TableCell className="text-right tabular-nums">{formatQty(doc.totalQuantity, locale)}</TableCell>
-          <TableCell />
-          <TableCell className="text-right tabular-nums">{formatMoney(doc.totalValue, locale)}</TableCell>
         </TableRow>
       </TableBody>
     </Table>

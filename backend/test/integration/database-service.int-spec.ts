@@ -32,9 +32,8 @@ async function issue(client: TxClient, ctx: IssueContext, quantity: string): Pro
   ]);
   await client.query(
     `INSERT INTO stock_ledger(transaction_id, transaction_item_id, transaction_type, direction, product_id, warehouse_id,
-                              location_id, quantity, unit_cost, value_change, balance_qty_after, balance_value_after,
-                              avg_cost_after, created_by)
-     VALUES ($1, $2, 'STOCK_OUT', 'OUT', $3, $4, $5, $6, 0, 0, 0, 0, 0, $7)`,
+                              location_id, quantity, balance_qty_after, created_by)
+     VALUES ($1, $2, 'STOCK_OUT', 'OUT', $3, $4, $5, $6, 0, $7)`,
     [tx[0].id, item[0].id, ctx.productId, ctx.warehouseId, ctx.locationId, quantity, ctx.requesterId],
   );
   return tx[0].transaction_no;

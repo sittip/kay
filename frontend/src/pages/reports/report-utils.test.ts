@@ -30,10 +30,9 @@ describe('exportRoute', () => {
 describe('cellText', () => {
   it('formats numbers by column type', () => {
     expect(cellText('qty', 'qty', '1500.5000', 'en', label)).toBe('1,500.5');
-    expect(cellText('value', 'money', '2210', 'en', label)).toBe('2,210.00');
     expect(cellText('n', 'int', 12345, 'en', label)).toBe('12,345');
     expect(cellText('share', 'percent', '12.3456', 'en', label)).toBe('12.35%');
-    expect(isNumericType('money')).toBe(true);
+    expect(isNumericType('int')).toBe(true);
     expect(isNumericType('code')).toBe(false);
   });
 

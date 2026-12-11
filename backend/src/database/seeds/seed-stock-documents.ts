@@ -79,13 +79,13 @@ async function insertHeader(
   return { id: rows[0].id, transactionNo: rows[0].transaction_no };
 }
 
-async function postHeader(client: TxClient, txId: string, date: string, postedBy: string, totalQty: Decimal, totalValue: Decimal): Promise<void> {
+async function postHeader(client: TxClient, txId: string, date: string, postedBy: string, totalQty: Decimal): Promise<void> {
   await client.query(
     `UPDATE stock_transactions
         SET status = 'POSTED', posted_at = ${POSTED_AT_SQL.replace('$1', '$2')}, posted_by = $3,
-            total_quantity = $4, total_value = $5, updated_by = $3
+            total_quantity = $4, updated_by = $3
       WHERE id = $1 AND status = 'DRAFT'`,
-    [txId, date, postedBy, totalQty.toFixed(4), totalValue.toFixed(4)],
+    [txId, date, postedBy, totalQty.toFixed(4)],
   );
 }
 
@@ -101,18 +101,16 @@ async function insertLedger(
     locationId: string;
     assetId: string | null;
     quantity: string;
-    unitCost: string;
     date: string;
     createdBy: string;
   },
 ): Promise<void> {
-  // value_change / balance_*_after / avg_cost_after are computed by trigger fn_ledger_apply().
+  // balance_qty_after is computed by trigger fn_ledger_apply().
   await client.query(
     `INSERT INTO stock_ledger(transaction_id, transaction_item_id, transaction_type, direction, product_id, warehouse_id,
-                              location_id, asset_id, quantity, unit_cost, value_change, balance_qty_after,
-                              balance_value_after, avg_cost_after, posted_at, created_by)
-     VALUES ($2, $3, $4, $5, $6, $7, $8, $9, $10, $11, 0, 0, 0, 0, ${POSTED_AT_SQL}, $12)`,
-    [row.date, row.txId, row.itemId, row.type, row.direction, row.productId, row.warehouseId, row.locationId, row.assetId, row.quantity, row.unitCost, row.createdBy],
+                              location_id, asset_id, quantity, balance_qty_after, posted_at, created_by)
+     VALUES ($2, $3, $4, $5, $6, $7, $8, $9, $10, 0, ${POSTED_AT_SQL}, $11)`,
+    [row.date, row.txId, row.itemId, row.type, row.direction, row.productId, row.warehouseId, row.locationId, row.assetId, row.quantity, row.createdBy],
   );
 }
 
@@ -144,7 +142,6 @@ export async function postSeedStockIn(client: TxClient, ids: MasterDataIds, doc:
   const assetIds: { assetId: string; locationId: string }[] = [];
   let lineNo = 0;
   let totalQty = new Decimal(0);
-  let totalValue = new Decimal(0);
 
   for (const line of doc.lines) {
     const product = await productInfo(client, ids, line.sku);
@@ -152,7 +149,6 @@ export async function postSeedStockIn(client: TxClient, ids: MasterDataIds, doc:
     assertQuantity(line.sku, qty, product);
     const locationId = requireId(ids.locations, locationKey(doc.warehouseCode, line.slot), 'location');
     totalQty = totalQty.plus(qty);
-    totalValue = totalValue.plus(qty.times(line.unitCost));
 
     if (product.tracking_type === 'SERIALIZED') {
       const serials = line.serials ?? [];
@@ -162,37 +158,37 @@ export async function postSeedStockIn(client: TxClient, ids: MasterDataIds, doc:
       for (const serial of serials) {
         const { rows: assetRows } = await client.query<{ id: string }>(
           `INSERT INTO assets(asset_code, product_id, serial_number, qr_code, status, condition, warehouse_id, location_id,
-                              supplier_id, receipt_transaction_id, purchase_date, purchase_cost,
+                              supplier_id, receipt_transaction_id, purchase_date,
                               warranty_start, warranty_end, created_by, updated_by)
-           SELECT c.code, p.id, $2, 'AST:' || c.code, 'IN_STOCK', 'NEW', $3, $4, $5, $6, $7::date, $8,
+           SELECT c.code, p.id, $2, 'AST:' || c.code, 'IN_STOCK', 'NEW', $3, $4, $5, $6, $7::date,
                   $7::date, CASE WHEN p.warranty_months IS NULL THEN NULL
                                  ELSE ($7::date + make_interval(months => p.warranty_months))::date END,
-                  $9, $9
+                  $8, $8
              FROM products p, (SELECT fn_next_document_no('AST', '') AS code) c
             WHERE p.id = $1
            RETURNING id`,
-          [product.id, serial, warehouseId, locationId, requireId(ids.suppliers, doc.supplierCode, 'supplier'), header.id, doc.transactionDate, line.unitCost, actor],
+          [product.id, serial, warehouseId, locationId, requireId(ids.suppliers, doc.supplierCode, 'supplier'), header.id, doc.transactionDate, actor],
         );
         const assetId = assetRows[0].id;
         assetIds.push({ assetId, locationId });
         const { rows: itemRows } = await client.query<{ id: string }>(
-          `INSERT INTO stock_transaction_items(transaction_id, line_no, product_id, asset_id, serial_number, to_location_id, quantity, unit_cost)
-           VALUES ($1, $2, $3, $4, $5, $6, 1, $7) RETURNING id`,
-          [header.id, ++lineNo, product.id, assetId, serial, locationId, line.unitCost],
+          `INSERT INTO stock_transaction_items(transaction_id, line_no, product_id, asset_id, serial_number, to_location_id, quantity)
+           VALUES ($1, $2, $3, $4, $5, $6, 1) RETURNING id`,
+          [header.id, ++lineNo, product.id, assetId, serial, locationId],
         );
-        ledgerRows.push({ txId: header.id, itemId: itemRows[0].id, type: 'STOCK_IN', direction: 'IN', productId: product.id, warehouseId, locationId, assetId, quantity: '1', unitCost: line.unitCost, date: doc.transactionDate, createdBy: actor });
+        ledgerRows.push({ txId: header.id, itemId: itemRows[0].id, type: 'STOCK_IN', direction: 'IN', productId: product.id, warehouseId, locationId, assetId, quantity: '1', date: doc.transactionDate, createdBy: actor });
       }
     } else {
       const { rows: itemRows } = await client.query<{ id: string }>(
-        `INSERT INTO stock_transaction_items(transaction_id, line_no, product_id, to_location_id, quantity, unit_cost)
-         VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`,
-        [header.id, ++lineNo, product.id, locationId, qty.toFixed(4), line.unitCost],
+        `INSERT INTO stock_transaction_items(transaction_id, line_no, product_id, to_location_id, quantity)
+         VALUES ($1, $2, $3, $4, $5) RETURNING id`,
+        [header.id, ++lineNo, product.id, locationId, qty.toFixed(4)],
       );
-      ledgerRows.push({ txId: header.id, itemId: itemRows[0].id, type: 'STOCK_IN', direction: 'IN', productId: product.id, warehouseId, locationId, assetId: null, quantity: qty.toFixed(4), unitCost: line.unitCost, date: doc.transactionDate, createdBy: actor });
+      ledgerRows.push({ txId: header.id, itemId: itemRows[0].id, type: 'STOCK_IN', direction: 'IN', productId: product.id, warehouseId, locationId, assetId: null, quantity: qty.toFixed(4), date: doc.transactionDate, createdBy: actor });
     }
   }
 
-  await postHeader(client, header.id, doc.transactionDate, actor, totalQty, totalValue);
+  await postHeader(client, header.id, doc.transactionDate, actor, totalQty);
   for (const row of ledgerRows) await insertLedger(client, row);
   for (const a of assetIds) {
     await client.query(
@@ -206,7 +202,6 @@ export async function postSeedStockIn(client: TxClient, ids: MasterDataIds, doc:
     transactionNo: header.transactionNo,
     lines: lineNo,
     totalQuantity: totalQty.toFixed(4),
-    totalValue: totalValue.toFixed(4),
   });
   return header.transactionNo;
 }
@@ -236,7 +231,6 @@ export async function postSeedStockOut(client: TxClient, ids: MasterDataIds, doc
   const assigned: { assetId: string; locationId: string; itemId: string }[] = [];
   let lineNo = 0;
   let totalQty = new Decimal(0);
-  let totalValue = new Decimal(0);
 
   for (const line of doc.lines) {
     const product = await productInfo(client, ids, line.sku);
@@ -264,29 +258,27 @@ export async function postSeedStockOut(client: TxClient, ids: MasterDataIds, doc
       assertQuantity(line.sku, qty, product);
     }
 
-    // Lock the balance row and take the current average cost (same as the Stock Engine).
-    const { rows: balRows } = await client.query<{ quantity: string; avg_cost: string }>(
-      'SELECT quantity, avg_cost FROM stock_balances WHERE product_id = $1 AND location_id = $2 FOR UPDATE',
+    // Lock the balance row (same as the Stock Engine).
+    const { rows: balRows } = await client.query<{ quantity: string }>(
+      'SELECT quantity FROM stock_balances WHERE product_id = $1 AND location_id = $2 FOR UPDATE',
       [product.id, locationId],
     );
     const available = new Decimal(balRows[0]?.quantity ?? 0);
     if (available.lt(qty)) {
       throw new Error(`${line.sku}: insufficient stock (${available.toString()} < ${qty.toString()})`);
     }
-    const unitCost = balRows[0].avg_cost;
 
     const { rows: itemRows } = await client.query<{ id: string }>(
-      `INSERT INTO stock_transaction_items(transaction_id, line_no, product_id, asset_id, serial_number, from_location_id, quantity, unit_cost)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id`,
-      [header.id, ++lineNo, product.id, assetId, line.serial ?? null, locationId, qty.toFixed(4), unitCost],
+      `INSERT INTO stock_transaction_items(transaction_id, line_no, product_id, asset_id, serial_number, from_location_id, quantity)
+       VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id`,
+      [header.id, ++lineNo, product.id, assetId, line.serial ?? null, locationId, qty.toFixed(4)],
     );
     totalQty = totalQty.plus(qty);
-    totalValue = totalValue.plus(qty.times(unitCost));
-    ledgerRows.push({ txId: header.id, itemId: itemRows[0].id, type: 'STOCK_OUT', direction: 'OUT', productId: product.id, warehouseId, locationId, assetId, quantity: qty.toFixed(4), unitCost, date: doc.transactionDate, createdBy: issuedBy });
+    ledgerRows.push({ txId: header.id, itemId: itemRows[0].id, type: 'STOCK_OUT', direction: 'OUT', productId: product.id, warehouseId, locationId, assetId, quantity: qty.toFixed(4), date: doc.transactionDate, createdBy: issuedBy });
     if (assetId) assigned.push({ assetId, locationId, itemId: itemRows[0].id });
   }
 
-  await postHeader(client, header.id, doc.transactionDate, issuedBy, totalQty, totalValue);
+  await postHeader(client, header.id, doc.transactionDate, issuedBy, totalQty);
   for (const row of ledgerRows) await insertLedger(client, row);
 
   for (const a of assigned) {
@@ -317,7 +309,6 @@ export async function postSeedStockOut(client: TxClient, ids: MasterDataIds, doc
     purpose: doc.purpose,
     lines: lineNo,
     totalQuantity: totalQty.toFixed(4),
-    totalValue: totalValue.toFixed(4),
   });
   return header.transactionNo;
 }

@@ -20,7 +20,7 @@ import {
 } from './movement-form';
 import type { ProductLite } from './stock-form';
 
-const mouse: ProductLite = { id: 'p-mouse', sku: 'ACC-MOUSE', name: 'Mouse', nameTh: null, trackingType: 'QUANTITY', unitName: 'pcs', unitNameTh: null, allowDecimal: false, unitPrice: '0' };
+const mouse: ProductLite = { id: 'p-mouse', sku: 'ACC-MOUSE', name: 'Mouse', nameTh: null, trackingType: 'QUANTITY', unitName: 'pcs', unitNameTh: null, allowDecimal: false };
 const cable: ProductLite = { ...mouse, id: 'p-cable', sku: 'SP-LAN', allowDecimal: true };
 const notebook: ProductLite = { ...mouse, id: 'p-nb', sku: 'NB', trackingType: 'SERIALIZED' };
 
@@ -114,7 +114,6 @@ const returnable = (patch: Partial<ReturnableItem>): ReturnableItem => ({
   quantity: '5',
   returnedQuantity: '2',
   remainingQuantity: '3',
-  unitCost: '10',
   expectedReturnAt: null,
   ...patch,
 });
@@ -181,11 +180,11 @@ describe('adjustment form', () => {
 
   it('sends the quantity it saw as expectedQuantity', () => {
     const body = buildAdjustmentBody({ warehouseId: 'w1', transactionDate: '', referenceDocNo: '', remarks: '' }, [
-      aline({ product: mouse, locationId: 's1', currentQuantity: '4', newQuantity: '6', unitCost: '12' }),
+      aline({ product: mouse, locationId: 's1', currentQuantity: '4', newQuantity: '6' }),
       aline({ product: notebook, assetId: 'a1', newQuantity: '0', reasonCode: 'LOST', reason: 'gone' }),
     ]);
     expect(body.lines).toEqual([
-      { productId: 'p-mouse', newQuantity: '6', reasonCode: 'DATA_CORRECTION', reason: 'recount', locationId: 's1', expectedQuantity: '4', unitCost: '12' },
+      { productId: 'p-mouse', newQuantity: '6', reasonCode: 'DATA_CORRECTION', reason: 'recount', locationId: 's1', expectedQuantity: '4' },
       { productId: 'p-nb', newQuantity: '0', reasonCode: 'LOST', reason: 'gone', assetId: 'a1' },
     ]);
   });

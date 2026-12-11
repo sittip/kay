@@ -5,16 +5,15 @@ export interface DepartmentSeed {
   code: string;
   name: string;
   nameTh: string;
-  costCenter: string;
 }
 
 export const DEPARTMENTS: readonly DepartmentSeed[] = [
-  { code: 'IT', name: 'Information Technology', nameTh: 'เทคโนโลยีสารสนเทศ', costCenter: 'CC-100' },
-  { code: 'FIN', name: 'Finance & Accounting', nameTh: 'การเงินและบัญชี', costCenter: 'CC-200' },
-  { code: 'HR', name: 'Human Resources', nameTh: 'ทรัพยากรบุคคล', costCenter: 'CC-300' },
-  { code: 'OPS', name: 'Operations', nameTh: 'ปฏิบัติการ', costCenter: 'CC-400' },
-  { code: 'MNT', name: 'Maintenance', nameTh: 'ซ่อมบำรุง', costCenter: 'CC-500' },
-  { code: 'ADM', name: 'Administration', nameTh: 'ธุรการ', costCenter: 'CC-600' },
+  { code: 'IT', name: 'Information Technology', nameTh: 'เทคโนโลยีสารสนเทศ' },
+  { code: 'FIN', name: 'Finance & Accounting', nameTh: 'การเงินและบัญชี' },
+  { code: 'HR', name: 'Human Resources', nameTh: 'ทรัพยากรบุคคล' },
+  { code: 'OPS', name: 'Operations', nameTh: 'ปฏิบัติการ' },
+  { code: 'MNT', name: 'Maintenance', nameTh: 'ซ่อมบำรุง' },
+  { code: 'ADM', name: 'Administration', nameTh: 'ธุรการ' },
 ];
 
 export interface UnitSeed {

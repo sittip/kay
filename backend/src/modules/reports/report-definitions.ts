@@ -1,11 +1,11 @@
 // File: backend/src/modules/reports/report-definitions.ts
-// The 10 standard reports. Each definition declares its columns (th/en headers, type, relative width,
+// The standard reports (quantities only: the system holds no prices or values). Each definition declares its columns (th/en headers, type, relative width,
 // totals) and the filters it understands, and builds one SQL statement (no ORDER BY / LIMIT) that the
 // ReportsService wraps for paging, counting, totals and file export.
 //
 // Date semantics (docs/04 §2.11):
 //   * document reports (stock-in, stock-out, employee-issues) filter on the document date (transaction_date);
-//   * ledger reports (stock-movement, stock-balance / stock-valuation as of a date) use the posting time
+//   * ledger reports (stock-movement, stock-balance / stock-summary as of a date) use the posting time
 //     (posted_at, Bangkok day) and the ledger order (entry_no), so balances agree with the ledger.
 // Only POSTED documents are reported; a reversed document is excluded together with its reversal.
 import type { Locale } from '../../common/i18n/locale';
@@ -22,7 +22,7 @@ export const REPORT_KEYS = [
   'warehouses',
   'slots',
   'low-stock',
-  'stock-valuation',
+  'stock-summary',
 ] as const;
 export type ReportKey = (typeof REPORT_KEYS)[number];
 
@@ -69,7 +69,7 @@ export interface ReportFilters {
   outstandingOnly?: boolean;
 }
 
-export type ColumnType = 'text' | 'code' | 'int' | 'qty' | 'money' | 'cost' | 'percent' | 'date' | 'datetime';
+export type ColumnType = 'text' | 'code' | 'int' | 'qty' | 'percent' | 'date' | 'datetime';
 
 export interface ReportColumn {
   key: string;
@@ -113,8 +113,6 @@ export interface ReportDefinition {
 const col = (key: string, th: string, en: string, type: ColumnType, width: number, total = false): ReportColumn => ({ key, th, en, type, width, total });
 
 const qtyText = (expr: string) => `trim_scale(${expr})::text`;
-const money = (expr: string) => `round(${expr}, 2)::text`;
-const cost = (expr: string) => `round(${expr}, 4)::text`;
 
 /** WHERE builder over a SqlParams collector. */
 class Conditions {
@@ -155,19 +153,19 @@ function dateRange(where: Conditions, f: ReportFilters, column: string, mode: 'd
 /**
  * Stock per (product, location): current balances, or — with asOfDate — the last ledger balance of every
  * (location, product) posted before the end of that Bangkok day. Rows with zero quantity are dropped.
- * Columns: product_id, warehouse_id, location_id, qty, value.
+ * Columns: product_id, warehouse_id, location_id, qty.
  */
 export function balanceSource(scope: ReportScope, asOfDate: string | undefined, params: SqlParams): string {
   if (!asOfDate) {
     const wh = warehouseCondition(scope, 'sb.warehouse_id', params);
-    return `SELECT sb.product_id, sb.warehouse_id, sb.location_id, sb.quantity AS qty, sb.total_value AS value
+    return `SELECT sb.product_id, sb.warehouse_id, sb.location_id, sb.quantity AS qty
               FROM stock_balances sb WHERE sb.quantity > 0${wh ? ` AND ${wh}` : ''}`;
   }
   const bound = dayEnd(params.add(asOfDate));
   const wh = warehouseCondition(scope, 'l.warehouse_id', params);
   return `SELECT * FROM (
             SELECT DISTINCT ON (l.location_id, l.product_id)
-                   l.product_id, l.warehouse_id, l.location_id, l.balance_qty_after AS qty, l.balance_value_after AS value
+                   l.product_id, l.warehouse_id, l.location_id, l.balance_qty_after AS qty
               FROM stock_ledger l
              WHERE l.posted_at < ${bound}${wh ? ` AND ${wh}` : ''}
              ORDER BY l.location_id, l.product_id, l.entry_no DESC) lb
@@ -208,7 +206,7 @@ const stockBalance: ReportDefinition = {
   th: 'รายงานสินค้าคงเหลือ',
   en: 'Stock balance',
   descriptionTh: 'ยอดคงเหลือรายสินค้า × ตำแหน่ง ณ ปัจจุบันหรือ ณ วันที่เลือก (คำนวณจาก ledger)',
-  descriptionEn: 'On-hand quantity and value per product and location, now or as of a date (from the ledger)',
+  descriptionEn: 'On-hand quantity per product and location, now or as of a date (from the ledger)',
   filters: ['warehouseId', 'categoryId', 'itemType', 'productId', 'asOfDate', 'search'],
   landscape: true,
   columns: () => [
@@ -219,8 +217,6 @@ const stockBalance: ReportDefinition = {
     col('category_code', 'หมวดหมู่', 'Category', 'code', 11),
     col('unit', 'หน่วย', 'Unit', 'code', 7),
     col('quantity', 'คงเหลือ', 'Quantity', 'qty', 10, true),
-    col('avg_cost', 'ต้นทุนเฉลี่ย', 'Avg cost', 'cost', 11),
-    col('value', 'มูลค่า', 'Value', 'money', 13, true),
   ],
   build(ctx) {
     const params = new SqlParams();
@@ -234,7 +230,7 @@ const stockBalance: ReportDefinition = {
       sql: `WITH b AS (${source})
             SELECT w.code::text AS warehouse_code, loc.full_code::text AS location_code, p.sku::text AS sku,
                    ${localName('p', ctx.locale)} AS product_name, c.code::text AS category_code, u.code::text AS unit,
-                   ${qtyText('b.qty')} AS quantity, ${cost('b.value / b.qty')} AS avg_cost, ${money('b.value')} AS value,
+                   ${qtyText('b.qty')} AS quantity,
                    b.product_id, b.location_id
               FROM b
               JOIN products p ON p.id = b.product_id
@@ -267,8 +263,6 @@ const stockMovement: ReportDefinition = {
     col('product_name', 'ชื่อสินค้า', 'Product', 'text', 22),
     col('qty_in', 'รับเข้า', 'In', 'qty', 8, true),
     col('qty_out', 'จ่ายออก', 'Out', 'qty', 8, true),
-    col('unit_cost', 'ต้นทุน/หน่วย', 'Unit cost', 'cost', 10),
-    col('value_change', 'มูลค่าเปลี่ยนแปลง', 'Value change', 'money', 12, true),
     col('balance_after', 'คงเหลือ ณ ตำแหน่ง', 'Location balance', 'qty', 10),
   ],
   build(ctx) {
@@ -288,7 +282,6 @@ const stockMovement: ReportDefinition = {
                    ${localName('p', ctx.locale)} AS product_name,
                    CASE WHEN l.direction = 'IN' THEN ${qtyText('l.quantity')} END AS qty_in,
                    CASE WHEN l.direction = 'OUT' THEN ${qtyText('l.quantity')} END AS qty_out,
-                   ${cost('l.unit_cost')} AS unit_cost, ${money('l.value_change')} AS value_change,
                    ${qtyText('l.balance_qty_after')} AS balance_after, l.transaction_id
               FROM stock_ledger l
               JOIN stock_transactions t ON t.id = l.transaction_id
@@ -340,7 +333,7 @@ function documentLines(type: 'STOCK_IN' | 'STOCK_OUT', ctx: ReportContext): Repo
     sql: `SELECT t.transaction_date::text AS doc_date, t.transaction_no::text AS transaction_no, i.line_no,
                  w.code::text AS warehouse_code, ${specific}
                  p.sku::text AS sku, ${localName('p', ctx.locale)} AS product_name, i.serial_number, u.code::text AS unit,
-                 ${qtyText('i.quantity')} AS quantity, ${cost('i.unit_cost')} AS unit_cost, ${money('i.total_cost')} AS total_cost,
+                 ${qtyText('i.quantity')} AS quantity,
                  t.id AS transaction_id
             FROM stock_transaction_items i
             JOIN stock_transactions t ON t.id = i.transaction_id
@@ -374,8 +367,6 @@ const stockIn: ReportDefinition = {
     col('location_code', 'เข้าตำแหน่ง', 'To location', 'code', 11),
     col('quantity', 'จำนวน', 'Quantity', 'qty', 8, true),
     col('unit', 'หน่วย', 'Unit', 'code', 6),
-    col('unit_cost', 'ราคา/หน่วย', 'Unit cost', 'cost', 10),
-    col('total_cost', 'มูลค่า', 'Amount', 'money', 11, true),
   ],
   build: (ctx) => documentLines('STOCK_IN', ctx),
 };
@@ -401,7 +392,6 @@ const stockOut: ReportDefinition = {
     col('quantity', 'จำนวน', 'Quantity', 'qty', 7, true),
     col('returned_quantity', 'คืนแล้ว', 'Returned', 'qty', 7, true),
     col('unit', 'หน่วย', 'Unit', 'code', 6),
-    col('total_cost', 'มูลค่า', 'Amount', 'money', 10, true),
   ],
   build: (ctx) => documentLines('STOCK_OUT', ctx),
 };
@@ -430,7 +420,6 @@ const assets: ReportDefinition = {
     col('holder_name', 'ผู้ถือครอง', 'Holder', 'text', 14),
     col('department_name', 'แผนก', 'Department', 'text', 12),
     col('purchase_date', 'วันที่ซื้อ', 'Purchased', 'date', 9),
-    col('purchase_cost', 'ราคาทุน', 'Cost', 'money', 10, true),
     col('warranty_end', 'หมดประกัน', 'Warranty end', 'date', 9),
     col('warranty_state', 'ประกัน', 'Warranty', 'code', 9),
   ],
@@ -459,7 +448,7 @@ const assets: ReportDefinition = {
                    a.status::text AS status, a.condition::text AS condition, w.code::text AS warehouse_code,
                    loc.full_code::text AS location_code, ${localName('h', ctx.locale, 'full_name_th', 'full_name')} AS holder_name,
                    ${localName('d', ctx.locale)} AS department_name, a.purchase_date::text AS purchase_date,
-                   ${money('a.purchase_cost')} AS purchase_cost, a.warranty_end::text AS warranty_end, ${state} AS warranty_state, a.id AS asset_id
+                   a.warranty_end::text AS warranty_end, ${state} AS warranty_state, a.id AS asset_id
               FROM assets a
               JOIN products p ON p.id = a.product_id
               JOIN warehouses w ON w.id = a.warehouse_id
@@ -492,7 +481,6 @@ const employeeIssues: ReportDefinition = {
     col('issued', 'เบิก', 'Issued', 'qty', 8, true),
     col('returned', 'คืน', 'Returned', 'qty', 8, true),
     col('outstanding', 'คงค้าง', 'Outstanding', 'qty', 8, true),
-    col('issued_value', 'มูลค่าเบิก', 'Issued value', 'money', 11, true),
     col('last_issued', 'เบิกล่าสุด', 'Last issue', 'date', 9),
   ],
   build(ctx) {
@@ -520,7 +508,7 @@ const employeeIssues: ReportDefinition = {
                    ${localName('d', ctx.locale)} AS department_name, p.sku::text AS sku, ${localName('p', ctx.locale)} AS product_name,
                    u.code::text AS unit, count(DISTINCT t.id)::int AS documents, ${qtyText('sum(i.quantity)')} AS issued,
                    ${qtyText('sum(i.returned_quantity)')} AS returned, ${qtyText('sum(i.quantity - i.returned_quantity)')} AS outstanding,
-                   ${money('sum(i.total_cost)')} AS issued_value, max(t.transaction_date)::text AS last_issued,
+                   max(t.transaction_date)::text AS last_issued,
                    rq.id AS employee_id, p.id AS product_id
               FROM stock_transaction_items i
               JOIN stock_transactions t ON t.id = i.transaction_id
@@ -541,8 +529,8 @@ const warehouses: ReportDefinition = {
   key: 'warehouses',
   th: 'รายงานสรุปคลังสินค้า',
   en: 'Warehouse summary',
-  descriptionTh: 'สรุปต่อคลัง: จำนวนช่องจัดเก็บที่ใช้/ว่าง สินค้า จำนวนคงเหลือ มูลค่า และทรัพย์สิน',
-  descriptionEn: 'Per warehouse: used / empty slots, products, quantity, value and assets',
+  descriptionTh: 'สรุปต่อคลัง: จำนวนช่องจัดเก็บที่ใช้/ว่าง สินค้า จำนวนคงเหลือ และทรัพย์สิน',
+  descriptionEn: 'Per warehouse: used / empty slots, products, quantity and assets',
   filters: ['warehouseId', 'search'],
   landscape: true,
   columns: () => [
@@ -556,7 +544,6 @@ const warehouses: ReportDefinition = {
     col('utilisation', '% ใช้งาน', 'Used %', 'percent', 8),
     col('products', 'จำนวนสินค้า', 'Products', 'int', 8),
     col('quantity', 'จำนวนคงเหลือ', 'Quantity', 'qty', 10, true),
-    col('value', 'มูลค่า', 'Value', 'money', 13, true),
     col('assets_in_stock', 'ทรัพย์สินในคลัง', 'Assets in stock', 'int', 9, true),
     col('assets_assigned', 'ทรัพย์สินที่เบิก', 'Assets issued', 'int', 9, true),
   ],
@@ -572,7 +559,7 @@ const warehouses: ReportDefinition = {
                    ${localName('m', ctx.locale, 'full_name_th', 'full_name')} AS manager_name,
                    sl.slots, sl.used_slots, sl.slots - sl.used_slots AS empty_slots,
                    CASE WHEN sl.slots > 0 THEN round(sl.used_slots * 100.0 / sl.slots, 1)::text END AS utilisation,
-                   st.products, ${qtyText('st.qty')} AS quantity, ${money('st.value')} AS value,
+                   st.products, ${qtyText('st.qty')} AS quantity,
                    ast.in_stock AS assets_in_stock, ast.assigned AS assets_assigned, w.id AS warehouse_id
               FROM warehouses w
               LEFT JOIN users m ON m.id = w.manager_id
@@ -581,7 +568,7 @@ const warehouses: ReportDefinition = {
                        count(*) FILTER (WHERE EXISTS (SELECT 1 FROM stock_balances b WHERE b.location_id = l.id AND b.quantity > 0))::int AS used_slots
                   FROM warehouse_locations l WHERE l.warehouse_id = w.id AND l.level = 'SLOT' AND l.is_active) sl
               CROSS JOIN LATERAL (
-                SELECT count(DISTINCT b.product_id)::int AS products, COALESCE(sum(b.quantity), 0) AS qty, COALESCE(sum(b.total_value), 0) AS value
+                SELECT count(DISTINCT b.product_id)::int AS products, COALESCE(sum(b.quantity), 0) AS qty
                   FROM stock_balances b WHERE b.warehouse_id = w.id AND b.quantity > 0) st
               CROSS JOIN LATERAL (
                 SELECT count(*) FILTER (WHERE a.status = 'IN_STOCK')::int AS in_stock, count(*) FILTER (WHERE a.status = 'ASSIGNED')::int AS assigned
@@ -675,74 +662,72 @@ const lowStock: ReportDefinition = {
   },
 };
 
-const VALUATION_COLUMNS: Record<NonNullable<ReportFilters['groupBy']>, ReportColumn[]> = {
+const SUMMARY_COLUMNS: Record<NonNullable<ReportFilters['groupBy']>, ReportColumn[]> = {
   PRODUCT: [
     col('group_code', 'รหัสสินค้า', 'SKU', 'code', 14),
     col('group_name', 'ชื่อสินค้า', 'Product', 'text', 30),
     col('category_code', 'หมวดหมู่', 'Category', 'code', 11),
     col('unit', 'หน่วย', 'Unit', 'code', 7),
+    col('warehouses', 'จำนวนคลัง', 'Warehouses', 'int', 9),
+    col('locations', 'จำนวนตำแหน่ง', 'Locations', 'int', 9),
     col('quantity', 'คงเหลือ', 'Quantity', 'qty', 10, true),
-    col('avg_cost', 'ต้นทุนเฉลี่ย', 'Avg cost', 'cost', 11),
-    col('value', 'มูลค่า', 'Value', 'money', 14, true),
-    col('share', '% ของมูลค่า', 'Share %', 'percent', 9, true),
   ],
   WAREHOUSE: [
     col('group_code', 'รหัสคลัง', 'Code', 'code', 12),
     col('group_name', 'ชื่อคลัง', 'Warehouse', 'text', 28),
     col('branch_name', 'สาขา', 'Branch', 'text', 16),
-    col('products', 'จำนวนสินค้า', 'Products', 'int', 10),
-    col('value', 'มูลค่า', 'Value', 'money', 14, true),
-    col('share', '% ของมูลค่า', 'Share %', 'percent', 9, true),
+    col('products', 'จำนวนสินค้า', 'Products', 'int', 10, true),
+    col('locations', 'จำนวนตำแหน่ง', 'Locations', 'int', 10, true),
+    col('quantity', 'คงเหลือ', 'Quantity', 'qty', 12, true),
   ],
   CATEGORY: [
     col('group_code', 'รหัสหมวด', 'Code', 'code', 12),
     col('group_name', 'ชื่อหมวดหมู่', 'Category', 'text', 28),
     col('item_type', 'ประเภท', 'Item type', 'code', 14),
-    col('products', 'จำนวนสินค้า', 'Products', 'int', 10),
-    col('value', 'มูลค่า', 'Value', 'money', 14, true),
-    col('share', '% ของมูลค่า', 'Share %', 'percent', 9, true),
+    col('products', 'จำนวนสินค้า', 'Products', 'int', 10, true),
+    col('quantity', 'คงเหลือ', 'Quantity', 'qty', 12, true),
   ],
 };
 
-const stockValuation: ReportDefinition = {
-  key: 'stock-valuation',
-  th: 'รายงานมูลค่าสินค้าคงคลัง',
-  en: 'Inventory valuation',
-  descriptionTh: 'มูลค่าสินค้าคงคลัง (ต้นทุนถัวเฉลี่ยถ่วงน้ำหนัก) ณ วันที่เลือก จัดกลุ่มตามสินค้า คลัง หรือหมวดหมู่',
-  descriptionEn: 'Inventory value (weighted average cost) as of a date, grouped by product, warehouse or category',
+const stockSummary: ReportDefinition = {
+  key: 'stock-summary',
+  th: 'รายงานสรุปสินค้าคงคลัง',
+  en: 'Stock summary',
+  descriptionTh: 'สรุปจำนวนคงเหลือ ณ ปัจจุบันหรือ ณ วันที่เลือก จัดกลุ่มตามสินค้า คลัง หรือหมวดหมู่',
+  descriptionEn: 'On-hand quantity now or as of a date, grouped by product, warehouse or category',
   filters: ['asOfDate', 'groupBy', 'warehouseId', 'categoryId', 'itemType'],
   landscape: false,
-  columns: (f) => VALUATION_COLUMNS[f.groupBy ?? 'PRODUCT'],
+  columns: (f) => SUMMARY_COLUMNS[f.groupBy ?? 'PRODUCT'],
   build(ctx) {
     const f = ctx.filters;
     const params = new SqlParams();
     const source = balanceSource(ctx.scope, f.asOfDate, params);
     const where = new Conditions(params);
     productConditions(where, f);
-    const share = `round(sum(b.value) * 100 / NULLIF(sum(sum(b.value)) OVER (), 0), 2)::text AS share`;
     const groupBy = f.groupBy ?? 'PRODUCT';
     let select: string;
     if (groupBy === 'PRODUCT') {
       select = `SELECT p.sku::text AS group_code, ${localName('p', ctx.locale)} AS group_name, c.code::text AS category_code,
-                       u.code::text AS unit, ${qtyText('sum(b.qty)')} AS quantity, ${cost('sum(b.value) / sum(b.qty)')} AS avg_cost,
-                       ${money('sum(b.value)')} AS value, ${share}, p.id AS group_id
+                       u.code::text AS unit, count(DISTINCT b.warehouse_id)::int AS warehouses, count(DISTINCT b.location_id)::int AS locations,
+                       ${qtyText('sum(b.qty)')} AS quantity, p.id AS group_id
                   FROM b JOIN products p ON p.id = b.product_id JOIN categories c ON c.id = p.category_id JOIN units u ON u.id = p.unit_id
                   ${where.sql}
                  GROUP BY p.id, c.id, u.id`;
     } else if (groupBy === 'WAREHOUSE') {
       select = `SELECT w.code::text AS group_code, ${localName('w', ctx.locale)} AS group_name, w.branch_name,
-                       count(DISTINCT b.product_id)::int AS products, ${money('sum(b.value)')} AS value, ${share}, w.id AS group_id
+                       count(DISTINCT b.product_id)::int AS products, count(DISTINCT b.location_id)::int AS locations,
+                       ${qtyText('sum(b.qty)')} AS quantity, w.id AS group_id
                   FROM b JOIN products p ON p.id = b.product_id JOIN warehouses w ON w.id = b.warehouse_id
                   ${where.sql}
                  GROUP BY w.id`;
     } else {
       select = `SELECT c.code::text AS group_code, ${localName('c', ctx.locale)} AS group_name, c.item_type::text AS item_type,
-                       count(DISTINCT b.product_id)::int AS products, ${money('sum(b.value)')} AS value, ${share}, c.id AS group_id
+                       count(DISTINCT b.product_id)::int AS products, ${qtyText('sum(b.qty)')} AS quantity, c.id AS group_id
                   FROM b JOIN products p ON p.id = b.product_id JOIN categories c ON c.id = p.category_id
                   ${where.sql}
                  GROUP BY c.id`;
     }
-    return { sql: `WITH b AS (${source}) ${select}`, params: params.values, orderBy: 'r.value::numeric DESC, r.group_code, r.group_id' };
+    return { sql: `WITH b AS (${source}) ${select}`, params: params.values, orderBy: 'r.group_code, r.group_id' };
   },
 };
 
@@ -756,7 +741,7 @@ export const REPORTS: Readonly<Record<ReportKey, ReportDefinition>> = {
   warehouses,
   slots,
   'low-stock': lowStock,
-  'stock-valuation': stockValuation,
+  'stock-summary': stockSummary,
 };
 
 export function isReportKey(value: string): value is ReportKey {

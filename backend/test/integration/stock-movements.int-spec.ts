@@ -1,5 +1,5 @@
 // File: backend/test/integration/stock-movements.int-spec.ts
-// Phase 8 through the real HTTP pipeline: transfers (atomic, cost carried, assets, A->B / B->A at the
+// Phase 8 through the real HTTP pipeline: transfers (atomic, assets, A->B / B->A at the
 // same time without deadlocks), returns (link to the issue, over-return refused also under concurrency),
 // adjustments (before/after, BALANCE_CHANGED, lost / found assets), reversals (every document type,
 // second reversal refused also under concurrency) and stock counts (snapshot, blind, scan, movements
@@ -51,14 +51,14 @@ describe('HTTP: transfers, returns, adjustments, reversals, stock counts', () =>
   const postDoc = async (path: string, email: string, body: Body, key = randomUUID()) =>
     http().post(`/api/v1/${path}`).set(await as(email)).set('Idempotency-Key', key).send(body);
   const balance = async (productId: string, locationId: string) =>
-    (await one<{ q: string; v: string } | undefined>(
-      `SELECT trim_scale(quantity)::text AS q, trim_scale(total_value)::text AS v FROM stock_balances WHERE product_id = $1 AND location_id = $2`,
+    (await one<{ q: string } | undefined>(
+      `SELECT trim_scale(quantity)::text AS q FROM stock_balances WHERE product_id = $1 AND location_id = $2`,
       [productId, locationId],
-    )) ?? { q: '0', v: '0' };
-  const receive = async (productId: string, slot: string, quantity: string, unitCost: string, warehouseId = hq) =>
-    (await postDoc('stock-in', ADMIN, { warehouseId, lines: [{ productId, toLocationId: slot, quantity, unitCost }] }).then(status(201))).body;
+    )) ?? { q: '0' };
+  const receive = async (productId: string, slot: string, quantity: string, warehouseId = hq) =>
+    (await postDoc('stock-in', ADMIN, { warehouseId, lines: [{ productId, toLocationId: slot, quantity }] }).then(status(201))).body;
   const receiveAsset = async (slot: string, serial: string, warehouseId = hq) => {
-    const doc = (await postDoc('stock-in', ADMIN, { warehouseId, lines: [{ productId: notebook, toLocationId: slot, quantity: '1', unitCost: '30000', serialNumbers: [serial] }] }).then(status(201))).body;
+    const doc = (await postDoc('stock-in', ADMIN, { warehouseId, lines: [{ productId: notebook, toLocationId: slot, quantity: '1', serialNumbers: [serial] }] }).then(status(201))).body;
     return { doc, assetId: doc.items[0].assetId as string };
   };
   const issue = async (lines: Body[], warehouseId = hq) =>
@@ -133,21 +133,24 @@ describe('HTTP: transfers, returns, adjustments, reversals, stock counts', () =>
   // --- transfers -----------------------------------------------------------------------------------
 
   describe('transfers', () => {
-    it('moves stock slot to slot at the source average cost, with one OUT and one IN per line', async () => {
-      await receive(mouse, slots[0], '10', '100');
-      await receive(mouse, slots[0], '10', '200'); // avg 150
+    it('moves stock slot to slot, with one OUT and one IN per line', async () => {
+      await receive(mouse, slots[0], '10');
+      await receive(mouse, slots[0], '10');
       const doc = (
         await postDoc('transfers', STAFF_BKK, { fromWarehouseId: hq, toWarehouseId: hq, remarks: 'จัดชั้นใหม่', lines: [{ productId: mouse, fromLocationId: slots[0], toLocationId: slots[1], quantity: '4' }] }).then(status(201))
       ).body;
-      expect(doc).toMatchObject({ type: 'TRANSFER', status: 'POSTED', warehouseId: hq, toWarehouseId: hq, totalQuantity: '4', totalValue: '600' });
+      expect(doc).toMatchObject({ type: 'TRANSFER', status: 'POSTED', warehouseId: hq, toWarehouseId: hq, totalQuantity: '4' });
       expect(doc.transactionNo).toMatch(/^TRF-\d{6}-\d{5}$/);
-      expect(doc.items[0]).toMatchObject({ fromLocationId: slots[0], toLocationId: slots[1], quantity: '4', unitCost: '150' });
-      expect(await balance(mouse, slots[0])).toEqual({ q: '16', v: '2400' });
-      expect(await balance(mouse, slots[1])).toEqual({ q: '4', v: '600' });
-      const { rows } = await service.query(`SELECT direction, trim_scale(unit_cost)::text AS c FROM stock_ledger WHERE transaction_id = $1 ORDER BY direction`, [doc.id]);
+      expect(doc.items[0]).toMatchObject({ fromLocationId: slots[0], toLocationId: slots[1], quantity: '4' });
+      expect(await balance(mouse, slots[0])).toEqual({ q: '16' });
+      expect(await balance(mouse, slots[1])).toEqual({ q: '4' });
+      const { rows } = await service.query(
+        `SELECT direction, trim_scale(quantity)::text AS q, trim_scale(balance_qty_after)::text AS b FROM stock_ledger WHERE transaction_id = $1 ORDER BY direction`,
+        [doc.id],
+      );
       expect(rows).toEqual([
-        { direction: 'IN', c: '150' },
-        { direction: 'OUT', c: '150' },
+        { direction: 'IN', q: '4', b: '4' },
+        { direction: 'OUT', q: '4', b: '16' },
       ]);
       const audit = await one<{ n: number }>(`SELECT count(*)::int AS n FROM audit_logs WHERE action = 'TRANSFER.POST' AND entity_id = $1`, [doc.id]);
       expect(audit.n).toBe(1);
@@ -160,7 +163,7 @@ describe('HTTP: transfers, returns, adjustments, reversals, stock counts', () =>
       ).body;
       expect(doc.items[0]).toMatchObject({ assetId, fromLocationId: slots[2], toLocationId: itSlots[0], quantity: '1' });
       expect(await asset(assetId)).toMatchObject({ status: 'IN_STOCK', warehouse_id: itWh, location_id: itSlots[0] });
-      expect(await balance(notebook, itSlots[0])).toEqual({ q: '1', v: '30000' });
+      expect(await balance(notebook, itSlots[0])).toEqual({ q: '1' });
       const history = await one<{ event_type: string; from_location_id: string }>(`SELECT event_type, from_location_id FROM asset_history WHERE asset_id = $1 ORDER BY occurred_at DESC LIMIT 1`, [assetId]);
       expect(history).toEqual({ event_type: 'TRANSFERRED', from_location_id: slots[2] });
 
@@ -194,8 +197,8 @@ describe('HTTP: transfers, returns, adjustments, reversals, stock counts', () =>
     it('is atomic: a failure while posting the last ledger row leaves nothing changed', async () => {
       const from = slots[4];
       const target = slots[5];
-      await receive(mouse, from, '5', '10');
-      await receive(cable, from, '20', '3');
+      await receive(mouse, from, '5');
+      await receive(cable, from, '20');
       const before = { mouse: await balance(mouse, from), cable: await balance(cable, from) };
       const docsBefore = await one<{ n: number }>(`SELECT count(*)::int AS n FROM stock_transactions WHERE transaction_type = 'TRANSFER'`);
       // Simulate a crash in the middle of posting: the IN row of the cable line fails after the other rows went in.
@@ -218,7 +221,7 @@ describe('HTTP: transfers, returns, adjustments, reversals, stock counts', () =>
         await service.query('DROP TRIGGER test_fail_in ON stock_ledger; DROP FUNCTION test_fail_in();');
       }
       expect({ mouse: await balance(mouse, from), cable: await balance(cable, from) }).toEqual(before);
-      expect(await balance(mouse, target)).toEqual({ q: '0', v: '0' });
+      expect(await balance(mouse, target)).toEqual({ q: '0' });
       expect((await one<{ n: number }>(`SELECT count(*)::int AS n FROM stock_transactions WHERE transaction_type = 'TRANSFER'`)).n).toBe(docsBefore.n);
       // The same document goes through once nothing fails.
       await postDoc('transfers', ADMIN, {
@@ -229,14 +232,14 @@ describe('HTTP: transfers, returns, adjustments, reversals, stock counts', () =>
           { productId: cable, fromLocationId: from, toLocationId: target, quantity: '7.5' },
         ],
       }).then(status(201));
-      expect(await balance(cable, target)).toEqual({ q: '7.5', v: '22.5' });
+      expect(await balance(cable, target)).toEqual({ q: '7.5' });
     });
 
     it('runs transfers A->B and B->A at the same time without deadlocks', async () => {
       const a = slots[6];
       const b = itSlots[1];
-      await receive(mouse, a, '50', '10');
-      await receive(mouse, b, '50', '10', itWh);
+      await receive(mouse, a, '50');
+      await receive(mouse, b, '50', itWh);
       const warn = jest.spyOn(Logger.prototype, 'warn');
       try {
         const results = await Promise.all(
@@ -252,28 +255,28 @@ describe('HTTP: transfers, returns, adjustments, reversals, stock counts', () =>
       } finally {
         warn.mockRestore();
       }
-      expect(await balance(mouse, a)).toEqual({ q: '50', v: '500' });
-      expect(await balance(mouse, b)).toEqual({ q: '50', v: '500' });
+      expect(await balance(mouse, a)).toEqual({ q: '50' });
+      expect(await balance(mouse, b)).toEqual({ q: '50' });
     });
   });
 
   // --- returns -------------------------------------------------------------------------------------
 
   describe('returns', () => {
-    it('returns issued goods at the issue cost and refuses returning more than is out', async () => {
+    it('returns issued goods and refuses returning more than is out', async () => {
       const slot = slots[7];
-      await receive(mouse, slot, '10', '80');
+      await receive(mouse, slot, '10');
       const out = await issue([{ productId: mouse, fromLocationId: slot, quantity: '5' }]);
       const line = out.items[0].id;
       const returnable = await http().get(`/api/v1/returns/returnable?requesterId=${employeeId}`).set(await as(STAFF_BKK)).expect(200);
-      expect(returnable.body.find((r: { itemId: string }) => r.itemId === line)).toMatchObject({ remainingQuantity: '5', unitCost: '80', transactionNo: out.transactionNo });
+      expect(returnable.body.find((r: { itemId: string }) => r.itemId === line)).toMatchObject({ remainingQuantity: '5', transactionNo: out.transactionNo });
 
       const first = (
         await postDoc('returns', STAFF_BKK, { warehouseId: hq, requesterId: employeeId, lines: [{ referenceItemId: line, toLocationId: slot, quantity: '3', condition: 'GOOD' }] }).then(status(201))
       ).body;
-      expect(first).toMatchObject({ type: 'RETURN', requesterId: employeeId, referenceTransactionId: out.id, totalValue: '240' });
+      expect(first).toMatchObject({ type: 'RETURN', requesterId: employeeId, referenceTransactionId: out.id, totalQuantity: '3' });
       expect(first.transactionNo).toMatch(/^RTN-/);
-      expect(first.items[0]).toMatchObject({ referenceItemId: line, condition: 'GOOD', unitCost: '80' });
+      expect(first.items[0]).toMatchObject({ referenceItemId: line, condition: 'GOOD' });
       expect((await one<{ r: string }>(`SELECT trim_scale(returned_quantity)::text AS r FROM stock_transaction_items WHERE id = $1`, [line])).r).toBe('3');
 
       const over = await postDoc('returns', STAFF_BKK, { warehouseId: hq, requesterId: employeeId, lines: [{ referenceItemId: line, toLocationId: slot, quantity: '3', condition: 'GOOD' }] });
@@ -299,14 +302,14 @@ describe('HTTP: transfers, returns, adjustments, reversals, stock counts', () =>
       expect(wrongPerson.status).toBe(400);
 
       await postDoc('returns', STAFF_BKK, { warehouseId: hq, requesterId: employeeId, lines: [{ referenceItemId: line, toLocationId: slot, quantity: '2', condition: 'FAIR' }] }).then(status(201));
-      expect(await balance(mouse, slot)).toEqual({ q: '10', v: '800' });
+      expect(await balance(mouse, slot)).toEqual({ q: '10' });
       const after = await http().get(`/api/v1/returns/returnable?requesterId=${employeeId}`).set(await as(ADMIN)).expect(200);
       expect(after.body.some((r: { itemId: string }) => r.itemId === line)).toBe(false);
     });
 
     it('accepts exactly what is out when returns race each other', async () => {
       const slot = slots[8];
-      await receive(mouse, slot, '4', '10');
+      await receive(mouse, slot, '4');
       const out = await issue([{ productId: mouse, fromLocationId: slot, quantity: '4' }]);
       const results = await Promise.all(
         Array.from({ length: 8 }, () =>
@@ -315,7 +318,7 @@ describe('HTTP: transfers, returns, adjustments, reversals, stock counts', () =>
       );
       expect(results.filter((r) => r.status === 201)).toHaveLength(4);
       expect(results.filter((r) => r.status === 409).every((r) => r.body.code === 'RETURN_EXCEEDS_ISSUED')).toBe(true);
-      expect(await balance(mouse, slot)).toEqual({ q: '4', v: '40' });
+      expect(await balance(mouse, slot)).toEqual({ q: '4' });
     });
 
     it('returns an asset: closes the assignment, DAMAGED for a broken one', async () => {
@@ -342,14 +345,14 @@ describe('HTTP: transfers, returns, adjustments, reversals, stock counts', () =>
   describe('adjustments', () => {
     it('sets a new quantity, keeps before / after and refuses stale or empty changes', async () => {
       const slot = slots[10];
-      await receive(mouse, slot, '10', '100');
+      await receive(mouse, slot, '10');
       const down = (
         await postDoc('adjustments', ADMIN, {
           warehouseId: hq,
           lines: [{ productId: mouse, locationId: slot, newQuantity: '7', expectedQuantity: '10', reasonCode: 'DAMAGED', reason: 'กล่องเปียกน้ำ' }],
         }).then(status(201))
       ).body;
-      expect(down).toMatchObject({ type: 'ADJUSTMENT', totalQuantity: '3', totalValue: '300' });
+      expect(down).toMatchObject({ type: 'ADJUSTMENT', totalQuantity: '3' });
       expect(down.items[0]).toMatchObject({ fromLocationId: slot, toLocationId: null, quantity: '3', reasonCode: 'DAMAGED', qtyBefore: '10', qtyAfter: '7' });
 
       const stale = await postDoc('adjustments', ADMIN, { warehouseId: hq, lines: [{ productId: mouse, locationId: slot, newQuantity: '5', expectedQuantity: '10', reasonCode: 'LOST', reason: 'หาไม่เจอ' }] });
@@ -359,8 +362,8 @@ describe('HTTP: transfers, returns, adjustments, reversals, stock counts', () =>
       expect(same.status).toBe(400);
 
       const up = (await postDoc('adjustments', ADMIN, { warehouseId: hq, lines: [{ productId: mouse, locationId: slot, newQuantity: '9', reasonCode: 'FOUND', reason: 'พบเพิ่ม' }] }).then(status(201))).body;
-      expect(up.items[0]).toMatchObject({ toLocationId: slot, quantity: '2', unitCost: '100', qtyBefore: '7', qtyAfter: '9' });
-      expect(await balance(mouse, slot)).toEqual({ q: '9', v: '900' });
+      expect(up.items[0]).toMatchObject({ toLocationId: slot, quantity: '2', qtyBefore: '7', qtyAfter: '9' });
+      expect(await balance(mouse, slot)).toEqual({ q: '9' });
 
       // No adjust access / no permission
       const staff = await postDoc('adjustments', STAFF_BKK, { warehouseId: hq, lines: [{ productId: mouse, locationId: slot, newQuantity: '1', reasonCode: 'LOST', reason: 'หาย' }] });
@@ -375,9 +378,9 @@ describe('HTTP: transfers, returns, adjustments, reversals, stock counts', () =>
       const wrongReason = await postDoc('adjustments', ADMIN, { warehouseId: hq, lines: [{ productId: notebook, assetId, newQuantity: '1', locationId: slots[11], reasonCode: 'OTHER', reason: 'เจอ' }] });
       expect(wrongReason.status).toBe(400);
       const found = await postDoc('adjustments', ADMIN, { warehouseId: hq, lines: [{ productId: notebook, assetId, newQuantity: '1', locationId: slots[11], reasonCode: 'FOUND', reason: 'เจอในห้องประชุม' }] }).then(status(201));
-      expect(found.body.items[0]).toMatchObject({ toLocationId: slots[11], unitCost: '30000' });
+      expect(found.body.items[0]).toMatchObject({ toLocationId: slots[11] });
       expect(await asset(assetId)).toMatchObject({ status: 'IN_STOCK', location_id: slots[11] });
-      expect(await balance(notebook, slots[11])).toEqual({ q: '1', v: '30000' });
+      expect(await balance(notebook, slots[11])).toEqual({ q: '1' });
     });
   });
 
@@ -389,7 +392,7 @@ describe('HTTP: transfers, returns, adjustments, reversals, stock counts', () =>
 
     it('reverses a receipt once; a second reversal (also concurrent) is refused', async () => {
       const slot = await freshSlot(hq, slots);
-      const doc = await receive(mouse, slot, '6', '50');
+      const doc = await receive(mouse, slot, '6');
       const detail = await http().get(`/api/v1/stock-transactions/${doc.id}`).set(await as(ADMIN)).expect(200);
       expect(detail.body.canReverse).toBe(true);
       const staffView = await http().get(`/api/v1/stock-transactions/${doc.id}`).set(await as(STAFF_BKK)).expect(200);
@@ -402,7 +405,7 @@ describe('HTTP: transfers, returns, adjustments, reversals, stock counts', () =>
       const rev = results.find((r) => r.status === 201)!.body;
       expect(rev).toMatchObject({ type: 'REVERSAL', reversalOfId: doc.id, reversalOfNo: doc.transactionNo, reversalReason: 'บันทึกผิด', totalQuantity: '6' });
       expect(rev.transactionNo).toMatch(/^REV-/);
-      expect(await balance(mouse, slot)).toEqual({ q: '0', v: '0' });
+      expect(await balance(mouse, slot)).toEqual({ q: '0' });
       const original = await http().get(`/api/v1/stock-transactions/${doc.id}`).set(await as(ADMIN)).expect(200);
       expect(original.body).toMatchObject({ status: 'REVERSED', reversedById: rev.id, canReverse: false });
 
@@ -416,7 +419,7 @@ describe('HTTP: transfers, returns, adjustments, reversals, stock counts', () =>
 
     it('refuses to reverse a receipt whose stock was issued, and an issue that was partly returned', async () => {
       const slot = await freshSlot(hq, slots);
-      const receipt = await receive(mouse, slot, '3', '10');
+      const receipt = await receive(mouse, slot, '3');
       const out = await issue([{ productId: mouse, fromLocationId: slot, quantity: '2' }]);
       const r1 = await reverse(receipt.id);
       expect(r1.status).toBe(409);
@@ -430,10 +433,10 @@ describe('HTTP: transfers, returns, adjustments, reversals, stock counts', () =>
       await reverse(ret.id).then(status(201));
       expect((await one<{ r: string }>(`SELECT trim_scale(returned_quantity)::text AS r FROM stock_transaction_items WHERE id = $1`, [out.items[0].id])).r).toBe('0');
       await reverse(out.id).then(status(201));
-      expect(await balance(mouse, slot)).toEqual({ q: '3', v: '30' });
+      expect(await balance(mouse, slot)).toEqual({ q: '3' });
       // Now the receipt can go
       await reverse(receipt.id).then(status(201));
-      expect(await balance(mouse, slot)).toEqual({ q: '0', v: '0' });
+      expect(await balance(mouse, slot)).toEqual({ q: '0' });
     });
 
     it('reverses asset documents: issue, transfer, receipt (serial reusable) and refuses a disposal', async () => {
@@ -475,7 +478,7 @@ describe('HTTP: transfers, returns, adjustments, reversals, stock counts', () =>
 
     it('counts with movements during the count and posts only the real variance', async () => {
       const slot = await freshSlot(hq, slots);
-      await receive(mouse, slot, '10', '20');
+      await receive(mouse, slot, '10');
       const { assetId } = await receiveAsset(slot, 'CNT-NB-1');
       const created = await http().post(counts()).set(await as(STAFF_BKK)).send({ warehouseId: hq, scopeLocationId: slot, isBlind: true }).expect(201);
       expect(created.body).toMatchObject({ status: 'DRAFT', isBlind: true, actions: { start: true, post: false } });
@@ -512,7 +515,7 @@ describe('HTTP: transfers, returns, adjustments, reversals, stock counts', () =>
       const posted = await http().post(counts(`/${id}/post`)).set(await as(ADMIN)).expect(200);
       expect(posted.body).toMatchObject({ adjustedLines: 1, notes: [], count: { status: 'POSTED' } });
       expect(posted.body.transactionNo).toMatch(/^CNA-/);
-      expect(await balance(mouse, slot)).toEqual({ q: '5', v: '100' });
+      expect(await balance(mouse, slot)).toEqual({ q: '5' });
       expect(await asset(assetId)).toMatchObject({ status: 'LOST', location_id: null });
       const adj = await one<{ reason_code: string; stock_count_id: string }>(`SELECT reason_code, stock_count_id FROM stock_adjustments WHERE transaction_id = $1`, [posted.body.transactionId]);
       expect(adj).toEqual({ reason_code: 'COUNT_VARIANCE', stock_count_id: id });
@@ -525,7 +528,7 @@ describe('HTTP: transfers, returns, adjustments, reversals, stock counts', () =>
 
     it('scans products and a found asset, never adjusts below zero, and posts once under concurrency', async () => {
       const slot = await freshSlot(hq, slots);
-      await receive(mouse, slot, '10', '20');
+      await receive(mouse, slot, '10');
       const { assetId } = await receiveAsset(await freshSlot(hq, [...slots, slot]), 'CNT-NB-2');
       await postDoc('adjustments', ADMIN, { warehouseId: hq, lines: [{ productId: notebook, assetId, newQuantity: '0', reasonCode: 'LOST', reason: 'หาไม่พบ' }] }).then(status(201));
 
@@ -549,7 +552,7 @@ describe('HTTP: transfers, returns, adjustments, reversals, stock counts', () =>
       const ok = results.find((r) => r.status === 200)!.body;
       expect(ok.adjustedLines).toBe(2);
       expect(ok.notes).toEqual([{ itemId: scan1.body.id, reason: 'CLAMPED_TO_ZERO' }]);
-      expect(await balance(mouse, slot)).toEqual({ q: '0', v: '0' });
+      expect(await balance(mouse, slot)).toEqual({ q: '0' });
       expect(await asset(assetId)).toMatchObject({ status: 'IN_STOCK', location_id: slot });
 
       // The count adjustment can be reversed like any document
@@ -559,7 +562,7 @@ describe('HTTP: transfers, returns, adjustments, reversals, stock counts', () =>
 
     it('enforces the life cycle: reopen, cancel, no changes after cancel', async () => {
       const slot = await freshSlot(hq, slots);
-      await receive(cable, slot, '3', '1');
+      await receive(cable, slot, '3');
       const id = (await http().post(counts()).set(await as(ADMIN)).send({ warehouseId: hq, scopeLocationId: slot }).expect(201)).body.id;
       const notStarted = await http().post(counts(`/${id}/complete`)).set(await as(ADMIN)).expect(409);
       expect(notStarted.body.code).toBe('COUNT_INVALID_STATUS');
@@ -576,7 +579,7 @@ describe('HTTP: transfers, returns, adjustments, reversals, stock counts', () =>
       expect(late.body.code).toBe('COUNT_INVALID_STATUS');
       // A new count of the same scope is possible again
       await http().post(counts()).set(await as(ADMIN)).send({ warehouseId: hq, scopeLocationId: slot }).expect(201);
-      expect(await balance(cable, slot)).toEqual({ q: '3', v: '3' });
+      expect(await balance(cable, slot)).toEqual({ q: '3' });
     });
   });
 });

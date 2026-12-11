@@ -961,7 +961,7 @@ export interface paths {
         put?: never;
         /**
          * Move stock slot -> slot or warehouse -> warehouse (posted immediately, all or nothing)
-         * @description Creates and posts a TRANSFER document (TRF-YYYYMM-NNNNN): one ledger OUT at the source and one IN at the destination per line, the destination valued at the average cost that left the source. Assets (IN_STOCK / DAMAGED) move with their line. If any line fails nothing is posted.
+         * @description Creates and posts a TRANSFER document (TRF-YYYYMM-NNNNN): one ledger OUT at the source and one IN at the destination per line. Assets (IN_STOCK / DAMAGED) move with their line. If any line fails nothing is posted.
          */
         post: operations["TransfersController_create"];
         delete?: never;
@@ -998,7 +998,7 @@ export interface paths {
         put?: never;
         /**
          * Receive issued goods back (posted immediately)
-         * @description Creates and posts a RETURN document (RTN-YYYYMM-NNNNN) linked line by line to the issue. Valued at the cost of the issue line. Returning more than is still out: 409 RETURN_EXCEEDS_ISSUED. Assets go back IN_STOCK (or DAMAGED for DAMAGED / BROKEN) and their assignment is closed.
+         * @description Creates and posts a RETURN document (RTN-YYYYMM-NNNNN) linked line by line to the issue. Returning more than is still out: 409 RETURN_EXCEEDS_ISSUED. Assets go back IN_STOCK (or DAMAGED for DAMAGED / BROKEN) and their assignment is closed.
          */
         post: operations["ReturnsController_create"];
         delete?: never;
@@ -1970,8 +1970,6 @@ export interface components {
             /** Format: uuid */
             parentId: string | null;
             parentCode: string | null;
-            /** @example CC-100 */
-            costCenter: string | null;
             isActive: boolean;
             /** @description Active users in this department */
             userCount: number;
@@ -1991,8 +1989,6 @@ export interface components {
             nameTh?: string | null;
             /** Format: uuid */
             parentId?: string | null;
-            /** @example CC-700 */
-            costCenter?: string | null;
         };
         UpdateDepartmentDto: {
             /** @example PUR */
@@ -2003,8 +1999,6 @@ export interface components {
             nameTh?: string | null;
             /** Format: uuid */
             parentId?: string | null;
-            /** @example CC-700 */
-            costCenter?: string | null;
         };
         SetActiveDto: {
             /** @example false */
@@ -2043,11 +2037,6 @@ export interface components {
             slotCount: number;
             /** @description Distinct products with stock on hand */
             productCount: number;
-            /**
-             * @description Stock value at moving-average cost (decimal string)
-             * @example 125000.5
-             */
-            totalValue: string;
             /** Format: date-time */
             createdAt: string;
             /** Format: date-time */
@@ -2327,8 +2316,6 @@ export interface components {
             trackingType: components["schemas"]["TrackingType"];
             unit: components["schemas"]["UnitRefLiteDto"];
             quantity: string;
-            avgCost: string;
-            totalValue: string;
             /** Format: date-time */
             lastMovementAt: string | null;
         };
@@ -2590,11 +2577,6 @@ export interface components {
             model: string | null;
             /**
              * @description Decimal string
-             * @example 32900
-             */
-            unitPrice: string;
-            /**
-             * @description Decimal string
              * @example 2
              */
             minStock: string;
@@ -2659,8 +2641,6 @@ export interface components {
             warehouseName: string;
             /** @description Decimal string */
             quantity: string;
-            /** @description Decimal string */
-            totalValue: string;
         };
         ProductDetailDto: {
             /** Format: uuid */
@@ -2678,11 +2658,6 @@ export interface components {
             unit: components["schemas"]["UnitRefDto"];
             brand: string | null;
             model: string | null;
-            /**
-             * @description Decimal string
-             * @example 32900
-             */
-            unitPrice: string;
             /**
              * @description Decimal string
              * @example 2
@@ -2752,11 +2727,6 @@ export interface components {
             specifications?: {
                 [key: string]: string | number | boolean;
             };
-            /**
-             * @description Reference price (decimal string)
-             * @example 32900.00
-             */
-            unitPrice?: string;
             /** @example 2 */
             minStock?: string;
             /** @example 20 */
@@ -2802,11 +2772,6 @@ export interface components {
             specifications?: {
                 [key: string]: string | number | boolean;
             };
-            /**
-             * @description Reference price (decimal string)
-             * @example 32900.00
-             */
-            unitPrice?: string;
             /** @example 2 */
             minStock?: string;
             /** @example 20 */
@@ -2833,10 +2798,6 @@ export interface components {
             locationCode: string;
             /** @description Decimal string */
             quantity: string;
-            /** @description Moving-average cost (decimal string) */
-            avgCost: string;
-            /** @description Decimal string */
-            totalValue: string;
             /** Format: date-time */
             lastMovementAt: string | null;
         };
@@ -2859,10 +2820,6 @@ export interface components {
             quantity: string;
             /** @description Signed decimal string */
             quantityChange: string;
-            /** @description Decimal string */
-            unitCost: string;
-            /** @description Signed decimal string */
-            valueChange: string;
             /** @description Balance at the location after this entry */
             balanceQtyAfter: string;
             createdByName: string | null;
@@ -2902,11 +2859,6 @@ export interface components {
              * @example 10
              */
             quantity: string;
-            /**
-             * @description Cost per unit (decimal string >= 0)
-             * @example 1250.50
-             */
-            unitCost: string;
             /** @description SERIALIZED products: exactly `quantity` unique serial numbers */
             serialNumbers?: string[];
             /**
@@ -2963,10 +2915,6 @@ export interface components {
             toLocationCode: string | null;
             /** @description Decimal string */
             quantity: string;
-            /** @description Decimal string */
-            unitCost: string;
-            /** @description Decimal string */
-            totalCost: string;
             /** Format: date */
             expectedReturnAt: string | null;
             /** @description RETURN: inspected condition */
@@ -3071,8 +3019,6 @@ export interface components {
             remarks: string | null;
             /** @description Decimal string */
             totalQuantity: string;
-            /** @description Decimal string (sum of line costs) */
-            totalValue: string;
             lineCount: number;
             /** Format: date-time */
             postedAt: string | null;
@@ -3212,8 +3158,6 @@ export interface components {
             remarks: string | null;
             /** @description Decimal string */
             totalQuantity: string;
-            /** @description Decimal string (sum of line costs) */
-            totalValue: string;
             lineCount: number;
             /** Format: date-time */
             postedAt: string | null;
@@ -3341,8 +3285,6 @@ export interface components {
             returnedQuantity: string;
             /** @description Decimal string: quantity - returnedQuantity */
             remainingQuantity: string;
-            /** @description Decimal string: cost the return is valued at */
-            unitCost: string;
             /** Format: date */
             expectedReturnAt: string | null;
         };
@@ -3414,11 +3356,6 @@ export interface components {
              * @example 50
              */
             expectedQuantity?: string;
-            /**
-             * @description Increases only: cost per unit (default: current average cost of the slot, else the last known cost)
-             * @example 12.50
-             */
-            unitCost?: string;
             /** @description Assets: LOST (newQuantity 0) or FOUND (newQuantity 1) */
             reasonCode: components["schemas"]["AdjustmentReasonCode"];
             reason: string;
@@ -3442,8 +3379,6 @@ export interface components {
             countedLines: number;
             /** @description Counted lines with a variance (null on a blind count until it is completed) */
             varianceLines: number | null;
-            /** @description Sum of variance values (decimal string; hidden like varianceLines) */
-            varianceValue: string | null;
         };
         StockCountDto: {
             /** Format: uuid */
@@ -3562,7 +3497,6 @@ export interface components {
             countedQty: string | null;
             /** @description countedQty - bookQty (null when hidden / not counted) */
             varianceQty: string | null;
-            varianceValue: string | null;
             /** @description Found during the count, not in the snapshot */
             isUnexpected: boolean;
             countedByName: string | null;
@@ -3641,10 +3575,6 @@ export interface components {
             locationCode: string;
             /** @description Decimal string */
             quantity: string;
-            /** @description Decimal string (moving average) */
-            avgCost: string;
-            /** @description Decimal string */
-            totalValue: string;
             /** Format: date-time */
             lastMovementAt: string | null;
         };
@@ -3655,8 +3585,6 @@ export interface components {
             locationActive: boolean;
             /** @description Decimal string */
             quantity: string;
-            /** @description Decimal string */
-            avgCost: string;
         };
         AvailableAssetDto: {
             /** Format: uuid */
@@ -3717,15 +3645,7 @@ export interface components {
             /** @description Decimal string, signed */
             quantityChange: string;
             /** @description Decimal string */
-            unitCost: string;
-            /** @description Decimal string, signed */
-            valueChange: string;
-            /** @description Decimal string */
             balanceQtyAfter: string;
-            /** @description Decimal string */
-            balanceValueAfter: string;
-            /** @description Decimal string */
-            avgCostAfter: string;
             createdByName: string;
         };
         /** @enum {string} */
@@ -3771,8 +3691,6 @@ export interface components {
             supplierName: string | null;
             /** Format: date */
             purchaseDate: string | null;
-            /** @description Decimal string */
-            purchaseCost: string;
             /** Format: date */
             warrantyStart: string | null;
             /** Format: date */
@@ -3783,7 +3701,6 @@ export interface components {
             /** Format: date-time */
             disposedAt: string | null;
             disposalMethod: components["schemas"]["DisposalMethod"] | null;
-            disposalValue: string | null;
             disposalReason: string | null;
             notes: string | null;
             /** @description Opaque version for If-Match (also sent as ETag) */
@@ -3867,8 +3784,6 @@ export interface components {
             sentAt: string;
             /** Format: date-time */
             completedAt: string | null;
-            /** @description Decimal string */
-            cost: string;
             result: string | null;
             conditionAfter: components["schemas"]["AssetCondition"] | null;
             createdByName: string;
@@ -3920,8 +3835,6 @@ export interface components {
             supplierName: string | null;
             /** Format: date */
             purchaseDate: string | null;
-            /** @description Decimal string */
-            purchaseCost: string;
             /** Format: date */
             warrantyStart: string | null;
             /** Format: date */
@@ -3932,7 +3845,6 @@ export interface components {
             /** Format: date-time */
             disposedAt: string | null;
             disposalMethod: components["schemas"]["DisposalMethod"] | null;
-            disposalValue: string | null;
             disposalReason: string | null;
             notes: string | null;
             /** @description Opaque version for If-Match (also sent as ETag) */
@@ -4018,11 +3930,6 @@ export interface components {
         };
         DisposeAssetDto: {
             method: components["schemas"]["DisposalMethod"];
-            /**
-             * @description Money received (SOLD); default 0
-             * @example 2500.00
-             */
-            value?: string;
             reason: string;
         };
         DisposeResultDto: {
@@ -4035,12 +3942,6 @@ export interface components {
         CompleteRepairDto: {
             /** @description DAMAGED / BROKEN -> asset DAMAGED; otherwise IN_STOCK */
             conditionAfter: components["schemas"]["AssetCondition"];
-            /**
-             * @description Repair cost (decimal string >= 0)
-             * @default 0
-             * @example 1500.00
-             */
-            cost: string;
             /** @example เปลี่ยนแบตเตอรี่ */
             result?: string | null;
         };
@@ -4056,10 +3957,6 @@ export interface components {
             productsInStock: number;
             /** @description Σ on-hand quantity (all units) */
             totalStockQty: string;
-            /** @description Σ stock value = Σ ledger value_change */
-            stockValue: string;
-            /** @description Stock value at the start of this month (Bangkok) */
-            stockValueMonthStart: string;
             totalAssets: number;
             assetsInStock: number;
             assignedAssets: number;
@@ -4075,16 +3972,14 @@ export interface components {
         MonthlyMovementDto: {
             /** @example 2026-01 */
             month: string;
+            /** @description Quantity received (STOCK_IN) */
             receivedQty: string;
-            receivedValue: string;
+            /** @description Quantity issued (STOCK_OUT) */
             issuedQty: string;
-            issuedValue: string;
+            /** @description Quantity returned (RETURN) */
             returnedQty: string;
-            returnedValue: string;
-            /** @description Net value of transfers, adjustments, counts and reversals */
-            otherValue: string;
-            /** @description Σ value_change in the month */
-            netValue: string;
+            /** @description Quantity moved between locations / warehouses (TRANSFER) */
+            transferredQty: string;
         };
         TopIssuedDto: {
             /** Format: uuid */
@@ -4094,7 +3989,6 @@ export interface components {
             nameTh: string | null;
             unit: string;
             quantity: string;
-            value: string;
             documents: number;
         };
         AssetStatusCountDto: {
@@ -4129,7 +4023,6 @@ export interface components {
             warehouseCode: string;
             toWarehouseCode: string | null;
             totalQuantity: string;
-            totalValue: string;
             postedBy: string | null;
             requester: string | null;
         };
@@ -4155,17 +4048,17 @@ export interface components {
             key: string;
             label: string;
             /** @enum {string} */
-            type: "text" | "code" | "int" | "qty" | "money" | "cost" | "percent" | "date" | "datetime";
+            type: "text" | "code" | "int" | "qty" | "percent" | "date" | "datetime";
             width: number;
             total: boolean;
         };
         ReportInfoDto: {
             /** @enum {string} */
-            key: "stock-balance" | "stock-movement" | "stock-in" | "stock-out" | "assets" | "employee-issues" | "warehouses" | "slots" | "low-stock" | "stock-valuation";
+            key: "stock-balance" | "stock-movement" | "stock-in" | "stock-out" | "assets" | "employee-issues" | "warehouses" | "slots" | "low-stock" | "stock-summary";
             title: string;
             description: string;
             filters: ("warehouseId" | "productId" | "categoryId" | "itemType" | "supplierId" | "employeeId" | "departmentId" | "transactionType" | "assetStatus" | "warrantyState" | "stockStatus" | "slotState" | "groupBy" | "dateFrom" | "dateTo" | "asOfDate" | "search" | "outstandingOnly")[];
-            /** @description Columns for the default filters (stock-valuation changes with groupBy) */
+            /** @description Columns for the default filters (stock-summary changes with groupBy) */
             columns: components["schemas"]["ReportColumnDto"][];
             canExport: boolean;
         };
@@ -4183,7 +4076,7 @@ export interface components {
             /** Format: uuid */
             id: string;
             /** @enum {string} */
-            reportKey: "stock-balance" | "stock-movement" | "stock-in" | "stock-out" | "assets" | "employee-issues" | "warehouses" | "slots" | "low-stock" | "stock-valuation";
+            reportKey: "stock-balance" | "stock-movement" | "stock-in" | "stock-out" | "assets" | "employee-issues" | "warehouses" | "slots" | "low-stock" | "stock-summary";
             title: string;
             /** @enum {string} */
             format: "xlsx" | "pdf";
@@ -4259,14 +4152,14 @@ export interface components {
         };
         CreateReportJobDto: {
             /** @enum {string} */
-            reportKey: "stock-balance" | "stock-movement" | "stock-in" | "stock-out" | "assets" | "employee-issues" | "warehouses" | "slots" | "low-stock" | "stock-valuation";
+            reportKey: "stock-balance" | "stock-movement" | "stock-in" | "stock-out" | "assets" | "employee-issues" | "warehouses" | "slots" | "low-stock" | "stock-summary";
             /** @enum {string} */
             format: "xlsx" | "pdf";
             filters?: components["schemas"]["ReportFiltersDto"];
         };
         ReportResultDto: {
             /** @enum {string} */
-            key: "stock-balance" | "stock-movement" | "stock-in" | "stock-out" | "assets" | "employee-issues" | "warehouses" | "slots" | "low-stock" | "stock-valuation";
+            key: "stock-balance" | "stock-movement" | "stock-in" | "stock-out" | "assets" | "employee-issues" | "warehouses" | "slots" | "low-stock" | "stock-summary";
             title: string;
             columns: components["schemas"]["ReportColumnDto"][];
             /** @description Rows keyed by column key (decimals as strings) */
@@ -9082,7 +8975,7 @@ export interface operations {
             };
             header?: never;
             path: {
-                key: "stock-balance" | "stock-movement" | "stock-in" | "stock-out" | "assets" | "employee-issues" | "warehouses" | "slots" | "low-stock" | "stock-valuation";
+                key: "stock-balance" | "stock-movement" | "stock-in" | "stock-out" | "assets" | "employee-issues" | "warehouses" | "slots" | "low-stock" | "stock-summary";
             };
             cookie?: never;
         };
@@ -9146,7 +9039,7 @@ export interface operations {
             };
             header?: never;
             path: {
-                key: "stock-balance" | "stock-movement" | "stock-in" | "stock-out" | "assets" | "employee-issues" | "warehouses" | "slots" | "low-stock" | "stock-valuation";
+                key: "stock-balance" | "stock-movement" | "stock-in" | "stock-out" | "assets" | "employee-issues" | "warehouses" | "slots" | "low-stock" | "stock-summary";
             };
             cookie?: never;
         };

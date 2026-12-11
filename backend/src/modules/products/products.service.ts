@@ -51,7 +51,6 @@ export interface ProductRow {
   model: string | null;
   specifications: Record<string, string | number | boolean>;
   image_path: string | null;
-  unit_price: string;
   min_stock: string;
   max_stock: string | null;
   reorder_point: string | null;
@@ -94,7 +93,7 @@ export const PRODUCT_COLUMNS = `
   c.id AS category_id, c.code::text AS category_code, c.name AS category_name, c.name_th AS category_name_th,
   u.id AS unit_id, u.code::text AS unit_code, u.name AS unit_name, u.name_th AS unit_name_th, u.allow_decimal AS unit_allow_decimal,
   p.brand, p.model, p.specifications, p.image_path,
-  trim_scale(p.unit_price)::text AS unit_price, trim_scale(p.min_stock)::text AS min_stock,
+  trim_scale(p.min_stock)::text AS min_stock,
   trim_scale(p.max_stock)::text AS max_stock, trim_scale(p.reorder_point)::text AS reorder_point,
   p.default_supplier_id, s.code::text AS supplier_code, s.name AS supplier_name, s.is_active AS supplier_is_active,
   p.warranty_months, p.is_asset, p.is_active,
@@ -108,7 +107,6 @@ const SORTABLE: Readonly<Record<string, string>> = {
   category: 'c.code',
   itemType: 'p.item_type',
   totalQuantity: 'COALESCE(st.qty, 0)',
-  unitPrice: 'p.unit_price',
   createdAt: 'p.created_at',
   updatedAt: 'p.updated_at',
 };
@@ -126,7 +124,6 @@ const UPDATABLE = [
   ['brand', 'brand'],
   ['model', 'model'],
   ['specifications', 'specifications'],
-  ['unitPrice', 'unit_price'],
   ['minStock', 'min_stock'],
   ['maxStock', 'max_stock'],
   ['reorderPoint', 'reorder_point'],
@@ -138,7 +135,7 @@ const UPDATABLE = [
 /** Fields that change the meaning of existing stock movements. */
 export const LOCKED_AFTER_MOVEMENT = ['trackingType', 'unitId', 'isAsset'] as const;
 
-const REQUIRED_ON_UPDATE = ['sku', 'name', 'categoryId', 'unitId', 'trackingType', 'unitPrice', 'minStock', 'isAsset', 'specifications'] as const;
+const REQUIRED_ON_UPDATE = ['sku', 'name', 'categoryId', 'unitId', 'trackingType', 'minStock', 'isAsset', 'specifications'] as const;
 
 export const HAS_MOVEMENTS_SQL = (alias: string) => `(
   EXISTS (SELECT 1 FROM stock_ledger l WHERE l.product_id = ${alias}.id)
@@ -162,7 +159,6 @@ export function toProductDto(r: ProductRow): ProductDto {
     unit: { id: r.unit_id, code: r.unit_code, name: r.unit_name, nameTh: r.unit_name_th, allowDecimal: r.unit_allow_decimal },
     brand: r.brand,
     model: r.model,
-    unitPrice: r.unit_price,
     minStock: r.min_stock,
     maxStock: r.max_stock,
     reorderPoint: r.reorder_point,
@@ -305,7 +301,7 @@ export class ProductsService {
     const sql = `${STOCK_CTE} SELECT ${PRODUCT_COLUMNS}, ${HAS_MOVEMENTS_SQL('p')} AS has_movements ${FROM_SQL} WHERE p.id = $2`;
     const stockSql = `
       SELECT w.id AS "warehouseId", w.code::text AS "warehouseCode", w.name AS "warehouseName",
-             trim_scale(SUM(b.quantity))::text AS quantity, trim_scale(SUM(b.total_value))::text AS "totalValue"
+             trim_scale(SUM(b.quantity))::text AS quantity
         FROM stock_balances b JOIN warehouses w ON w.id = b.warehouse_id
        WHERE b.product_id = $1 AND ($2::uuid[] IS NULL OR b.warehouse_id = ANY($2::uuid[]))
        GROUP BY w.id
@@ -347,7 +343,6 @@ export class ProductsService {
       const values = {
         trackingType: dto.trackingType ?? 'QUANTITY',
         isAsset: dto.isAsset ?? false,
-        unitPrice: normalizeDecimal(dto.unitPrice ?? '0'),
         minStock: normalizeDecimal(dto.minStock ?? '0'),
         maxStock: dto.maxStock != null ? normalizeDecimal(dto.maxStock) : null,
         reorderPoint: dto.reorderPoint != null ? normalizeDecimal(dto.reorderPoint) : null,
@@ -358,9 +353,9 @@ export class ProductsService {
 
       const { rows } = await client.query<{ id: string }>(
         `INSERT INTO products (sku, barcode, name, name_th, description, category_id, item_type, unit_id, tracking_type, brand, model,
-                               specifications, unit_price, min_stock, max_stock, reorder_point, default_supplier_id, warranty_months,
+                               specifications, min_stock, max_stock, reorder_point, default_supplier_id, warranty_months,
                                is_asset, created_by, updated_by)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $20)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $19)
          RETURNING id`,
         [
           dto.sku,
@@ -375,7 +370,6 @@ export class ProductsService {
           dto.brand ?? null,
           dto.model ?? null,
           JSON.stringify(values.specifications),
-          values.unitPrice,
           values.minStock,
           values.maxStock,
           values.reorderPoint,
@@ -399,7 +393,7 @@ export class ProductsService {
       if (dto[field] === null) throw violationsError([{ field, message: `${field} must not be empty` }]);
     }
     const normalized: UpdateProductDto = { ...dto };
-    for (const field of ['unitPrice', 'minStock', 'maxStock', 'reorderPoint'] as const) {
+    for (const field of ['minStock', 'maxStock', 'reorderPoint'] as const) {
       const v = normalized[field];
       if (typeof v === 'string') normalized[field] = normalizeDecimal(v);
     }
@@ -483,8 +477,7 @@ export class ProductsService {
     const { rows } = await this.db.query<LocationStockDto & { lastMovementAt: Date | null }>(
       `SELECT w.id AS "warehouseId", w.code::text AS "warehouseCode", w.name AS "warehouseName",
               l.id AS "locationId", l.full_code::text AS "locationCode",
-              trim_scale(b.quantity)::text AS quantity, trim_scale(b.avg_cost)::text AS "avgCost",
-              trim_scale(b.total_value)::text AS "totalValue", b.last_movement_at AS "lastMovementAt"
+              trim_scale(b.quantity)::text AS quantity, b.last_movement_at AS "lastMovementAt"
          FROM stock_balances b
          JOIN warehouses w ON w.id = b.warehouse_id
          JOIN warehouse_locations l ON l.id = b.location_id
@@ -506,7 +499,6 @@ export class ProductsService {
         `SELECT l.entry_no::text AS "entryNo", l.posted_at AS "postedAt", t.id AS "transactionId", t.transaction_no AS "transactionNo",
                 l.transaction_type AS "transactionType", l.direction, w.code::text AS "warehouseCode", loc.full_code::text AS "locationCode",
                 trim_scale(l.quantity)::text AS quantity, trim_scale(l.quantity_change)::text AS "quantityChange",
-                trim_scale(l.unit_cost)::text AS "unitCost", trim_scale(l.value_change)::text AS "valueChange",
                 trim_scale(l.balance_qty_after)::text AS "balanceQtyAfter", u.full_name AS "createdByName"
            FROM stock_ledger l
            JOIN stock_transactions t ON t.id = l.transaction_id

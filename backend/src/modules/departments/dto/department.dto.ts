@@ -11,7 +11,6 @@ export class DepartmentDto {
   @ApiProperty({ nullable: true, type: String, example: 'เทคโนโลยีสารสนเทศ' }) nameTh!: string | null;
   @ApiProperty({ nullable: true, type: String, format: 'uuid' }) parentId!: string | null;
   @ApiProperty({ nullable: true, type: String }) parentCode!: string | null;
-  @ApiProperty({ nullable: true, type: String, example: 'CC-100' }) costCenter!: string | null;
   @ApiProperty() isActive!: boolean;
   @ApiProperty({ description: 'Active users in this department' }) userCount!: number;
   @ApiProperty({ format: 'date-time' }) createdAt!: string;
@@ -57,13 +56,6 @@ export class CreateDepartmentDto {
   @ValidateIf((_, v) => v !== null)
   @IsUUID()
   parentId?: string | null;
-
-  @ApiPropertyOptional({ nullable: true, type: String, example: 'CC-700', maxLength: 50 })
-  @IsOptional()
-  @EmptyToNull()
-  @IsString()
-  @MaxLength(50)
-  costCenter?: string | null;
 }
 
 export class UpdateDepartmentDto extends PartialType(CreateDepartmentDto) {}

@@ -313,14 +313,11 @@ export class LocationsService {
         unit_name: string;
         unit_name_th: string | null;
         quantity: string;
-        avg_cost: string;
-        total_value: string;
         last_movement_at: Date | null;
       }>(
         `SELECT b.location_id, s.full_code::text AS location_code, p.id AS product_id, p.sku::text AS sku, p.name, p.name_th, p.tracking_type,
                 un.id AS unit_id, un.code::text AS unit_code, un.name AS unit_name, un.name_th AS unit_name_th,
-                trim_scale(b.quantity)::text AS quantity, trim_scale(b.avg_cost)::text AS avg_cost,
-                trim_scale(b.total_value)::text AS total_value, b.last_movement_at
+                trim_scale(b.quantity)::text AS quantity, b.last_movement_at
            FROM stock_balances b
            JOIN warehouse_locations s ON s.id = b.location_id
            JOIN products p ON p.id = b.product_id
@@ -363,8 +360,6 @@ export class LocationsService {
         trackingType: s.tracking_type,
         unit: { id: s.unit_id, code: s.unit_code, name: s.unit_name, nameTh: s.unit_name_th },
         quantity: s.quantity,
-        avgCost: s.avg_cost,
-        totalValue: s.total_value,
         lastMovementAt: iso(s.last_movement_at),
       })),
       assets: assets.slice(0, CONTENTS_LIMIT).map((a) => ({

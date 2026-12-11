@@ -48,22 +48,17 @@ test('asset lifecycle: repair, broken, dispose with an adjustment document, QR l
   const complete = page.getByRole('dialog', { name: 'ซ่อมเสร็จ' });
   await complete.getByLabel(/สภาพหลังซ่อม/).selectOption('BROKEN');
   await expect(complete.getByText('สถานะหลังบันทึก: ชำรุด')).toBeVisible();
-  await complete.getByLabel('ค่าซ่อม (บาท)').fill('abc');
-  await complete.getByRole('button', { name: 'ซ่อมเสร็จ' }).click();
-  await expect(complete.getByRole('alert')).toBeVisible();
-  await complete.getByLabel('ค่าซ่อม (บาท)').fill('850');
   await complete.getByLabel('ผลการซ่อม').fill('บอร์ดชาร์จไหม้ ไม่คุ้มซ่อม');
   await complete.getByRole('button', { name: 'ซ่อมเสร็จ' }).click();
   await expect(complete).toBeHidden();
   await expect(page.locator('h1').getByText('ชำรุด').first()).toBeVisible();
   await page.getByRole('tab', { name: 'การซ่อม' }).click();
-  await expect(page.getByRole('cell', { name: '850.00' })).toBeVisible();
+  await expect(page.getByText('บอร์ดชาร์จไหม้ ไม่คุ้มซ่อม').first()).toBeVisible();
 
   // Dispose: the code must be typed to confirm.
   await page.getByRole('button', { name: 'จำหน่ายออก' }).click();
   const dispose = page.getByRole('dialog', { name: 'จำหน่ายออก' });
   await dispose.getByLabel(/วิธีจำหน่าย/).selectOption('SOLD');
-  await dispose.getByLabel('มูลค่าที่ได้รับ (บาท)').fill('300');
   await dispose.getByLabel(/เหตุผล/).fill('ขายซากให้ผู้รับซื้อ');
   await dispose.getByLabel(/พิมพ์รหัส/).fill('AST-WRONG');
   await dispose.getByRole('button', { name: 'ยืนยันจำหน่าย' }).click();

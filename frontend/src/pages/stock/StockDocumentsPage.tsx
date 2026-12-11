@@ -12,7 +12,7 @@ import { PageHeader } from '@/components/ui/feedback';
 import { Checkbox, Input, Select } from '@/components/ui/input';
 import { useI18n } from '@/i18n/I18nProvider';
 import { formatDate } from '@/lib/date';
-import { formatMoney, formatQty } from '@/lib/number';
+import { formatQty } from '@/lib/number';
 import { useListParams } from '@/lib/use-list-params';
 import { DocumentStatusBadge, DocumentTypeBadge, WarehouseSelect } from './StockComponents';
 
@@ -99,7 +99,6 @@ export function StockDocumentsPage() {
         </>
       ),
     },
-    { key: 'value', header: t('stock.totalValue'), sortField: 'totalValue', className: 'text-right tabular-nums', headerClassName: 'text-right', cell: (d) => formatMoney(d.totalValue, locale) },
     { key: 'status', header: t('common.status'), cell: (d) => <DocumentStatusBadge status={d.status} /> },
     { key: 'by', header: t('stock.createdBy'), cell: (d) => <span className="text-xs">{d.createdByName}</span> },
   ];

@@ -20,7 +20,6 @@ import { FormField } from '@/components/ui/label';
 import { useI18n } from '@/i18n/I18nProvider';
 import { formatDateTime } from '@/lib/date';
 import { toastError } from '@/lib/errors';
-import { formatMoney } from '@/lib/number';
 import { useListParams } from '@/lib/use-list-params';
 import { useOperableWarehouses, WarehouseSelect } from './StockComponents';
 
@@ -162,13 +161,6 @@ export function StockCountsPage() {
           {c.summary.varianceLines !== null && c.summary.varianceLines > 0 && <span className="text-warning"> · {t('count.varianceLines', { count: c.summary.varianceLines })}</span>}
         </span>
       ),
-    },
-    {
-      key: 'value',
-      header: t('count.varianceValue'),
-      className: 'text-right tabular-nums',
-      headerClassName: 'text-right',
-      cell: (c) => (c.summary.varianceValue === null ? '—' : formatMoney(c.summary.varianceValue, locale)),
     },
     { key: 'status', header: t('common.status'), cell: (c) => <CountStatusBadge status={c.status} /> },
     {

@@ -5146,7 +5146,7 @@
     },
     "/api/v1/transfers": {
       "post": {
-        "description": "Creates and posts a TRANSFER document (TRF-YYYYMM-NNNNN): one ledger OUT at the source and one IN at the destination per line, the destination valued at the average cost that left the source. Assets (IN_STOCK / DAMAGED) move with their line. If any line fails nothing is posted.",
+        "description": "Creates and posts a TRANSFER document (TRF-YYYYMM-NNNNN): one ledger OUT at the source and one IN at the destination per line. Assets (IN_STOCK / DAMAGED) move with their line. If any line fails nothing is posted.",
         "operationId": "TransfersController_create",
         "parameters": [
           {
@@ -5303,7 +5303,7 @@
     },
     "/api/v1/returns": {
       "post": {
-        "description": "Creates and posts a RETURN document (RTN-YYYYMM-NNNNN) linked line by line to the issue. Valued at the cost of the issue line. Returning more than is still out: 409 RETURN_EXCEEDS_ISSUED. Assets go back IN_STOCK (or DAMAGED for DAMAGED / BROKEN) and their assignment is closed.",
+        "description": "Creates and posts a RETURN document (RTN-YYYYMM-NNNNN) linked line by line to the issue. Returning more than is still out: 409 RETURN_EXCEEDS_ISSUED. Assets go back IN_STOCK (or DAMAGED for DAMAGED / BROKEN) and their assignment is closed.",
         "operationId": "ReturnsController_create",
         "parameters": [
           {
@@ -8434,7 +8434,7 @@
                 "warehouses",
                 "slots",
                 "low-stock",
-                "stock-valuation"
+                "stock-summary"
               ],
               "type": "string"
             }
@@ -8728,7 +8728,7 @@
                 "warehouses",
                 "slots",
                 "low-stock",
-                "stock-valuation"
+                "stock-summary"
               ],
               "type": "string"
             }
@@ -10093,11 +10093,6 @@
             "type": "string",
             "nullable": true
           },
-          "costCenter": {
-            "type": "string",
-            "nullable": true,
-            "example": "CC-100"
-          },
           "isActive": {
             "type": "boolean"
           },
@@ -10125,7 +10120,6 @@
           "nameTh",
           "parentId",
           "parentCode",
-          "costCenter",
           "isActive",
           "userCount",
           "createdAt",
@@ -10156,12 +10150,6 @@
             "type": "string",
             "nullable": true,
             "format": "uuid"
-          },
-          "costCenter": {
-            "type": "string",
-            "nullable": true,
-            "example": "CC-700",
-            "maxLength": 50
           }
         },
         "required": [
@@ -10192,12 +10180,6 @@
             "type": "string",
             "nullable": true,
             "format": "uuid"
-          },
-          "costCenter": {
-            "type": "string",
-            "nullable": true,
-            "example": "CC-700",
-            "maxLength": 50
           }
         }
       },
@@ -10301,11 +10283,6 @@
             "type": "number",
             "description": "Distinct products with stock on hand"
           },
-          "totalValue": {
-            "type": "string",
-            "description": "Stock value at moving-average cost (decimal string)",
-            "example": "125000.5"
-          },
           "createdAt": {
             "type": "string",
             "format": "date-time"
@@ -10335,7 +10312,6 @@
           "locationCount",
           "slotCount",
           "productCount",
-          "totalValue",
           "createdAt",
           "updatedAt",
           "version"
@@ -11083,12 +11059,6 @@
           "quantity": {
             "type": "string"
           },
-          "avgCost": {
-            "type": "string"
-          },
-          "totalValue": {
-            "type": "string"
-          },
           "lastMovementAt": {
             "type": "string",
             "nullable": true,
@@ -11105,8 +11075,6 @@
           "trackingType",
           "unit",
           "quantity",
-          "avgCost",
-          "totalValue",
           "lastMovementAt"
         ]
       },
@@ -11910,11 +11878,6 @@
             "type": "string",
             "nullable": true
           },
-          "unitPrice": {
-            "type": "string",
-            "description": "Decimal string",
-            "example": "32900"
-          },
           "minStock": {
             "type": "string",
             "description": "Decimal string",
@@ -11991,7 +11954,6 @@
           "unit",
           "brand",
           "model",
-          "unitPrice",
           "minStock",
           "maxStock",
           "reorderPoint",
@@ -12112,18 +12074,13 @@
           "quantity": {
             "type": "string",
             "description": "Decimal string"
-          },
-          "totalValue": {
-            "type": "string",
-            "description": "Decimal string"
           }
         },
         "required": [
           "warehouseId",
           "warehouseCode",
           "warehouseName",
-          "quantity",
-          "totalValue"
+          "quantity"
         ]
       },
       "ProductDetailDto": {
@@ -12177,11 +12134,6 @@
           "model": {
             "type": "string",
             "nullable": true
-          },
-          "unitPrice": {
-            "type": "string",
-            "description": "Decimal string",
-            "example": "32900"
           },
           "minStock": {
             "type": "string",
@@ -12295,7 +12247,6 @@
           "unit",
           "brand",
           "model",
-          "unitPrice",
           "minStock",
           "maxStock",
           "reorderPoint",
@@ -12392,11 +12343,6 @@
               "cpu": "Intel Core i5-1345U",
               "ramGb": 16
             }
-          },
-          "unitPrice": {
-            "type": "string",
-            "example": "32900.00",
-            "description": "Reference price (decimal string)"
           },
           "minStock": {
             "type": "string",
@@ -12513,11 +12459,6 @@
               "ramGb": 16
             }
           },
-          "unitPrice": {
-            "type": "string",
-            "example": "32900.00",
-            "description": "Reference price (decimal string)"
-          },
           "minStock": {
             "type": "string",
             "example": "2"
@@ -12575,14 +12516,6 @@
             "type": "string",
             "description": "Decimal string"
           },
-          "avgCost": {
-            "type": "string",
-            "description": "Moving-average cost (decimal string)"
-          },
-          "totalValue": {
-            "type": "string",
-            "description": "Decimal string"
-          },
           "lastMovementAt": {
             "type": "string",
             "nullable": true,
@@ -12596,8 +12529,6 @@
           "locationId",
           "locationCode",
           "quantity",
-          "avgCost",
-          "totalValue",
           "lastMovementAt"
         ]
       },
@@ -12659,14 +12590,6 @@
             "type": "string",
             "description": "Signed decimal string"
           },
-          "unitCost": {
-            "type": "string",
-            "description": "Decimal string"
-          },
-          "valueChange": {
-            "type": "string",
-            "description": "Signed decimal string"
-          },
           "balanceQtyAfter": {
             "type": "string",
             "description": "Balance at the location after this entry"
@@ -12687,8 +12610,6 @@
           "locationCode",
           "quantity",
           "quantityChange",
-          "unitCost",
-          "valueChange",
           "balanceQtyAfter",
           "createdByName"
         ]
@@ -12781,11 +12702,6 @@
             "example": "10",
             "description": "Decimal string > 0; whole numbers unless the unit allows decimals"
           },
-          "unitCost": {
-            "type": "string",
-            "example": "1250.50",
-            "description": "Cost per unit (decimal string >= 0)"
-          },
           "serialNumbers": {
             "description": "SERIALIZED products: exactly `quantity` unique serial numbers",
             "type": "array",
@@ -12808,8 +12724,7 @@
         "required": [
           "productId",
           "toLocationId",
-          "quantity",
-          "unitCost"
+          "quantity"
         ]
       },
       "CreateStockInDto": {
@@ -12945,14 +12860,6 @@
             "type": "string",
             "description": "Decimal string"
           },
-          "unitCost": {
-            "type": "string",
-            "description": "Decimal string"
-          },
-          "totalCost": {
-            "type": "string",
-            "description": "Decimal string"
-          },
           "expectedReturnAt": {
             "type": "string",
             "nullable": true,
@@ -13015,8 +12922,6 @@
           "toLocationId",
           "toLocationCode",
           "quantity",
-          "unitCost",
-          "totalCost",
           "expectedReturnAt",
           "condition",
           "referenceItemId",
@@ -13271,10 +13176,6 @@
             "type": "string",
             "description": "Decimal string"
           },
-          "totalValue": {
-            "type": "string",
-            "description": "Decimal string (sum of line costs)"
-          },
           "lineCount": {
             "type": "number"
           },
@@ -13362,7 +13263,6 @@
           "purpose",
           "remarks",
           "totalQuantity",
-          "totalValue",
           "lineCount",
           "postedAt",
           "postedByName",
@@ -13666,10 +13566,6 @@
             "type": "string",
             "description": "Decimal string"
           },
-          "totalValue": {
-            "type": "string",
-            "description": "Decimal string (sum of line costs)"
-          },
           "lineCount": {
             "type": "number"
           },
@@ -13730,7 +13626,6 @@
           "purpose",
           "remarks",
           "totalQuantity",
-          "totalValue",
           "lineCount",
           "postedAt",
           "postedByName",
@@ -14016,10 +13911,6 @@
             "type": "string",
             "description": "Decimal string: quantity - returnedQuantity"
           },
-          "unitCost": {
-            "type": "string",
-            "description": "Decimal string: cost the return is valued at"
-          },
           "expectedReturnAt": {
             "type": "string",
             "nullable": true,
@@ -14050,7 +13941,6 @@
           "quantity",
           "returnedQuantity",
           "remainingQuantity",
-          "unitCost",
           "expectedReturnAt"
         ]
       },
@@ -14172,11 +14062,6 @@
             "example": "50",
             "description": "QUANTITY: the balance the user saw; when it changed meanwhile the request is refused (409 BALANCE_CHANGED)"
           },
-          "unitCost": {
-            "type": "string",
-            "example": "12.50",
-            "description": "Increases only: cost per unit (default: current average cost of the slot, else the last known cost)"
-          },
           "reasonCode": {
             "description": "Assets: LOST (newQuantity 0) or FOUND (newQuantity 1)",
             "allOf": [
@@ -14255,18 +14140,12 @@
             "type": "number",
             "description": "Counted lines with a variance (null on a blind count until it is completed)",
             "nullable": true
-          },
-          "varianceValue": {
-            "type": "string",
-            "nullable": true,
-            "description": "Sum of variance values (decimal string; hidden like varianceLines)"
           }
         },
         "required": [
           "totalLines",
           "countedLines",
-          "varianceLines",
-          "varianceValue"
+          "varianceLines"
         ]
       },
       "StockCountDto": {
@@ -14642,10 +14521,6 @@
             "nullable": true,
             "description": "countedQty - bookQty (null when hidden / not counted)"
           },
-          "varianceValue": {
-            "type": "string",
-            "nullable": true
-          },
           "isUnexpected": {
             "type": "boolean",
             "description": "Found during the count, not in the snapshot"
@@ -14680,7 +14555,6 @@
           "bookQty",
           "countedQty",
           "varianceQty",
-          "varianceValue",
           "isUnexpected",
           "countedByName",
           "countedAt",
@@ -14870,14 +14744,6 @@
             "type": "string",
             "description": "Decimal string"
           },
-          "avgCost": {
-            "type": "string",
-            "description": "Decimal string (moving average)"
-          },
-          "totalValue": {
-            "type": "string",
-            "description": "Decimal string"
-          },
           "lastMovementAt": {
             "type": "string",
             "nullable": true,
@@ -14898,8 +14764,6 @@
           "locationId",
           "locationCode",
           "quantity",
-          "avgCost",
-          "totalValue",
           "lastMovementAt"
         ]
       },
@@ -14919,18 +14783,13 @@
           "quantity": {
             "type": "string",
             "description": "Decimal string"
-          },
-          "avgCost": {
-            "type": "string",
-            "description": "Decimal string"
           }
         },
         "required": [
           "locationId",
           "locationCode",
           "locationActive",
-          "quantity",
-          "avgCost"
+          "quantity"
         ]
       },
       "AvailableAssetDto": {
@@ -15111,23 +14970,7 @@
             "type": "string",
             "description": "Decimal string, signed"
           },
-          "unitCost": {
-            "type": "string",
-            "description": "Decimal string"
-          },
-          "valueChange": {
-            "type": "string",
-            "description": "Decimal string, signed"
-          },
           "balanceQtyAfter": {
-            "type": "string",
-            "description": "Decimal string"
-          },
-          "balanceValueAfter": {
-            "type": "string",
-            "description": "Decimal string"
-          },
-          "avgCostAfter": {
             "type": "string",
             "description": "Decimal string"
           },
@@ -15152,11 +14995,7 @@
           "locationCode",
           "assetCode",
           "quantityChange",
-          "unitCost",
-          "valueChange",
           "balanceQtyAfter",
-          "balanceValueAfter",
-          "avgCostAfter",
           "createdByName"
         ]
       },
@@ -15308,10 +15147,6 @@
             "nullable": true,
             "format": "date"
           },
-          "purchaseCost": {
-            "type": "string",
-            "description": "Decimal string"
-          },
           "warrantyStart": {
             "type": "string",
             "nullable": true,
@@ -15346,10 +15181,6 @@
                 "$ref": "#/components/schemas/DisposalMethod"
               }
             ]
-          },
-          "disposalValue": {
-            "type": "string",
-            "nullable": true
           },
           "disposalReason": {
             "type": "string",
@@ -15399,14 +15230,12 @@
           "supplierId",
           "supplierName",
           "purchaseDate",
-          "purchaseCost",
           "warrantyStart",
           "warrantyEnd",
           "warrantyState",
           "warrantyDaysLeft",
           "disposedAt",
           "disposalMethod",
-          "disposalValue",
           "disposalReason",
           "notes",
           "version",
@@ -15653,10 +15482,6 @@
             "nullable": true,
             "format": "date-time"
           },
-          "cost": {
-            "type": "string",
-            "description": "Decimal string"
-          },
           "result": {
             "type": "string",
             "nullable": true
@@ -15697,7 +15522,6 @@
           "isWarrantyClaim",
           "sentAt",
           "completedAt",
-          "cost",
           "result",
           "conditionAfter",
           "createdByName",
@@ -15855,10 +15679,6 @@
             "nullable": true,
             "format": "date"
           },
-          "purchaseCost": {
-            "type": "string",
-            "description": "Decimal string"
-          },
           "warrantyStart": {
             "type": "string",
             "nullable": true,
@@ -15893,10 +15713,6 @@
                 "$ref": "#/components/schemas/DisposalMethod"
               }
             ]
-          },
-          "disposalValue": {
-            "type": "string",
-            "nullable": true
           },
           "disposalReason": {
             "type": "string",
@@ -15991,14 +15807,12 @@
           "supplierId",
           "supplierName",
           "purchaseDate",
-          "purchaseCost",
           "warrantyStart",
           "warrantyEnd",
           "warrantyState",
           "warrantyDaysLeft",
           "disposedAt",
           "disposalMethod",
-          "disposalValue",
           "disposalReason",
           "notes",
           "version",
@@ -16241,11 +16055,6 @@
               }
             ]
           },
-          "value": {
-            "type": "string",
-            "example": "2500.00",
-            "description": "Money received (SOLD); default 0"
-          },
           "reason": {
             "type": "string",
             "minLength": 3,
@@ -16288,12 +16097,6 @@
                 "$ref": "#/components/schemas/AssetCondition"
               }
             ]
-          },
-          "cost": {
-            "type": "string",
-            "example": "1500.00",
-            "default": "0",
-            "description": "Repair cost (decimal string >= 0)"
           },
           "result": {
             "type": "string",
@@ -16341,14 +16144,6 @@
             "type": "string",
             "description": "Σ on-hand quantity (all units)"
           },
-          "stockValue": {
-            "type": "string",
-            "description": "Σ stock value = Σ ledger value_change"
-          },
-          "stockValueMonthStart": {
-            "type": "string",
-            "description": "Stock value at the start of this month (Bangkok)"
-          },
           "totalAssets": {
             "type": "number"
           },
@@ -16389,8 +16184,6 @@
           "newProductsThisMonth",
           "productsInStock",
           "totalStockQty",
-          "stockValue",
-          "stockValueMonthStart",
           "totalAssets",
           "assetsInStock",
           "assignedAssets",
@@ -16412,42 +16205,28 @@
             "example": "2026-01"
           },
           "receivedQty": {
-            "type": "string"
-          },
-          "receivedValue": {
-            "type": "string"
+            "type": "string",
+            "description": "Quantity received (STOCK_IN)"
           },
           "issuedQty": {
-            "type": "string"
-          },
-          "issuedValue": {
-            "type": "string"
+            "type": "string",
+            "description": "Quantity issued (STOCK_OUT)"
           },
           "returnedQty": {
-            "type": "string"
-          },
-          "returnedValue": {
-            "type": "string"
-          },
-          "otherValue": {
             "type": "string",
-            "description": "Net value of transfers, adjustments, counts and reversals"
+            "description": "Quantity returned (RETURN)"
           },
-          "netValue": {
+          "transferredQty": {
             "type": "string",
-            "description": "Σ value_change in the month"
+            "description": "Quantity moved between locations / warehouses (TRANSFER)"
           }
         },
         "required": [
           "month",
           "receivedQty",
-          "receivedValue",
           "issuedQty",
-          "issuedValue",
           "returnedQty",
-          "returnedValue",
-          "otherValue",
-          "netValue"
+          "transferredQty"
         ]
       },
       "TopIssuedDto": {
@@ -16473,9 +16252,6 @@
           "quantity": {
             "type": "string"
           },
-          "value": {
-            "type": "string"
-          },
           "documents": {
             "type": "number"
           }
@@ -16487,7 +16263,6 @@
           "nameTh",
           "unit",
           "quantity",
-          "value",
           "documents"
         ]
       },
@@ -16614,9 +16389,6 @@
           "totalQuantity": {
             "type": "string"
           },
-          "totalValue": {
-            "type": "string"
-          },
           "postedBy": {
             "type": "string",
             "nullable": true
@@ -16635,7 +16407,6 @@
           "warehouseCode",
           "toWarehouseCode",
           "totalQuantity",
-          "totalValue",
           "postedBy",
           "requester"
         ]
@@ -16728,8 +16499,6 @@
               "code",
               "int",
               "qty",
-              "money",
-              "cost",
               "percent",
               "date",
               "datetime"
@@ -16765,7 +16534,7 @@
               "warehouses",
               "slots",
               "low-stock",
-              "stock-valuation"
+              "stock-summary"
             ]
           },
           "title": {
@@ -16801,7 +16570,7 @@
             }
           },
           "columns": {
-            "description": "Columns for the default filters (stock-valuation changes with groupBy)",
+            "description": "Columns for the default filters (stock-summary changes with groupBy)",
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/ReportColumnDto"
@@ -16877,7 +16646,7 @@
               "warehouses",
               "slots",
               "low-stock",
-              "stock-valuation"
+              "stock-summary"
             ]
           },
           "title": {
@@ -17091,7 +16860,7 @@
               "warehouses",
               "slots",
               "low-stock",
-              "stock-valuation"
+              "stock-summary"
             ]
           },
           "format": {
@@ -17125,7 +16894,7 @@
               "warehouses",
               "slots",
               "low-stock",
-              "stock-valuation"
+              "stock-summary"
             ]
           },
           "title": {

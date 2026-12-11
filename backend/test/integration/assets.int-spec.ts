@@ -62,7 +62,7 @@ describe('HTTP: asset management', () => {
       .post('/api/v1/stock-in')
       .set(await as(ADMIN))
       .set('Idempotency-Key', randomUUID())
-      .send({ warehouseId: hq, lines: [{ productId: notebook, toLocationId: slot, quantity: String(n), unitCost: '30000', serialNumbers: serials }] })
+      .send({ warehouseId: hq, lines: [{ productId: notebook, toLocationId: slot, quantity: String(n), serialNumbers: serials }] })
       .then(status(201));
     return (res.body.items as { assetId: string }[]).map((i) => i.assetId);
   };
@@ -136,7 +136,6 @@ describe('HTTP: asset management', () => {
         warehouseId: hq,
         locationId: slot,
         holderId: null,
-        purchaseCost: '30000',
         warrantyState: 'ACTIVE',
         currentAssignment: null,
         openRepair: null,
@@ -249,7 +248,7 @@ describe('HTTP: asset management', () => {
       const qtyBefore = await balanceQty();
 
       const sent = await sendRepair(a, STAFF_BKK, { problem: 'จอไม่ติด', supplierId: supplier, isWarrantyClaim: true }).then(status(201));
-      expect(sent.body).toMatchObject({ status: 'OPEN', assetId: a, statusBefore: 'IN_STOCK', isWarrantyClaim: true, supplierId: supplier, cost: '0' });
+      expect(sent.body).toMatchObject({ status: 'OPEN', assetId: a, statusBefore: 'IN_STOCK', isWarrantyClaim: true, supplierId: supplier });
       expect(sent.body.repairNo).toMatch(/^RPR-\d{6}-\d{5}$/);
       expect(await assetRow(a)).toMatchObject({ status: 'IN_REPAIR', location_id: slot });
       expect(await balanceQty()).toBe(qtyBefore); // still on the books of its slot
@@ -267,8 +266,8 @@ describe('HTTP: asset management', () => {
       expect(detail.body.openRepair).toMatchObject({ id: sent.body.id });
       expect(detail.body.actions).toMatchObject({ repair: false, completeRepair: true, dispose: false });
 
-      const broken = await completeRepair(sent.body.id, { conditionAfter: 'BROKEN', cost: '1500.50', result: 'เมนบอร์ดเสีย' }, STAFF_BKK).then(status(200));
-      expect(broken.body).toMatchObject({ status: 'COMPLETED', conditionAfter: 'BROKEN', cost: '1500.5', result: 'เมนบอร์ดเสีย' });
+      const broken = await completeRepair(sent.body.id, { conditionAfter: 'BROKEN', result: 'เมนบอร์ดเสีย' }, STAFF_BKK).then(status(200));
+      expect(broken.body).toMatchObject({ status: 'COMPLETED', conditionAfter: 'BROKEN', result: 'เมนบอร์ดเสีย' });
       expect(await assetRow(a)).toMatchObject({ status: 'DAMAGED', condition: 'BROKEN' });
       const closed = await completeRepair(sent.body.id, { conditionAfter: 'GOOD' }).then(status(409));
       expect(closed.body.code).toBe('REPAIR_NOT_OPEN');
@@ -351,14 +350,13 @@ describe('HTTP: asset management', () => {
       const qtyBefore = await balanceQty();
       const key = randomUUID();
 
-      const res = await dispose(a, { method: 'SOLD', value: '2500', reason: 'ขายซาก' }, INV_ADMIN, key).then(status(201));
+      const res = await dispose(a, { method: 'SOLD', reason: 'ขายซาก' }, INV_ADMIN, key).then(status(201));
       expect(res.body.transactionNo).toMatch(/^ADJ-\d{6}-\d{5}$/);
       expect(res.body.asset).toMatchObject({
         id: a,
         status: 'DISPOSED',
         locationId: null,
         disposalMethod: 'SOLD',
-        disposalValue: '2500',
         disposalReason: 'ขายซาก',
         disposalTransactionId: res.body.transactionId,
         actions: { edit: false, repair: false, dispose: false },
@@ -366,7 +364,7 @@ describe('HTTP: asset management', () => {
       expect(Number(await balanceQty())).toBe(Number(qtyBefore) - 1);
 
       const doc = await http().get(`/api/v1/stock-transactions/${res.body.transactionId}`).set(await as(ADMIN)).then(status(200));
-      expect(doc.body).toMatchObject({ type: 'ADJUSTMENT', status: 'POSTED', totalQuantity: '1', totalValue: '30000', referenceDocNo: res.body.asset.assetCode });
+      expect(doc.body).toMatchObject({ type: 'ADJUSTMENT', status: 'POSTED', totalQuantity: '1', referenceDocNo: res.body.asset.assetCode });
       expect(doc.body.items[0]).toMatchObject({ assetId: a, fromLocationId: slot, quantity: '1' });
       const adj = await one<{ before: string; after: string; reason_code: string }>(
         `SELECT trim_scale(qty_before)::text AS before, trim_scale(qty_after)::text AS after, reason_code FROM stock_adjustments WHERE asset_id = $1`,
@@ -374,7 +372,7 @@ describe('HTTP: asset management', () => {
       );
       expect(adj).toEqual({ before: qtyBefore, after: String(Number(qtyBefore) - 1), reason_code: 'DAMAGED' });
 
-      const replay = await dispose(a, { method: 'SOLD', value: '2500', reason: 'ขายซาก' }, INV_ADMIN, key).then(status(200));
+      const replay = await dispose(a, { method: 'SOLD', reason: 'ขายซาก' }, INV_ADMIN, key).then(status(200));
       expect(replay.headers['idempotent-replay']).toBe('true');
       expect(replay.body.transactionId).toBe(res.body.transactionId);
       const reused = await dispose(a, { method: 'SCRAPPED', reason: 'ทิ้ง' }, INV_ADMIN, key).then(status(409));

@@ -380,9 +380,9 @@ export function SupplierDialog({ open, onOpenChange, editing }: DialogProps<Supp
 type Department = Schemas['DepartmentDto'];
 
 export function departmentSchema(t: I18n['t']) {
-  return z.object({ code: codeField(t), name: nameField(t, 200), nameTh: z.string().trim().max(200), parentId: z.string(), costCenter: z.string().trim().max(50) });
+  return z.object({ code: codeField(t), name: nameField(t, 200), nameTh: z.string().trim().max(200), parentId: z.string() });
 }
-const DEPARTMENT_FIELDS = ['code', 'name', 'nameTh', 'parentId', 'costCenter'] as const;
+const DEPARTMENT_FIELDS = ['code', 'name', 'nameTh', 'parentId'] as const;
 
 export function DepartmentDialog({ open, onOpenChange, editing, departments }: DialogProps<Department> & { departments: Department[] }) {
   const { t, pick } = useI18n();
@@ -394,7 +394,6 @@ export function DepartmentDialog({ open, onOpenChange, editing, departments }: D
       name: editing?.name ?? '',
       nameTh: editing?.nameTh ?? '',
       parentId: editing?.parentId ?? '',
-      costCenter: editing?.costCenter ?? '',
     }),
     [editing],
   );
@@ -416,7 +415,7 @@ export function DepartmentDialog({ open, onOpenChange, editing, departments }: D
       save.mutateAsync({
         id: editing?.id,
         version: editing?.version,
-        body: { code: v.code.toUpperCase(), name: v.name, nameTh: orNull(v.nameTh), parentId: orNull(v.parentId), costCenter: orNull(v.costCenter) },
+        body: { code: v.code.toUpperCase(), name: v.name, nameTh: orNull(v.nameTh), parentId: orNull(v.parentId) },
       }),
     ),
   );
@@ -425,11 +424,8 @@ export function DepartmentDialog({ open, onOpenChange, editing, departments }: D
   return (
     <MasterDialog open={open} onOpenChange={onOpenChange} title={editing ? t('department.edit') : t('department.create')} form={form} onSubmit={onSubmit} isEdit={!!editing}>
       <div className="grid gap-4 sm:grid-cols-2">
-        <FormField id="dep-code" label={t('common.code')} error={e.code?.message} required>
+        <FormField id="dep-code" label={t('common.code')} error={e.code?.message} required className="sm:col-span-2">
           <Input id="dep-code" className="font-mono uppercase" autoComplete="off" aria-invalid={!!e.code} {...register('code')} />
-        </FormField>
-        <FormField id="dep-cost" label={t('department.costCenter')} error={e.costCenter?.message}>
-          <Input id="dep-cost" {...register('costCenter')} />
         </FormField>
         <FormField id="dep-name" label={t('common.nameEn')} error={e.name?.message} required>
           <Input id="dep-name" aria-invalid={!!e.name} {...register('name')} />

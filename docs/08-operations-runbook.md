@@ -63,6 +63,13 @@ Environment: **staging** และ **production** ใช้ image ชุดเ�
 กติกา migration (เพื่อให้ rollback แอปปลอดภัย): เพิ่ม (expand) ก่อน ลบ (contract) ทีหลังในอีก release —
 ห้าม rename/drop column ที่ version ก่อนหน้ายังใช้ใน release เดียวกัน; migration ห้ามแก้หลังปล่อยแล้ว
 
+> **ข้อยกเว้น V3 — migration `0019_remove_financial_data` ทำลายข้อมูล**: ลบคอลัมน์ราคา/ต้นทุน/มูลค่าทั้งหมด
+> (และ `departments.cost_center`) แบบถาวร — down migration สร้างคอลัมน์คืนแต่ **ข้อมูลไม่กลับมา**
+> และ rollback แอปไป version ก่อน V3 ไม่ได้หลัง migrate แล้ว ก่อน deploy:
+> 1. สำรองฐานข้อมูลด้วยมือ (`ops/backup/backup.sh`) และทดสอบ restore drill ให้ผ่าน
+> 2. ถ้าต้องเก็บตัวเลขการเงินเดิมไว้อ้างอิง ให้ export ออกก่อน (เช่น `COPY (SELECT … FROM stock_balances) TO …`)
+> 3. deploy แบบ maintenance window — หยุดการบันทึกเอกสารระหว่าง migrate
+
 ## 4. Backup และ Restore
 
 - **อัตโนมัติ**: service `backup` → `iams-<UTC>.dump` (pg_dump custom format) + `.sha256`, ตรวจว่าอ่านได้ (`pg_restore --list`),

@@ -31,7 +31,7 @@ export interface RenderInput {
 
 const INTL_NUMBER: Record<Locale, string> = { th: 'th-TH', en: 'en-US' };
 const INTL_DATE: Record<Locale, string> = { th: 'th-TH-u-ca-buddhist', en: 'en-GB' };
-const NUMERIC_TYPES: ReadonlySet<ColumnType> = new Set(['int', 'qty', 'money', 'cost', 'percent']);
+const NUMERIC_TYPES: ReadonlySet<ColumnType> = new Set(['int', 'qty', 'percent']);
 
 const LABELS = {
   th: { generated: 'ออกรายงานเมื่อ', by: 'โดย', total: 'รวม', page: 'หน้า', rows: 'จำนวน', rowsUnit: 'รายการ', empty: 'ไม่มีข้อมูลตามเงื่อนไขที่เลือก' },
@@ -48,15 +48,11 @@ function numberFormat(locale: Locale, type: ColumnType): Intl.NumberFormat {
   let format = numberFormats.get(key);
   if (!format) {
     const options: Intl.NumberFormatOptions =
-      type === 'money'
-        ? { minimumFractionDigits: 2, maximumFractionDigits: 2 }
-        : type === 'cost'
-          ? { minimumFractionDigits: 2, maximumFractionDigits: 4 }
-          : type === 'percent'
-            ? { minimumFractionDigits: 1, maximumFractionDigits: 2 }
-            : type === 'int'
-              ? { maximumFractionDigits: 0 }
-              : { maximumFractionDigits: 4 };
+      type === 'percent'
+        ? { minimumFractionDigits: 1, maximumFractionDigits: 2 }
+        : type === 'int'
+          ? { maximumFractionDigits: 0 }
+          : { maximumFractionDigits: 4 };
     format = new Intl.NumberFormat(INTL_NUMBER[locale], options);
     numberFormats.set(key, format);
   }

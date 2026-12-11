@@ -1,8 +1,8 @@
 // File: backend/test/integration/reports.int-spec.ts
 // Dashboard & reports through the real HTTP pipeline.
-//   * Golden dataset: a new warehouse with a hand-computed history (receipts at two costs, an issue,
+//   * Golden dataset: a new warehouse with a hand-computed history (two receipts, an issue,
 //     a partial return, an internal transfer). Every dashboard figure and report total must equal the
-//     hand-computed value, and — for every scope — the sums of the ledger itself.
+//     hand-computed quantity, and — for every scope — the sums of the ledger itself. No report carries a value.
 //   * Scope: warehouse staff only see their warehouses; employees only their own issues; viewers cannot export.
 //   * Exports: xlsx content, PDF with the embedded Thai font (and its text when pdftotext is installed),
 //     the direct-download limit, background jobs (DONE / too large / not ready / stale / other users).
@@ -125,16 +125,16 @@ describe('HTTP: dashboard & reports', () => {
     s1 = await loc({ parentId: shelf, code: '01' });
     s2 = await loc({ parentId: shelf, code: '02' });
 
-    // 1. receive paper 10 @100 -> S1, mouse 4 @250 -> S2       value 1000 + 1000
-    await postDoc('stock-in', { warehouseId: gold, lines: [{ productId: paper, toLocationId: s1, quantity: '10', unitCost: '100' }, { productId: mouse, toLocationId: s2, quantity: '4', unitCost: '250' }] });
-    // 2. receive paper 5 @130 -> S1                              paper 15 / 1650, average 110
-    await postDoc('stock-in', { warehouseId: gold, lines: [{ productId: paper, toLocationId: s1, quantity: '5', unitCost: '130' }] });
-    // 3. issue 6 paper to somchai                                -660 -> paper 9 / 990
+    // 1. receive paper 10 -> S1, mouse 4 -> S2
+    await postDoc('stock-in', { warehouseId: gold, lines: [{ productId: paper, toLocationId: s1, quantity: '10' }, { productId: mouse, toLocationId: s2, quantity: '4' }] });
+    // 2. receive paper 5 -> S1                                   paper 15
+    await postDoc('stock-in', { warehouseId: gold, lines: [{ productId: paper, toLocationId: s1, quantity: '5' }] });
+    // 3. issue 6 paper to somchai                                paper 9
     const out = (await postDoc('stock-out', { warehouseId: gold, requesterId: somchaiId, purpose: 'golden', lines: [{ productId: paper, fromLocationId: s1, quantity: '6' }] })).body;
     issueNo = out.transactionNo;
-    // 4. somchai returns 2 (at the issue cost 110)               +220 -> paper 11 / 1210
+    // 4. somchai returns 2                                       paper 11
     await postDoc('returns', { warehouseId: gold, requesterId: somchaiId, lines: [{ referenceItemId: out.items[0].id, toLocationId: s1, quantity: '2', condition: 'GOOD' }] });
-    // 5. move 1 mouse S2 -> S1 (value neutral)                   mouse S1 1 / 250, S2 3 / 750
+    // 5. move 1 mouse S2 -> S1                                   mouse S1 1, S2 3
     await postDoc('transfers', { fromWarehouseId: gold, toWarehouseId: gold, lines: [{ productId: mouse, fromLocationId: s2, toLocationId: s1, quantity: '1' }] });
     // 6. suda gets 1 mouse elsewhere (HQ) so employee scoping has two people to separate
     const hq = bkkWarehouses[0];
@@ -164,8 +164,6 @@ describe('HTTP: dashboard & reports', () => {
         warehouseId: gold,
         productsInStock: 2,
         totalStockQty: '15',
-        stockValue: '2210.00',
-        stockValueMonthStart: '0.00',
         totalWarehouses: 1,
         branchCount: 1,
         lowStockCount: 2, // paper 11 <= 50, mouse 4 <= 20
@@ -178,19 +176,15 @@ describe('HTTP: dashboard & reports', () => {
     it('monthly movement, top issued and recent activity of the golden warehouse', async () => {
       const months = (await get(`dashboard/monthly-movement?warehouseId=${gold}&months=3`).then(status(200))).body as Row[];
       expect(months).toHaveLength(3);
-      expect(months[0].netValue).toBe('0.00');
+      expect(months[0]).toMatchObject({ receivedQty: '0', issuedQty: '0', returnedQty: '0', transferredQty: '0' });
       expect(months[2]).toMatchObject({
         receivedQty: '19',
-        receivedValue: '2650.00',
         issuedQty: '6',
-        issuedValue: '660.00',
         returnedQty: '2',
-        returnedValue: '220.00',
-        otherValue: '0.00',
-        netValue: '2210.00',
+        transferredQty: '1',
       });
       const top = (await get(`dashboard/top-issued?warehouseId=${gold}`).then(status(200))).body;
-      expect(top).toEqual([expect.objectContaining({ sku: 'OS-PAPER-A4', quantity: '6', value: '660.00', documents: 1 })]);
+      expect(top).toEqual([expect.objectContaining({ sku: 'OS-PAPER-A4', quantity: '6', documents: 1 })]);
       const recent = (await get(`dashboard/recent-activities?warehouseId=${gold}&limit=10`).then(status(200))).body as Row[];
       expect(recent.map((r) => r.transactionType)).toEqual(['TRANSFER', 'RETURN', 'STOCK_OUT', 'STOCK_IN', 'STOCK_IN']);
       const low = (await get(`dashboard/low-stock?warehouseId=${gold}`).then(status(200))).body;
@@ -203,17 +197,17 @@ describe('HTTP: dashboard & reports', () => {
 
     it('stock balance, movement, receipts, issues and employee report totals', async () => {
       const balance = await report('stock-balance', { warehouseId: gold });
-      expect(balance.data.map((r) => [r.location_code, r.sku, r.quantity, r.avg_cost, r.value])).toEqual([
-        ['G-01-01-01', 'ACC-MOUSE-USB', '1', '250.0000', '250.00'],
-        ['G-01-01-01', 'OS-PAPER-A4', '11', '110.0000', '1210.00'],
-        ['G-01-01-02', 'ACC-MOUSE-USB', '3', '250.0000', '750.00'],
+      expect(balance.data.map((r) => [r.location_code, r.sku, r.quantity])).toEqual([
+        ['G-01-01-01', 'ACC-MOUSE-USB', '1'],
+        ['G-01-01-01', 'OS-PAPER-A4', '11'],
+        ['G-01-01-02', 'ACC-MOUSE-USB', '3'],
       ]);
-      expect(balance.totals).toEqual({ quantity: '15', value: '2210.00' });
+      expect(balance.totals).toEqual({ quantity: '15' });
       expect(balance.filterLines).toEqual(['คลัง: WH-GOLD คลังทดสอบรายงาน']);
 
       const movement = await report('stock-movement', { warehouseId: gold });
       expect(movement.meta.total).toBe(7);
-      expect(movement.totals).toEqual({ qty_in: '22', qty_out: '7', value_change: '2210.00' });
+      expect(movement.totals).toEqual({ qty_in: '22', qty_out: '7' });
       // The last ledger row of every (location, product) carries the current balance.
       const transfer = movement.data.filter((r) => r.transaction_type === 'TRANSFER').map((r) => [r.location_code, r.qty_in, r.qty_out, r.balance_after]);
       expect(transfer).toEqual(
@@ -225,23 +219,23 @@ describe('HTTP: dashboard & reports', () => {
 
       const receipts = await report('stock-in', { warehouseId: gold });
       expect(receipts.meta.total).toBe(3);
-      expect(receipts.totals).toEqual({ quantity: '19', total_cost: '2650.00' });
+      expect(receipts.totals).toEqual({ quantity: '19' });
 
       const issues = await report('stock-out', { warehouseId: gold });
-      expect(issues.data).toEqual([expect.objectContaining({ transaction_no: issueNo, quantity: '6', returned_quantity: '2', total_cost: '660.00', employee_name: 'สมชาย ใจดี' })]);
+      expect(issues.data).toEqual([expect.objectContaining({ transaction_no: issueNo, quantity: '6', returned_quantity: '2', employee_name: 'สมชาย ใจดี' })]);
 
       const byEmployee = await report('employee-issues', { warehouseId: gold });
       expect(byEmployee.data).toEqual([
-        expect.objectContaining({ employee_code: 'EMP-0101', sku: 'OS-PAPER-A4', documents: 1, issued: '6', returned: '2', outstanding: '4', issued_value: '660.00' }),
+        expect.objectContaining({ employee_code: 'EMP-0101', sku: 'OS-PAPER-A4', documents: 1, issued: '6', returned: '2', outstanding: '4' }),
       ]);
       const outstanding = await report('employee-issues', { outstandingOnly: 'true', search: 'EMP-0101' });
       expect(outstanding.data.every((r) => Number(r.outstanding) > 0 && r.employee_code === 'EMP-0101')).toBe(true);
     });
 
-    it('warehouse, slot, low-stock and valuation reports', async () => {
+    it('warehouse, slot, low-stock and stock summary reports', async () => {
       const wh = await report('warehouses', { warehouseId: gold });
       expect(wh.data).toEqual([
-        expect.objectContaining({ warehouse_code: 'WH-GOLD', slots: 2, used_slots: 2, empty_slots: 0, utilisation: '100.0', products: 2, quantity: '15', value: '2210.00' }),
+        expect.objectContaining({ warehouse_code: 'WH-GOLD', slots: 2, used_slots: 2, empty_slots: 0, utilisation: '100.0', products: 2, quantity: '15' }),
       ]);
       const slots = await report('slots', { warehouseId: gold });
       expect(slots.data.map((r) => [r.location_code, r.used, r.products, r.state])).toEqual([
@@ -253,22 +247,22 @@ describe('HTTP: dashboard & reports', () => {
       const low = await report('low-stock', { warehouseId: gold });
       expect(low.data.map((r) => r.sku)).toEqual(['ACC-MOUSE-USB', 'OS-PAPER-A4']);
 
-      const byWarehouse = await report('stock-valuation', { warehouseId: gold, groupBy: 'WAREHOUSE' });
-      expect(byWarehouse.data).toEqual([expect.objectContaining({ group_code: 'WH-GOLD', products: 2, value: '2210.00', share: '100.00' })]);
-      const byProduct = await report('stock-valuation', { warehouseId: gold });
-      expect(byProduct.data.map((r) => [r.group_code, r.quantity, r.value])).toEqual([
-        ['OS-PAPER-A4', '11', '1210.00'],
-        ['ACC-MOUSE-USB', '4', '1000.00'],
+      const byWarehouse = await report('stock-summary', { warehouseId: gold, groupBy: 'WAREHOUSE' });
+      expect(byWarehouse.data).toEqual([expect.objectContaining({ group_code: 'WH-GOLD', products: 2, locations: 2, quantity: '15' })]);
+      const byProduct = await report('stock-summary', { warehouseId: gold });
+      expect(byProduct.data.map((r) => [r.group_code, r.locations, r.quantity])).toEqual([
+        ['ACC-MOUSE-USB', 2, '4'],
+        ['OS-PAPER-A4', 1, '11'],
       ]);
-      expect(byProduct.columns.map((c) => c.key)).toContain('avg_cost');
+      expect(byProduct.totals).toEqual({ quantity: '15' });
     });
 
     it('balances as of a date come from the ledger: today equals the current balances, yesterday is empty', async () => {
       const today = (await one<{ d: string }>(`SELECT to_char((now() AT TIME ZONE 'Asia/Bangkok')::date, 'YYYY-MM-DD') AS d`)).d;
       const yesterday = (await one<{ d: string }>(`SELECT to_char((now() AT TIME ZONE 'Asia/Bangkok')::date - 1, 'YYYY-MM-DD') AS d`)).d;
       for (const groupBy of ['PRODUCT', 'WAREHOUSE', 'CATEGORY']) {
-        const now = await report('stock-valuation', { groupBy });
-        const asOf = await report('stock-valuation', { groupBy, asOfDate: today });
+        const now = await report('stock-summary', { groupBy });
+        const asOf = await report('stock-summary', { groupBy, asOfDate: today });
         expect(asOf.data).toEqual(now.data);
         expect(asOf.totals).toEqual(now.totals);
       }
@@ -277,13 +271,13 @@ describe('HTTP: dashboard & reports', () => {
       expect(asOfToday.totals).toEqual(current.totals);
       expect(asOfToday.meta.total).toBe(current.meta.total);
       // Yesterday: the seed documents are back-dated, so compare with the ledger directly.
-      const before = await one<{ value: string; first: string }>(
-        `SELECT round(COALESCE(sum(value_change) FILTER (WHERE posted_at < (now() AT TIME ZONE 'Asia/Bangkok')::date::timestamp AT TIME ZONE 'Asia/Bangkok'), 0), 2)::text AS value,
+      const before = await one<{ qty: string; first: string }>(
+        `SELECT trim_scale(COALESCE(sum(quantity_change) FILTER (WHERE posted_at < (now() AT TIME ZONE 'Asia/Bangkok')::date::timestamp AT TIME ZONE 'Asia/Bangkok'), 0))::text AS qty,
                 to_char((min(posted_at) AT TIME ZONE 'Asia/Bangkok')::date - 1, 'YYYY-MM-DD') AS first
            FROM stock_ledger`,
       );
-      const asOfYesterday = await report('stock-valuation', { asOfDate: yesterday, groupBy: 'WAREHOUSE' });
-      expect(asOfYesterday.totals?.value).toBe(before.value);
+      const asOfYesterday = await report('stock-summary', { asOfDate: yesterday, groupBy: 'WAREHOUSE' });
+      expect(asOfYesterday.totals?.quantity).toBe(before.qty);
       expect(asOfYesterday.data.map((r) => r.group_code)).not.toContain('WH-GOLD');
       expect((await report('stock-balance', { asOfDate: before.first })).meta.total).toBe(0);
     });
@@ -291,10 +285,10 @@ describe('HTTP: dashboard & reports', () => {
 
   describe('dashboard = ledger for every scope', () => {
     const ledgerTotals = async (warehouses: string[] | null) =>
-      one<{ qty: string; value: string; month_start: string; assets: number }>(
+      one<{ qty: string; received: string; assets: number }>(
         `SELECT trim_scale(COALESCE(sum(l.quantity_change), 0))::text AS qty,
-                round(COALESCE(sum(l.value_change), 0), 2)::text AS value,
-                round(COALESCE(sum(l.value_change) FILTER (WHERE l.posted_at < date_trunc('month', now() AT TIME ZONE 'Asia/Bangkok') AT TIME ZONE 'Asia/Bangkok'), 0), 2)::text AS month_start,
+                trim_scale(COALESCE(sum(l.quantity) FILTER (WHERE l.transaction_type = 'STOCK_IN' AND l.direction = 'IN'
+                                    AND l.posted_at >= (date_trunc('month', now() AT TIME ZONE 'Asia/Bangkok') - interval '23 months') AT TIME ZONE 'Asia/Bangkok'), 0))::text AS received,
                 (SELECT count(*)::int FROM assets a WHERE a.voided_at IS NULL AND a.status <> 'DISPOSED' AND ($1::uuid[] IS NULL OR a.warehouse_id = ANY($1))) AS assets
            FROM stock_ledger l WHERE $1::uuid[] IS NULL OR l.warehouse_id = ANY($1)`,
         [warehouses],
@@ -308,19 +302,14 @@ describe('HTTP: dashboard & reports', () => {
       const scope = which === 'STAFF' ? staffWarehouses : null;
       const s = (await get('dashboard/summary', email).then(status(200))).body;
       const ledger = await ledgerTotals(scope);
-      expect({ qty: s.totalStockQty, value: s.stockValue, monthStart: s.stockValueMonthStart, assets: s.totalAssets }).toEqual({
-        qty: ledger.qty,
-        value: ledger.value,
-        monthStart: ledger.month_start,
-        assets: ledger.assets,
-      });
-      // Σ of the monthly net value change over the window + value before it = current value.
-      const months = (await get('dashboard/monthly-movement?months=24', email).then(status(200))).body as { netValue: string }[];
-      const net = months.reduce((sum, m) => sum + Number(m.netValue), 0);
-      expect(net).toBeCloseTo(Number(ledger.value), 2);
-      // The valuation report agrees with the dashboard.
-      const valuation = await report('stock-valuation', { groupBy: 'WAREHOUSE' }, email);
-      expect(valuation.totals?.value).toBe(s.stockValue);
+      expect({ qty: s.totalStockQty, assets: s.totalAssets }).toEqual({ qty: ledger.qty, assets: ledger.assets });
+      // Σ of the monthly receipts over the window = the ledger receipts of the window.
+      const months = (await get('dashboard/monthly-movement?months=24', email).then(status(200))).body as { receivedQty: string }[];
+      const received = months.reduce((sum, m) => sum + Number(m.receivedQty), 0);
+      expect(received).toBeCloseTo(Number(ledger.received), 4);
+      // The stock summary report agrees with the dashboard.
+      const summary = await report('stock-summary', { groupBy: 'WAREHOUSE' }, email);
+      expect(summary.totals?.quantity).toBe(s.totalStockQty);
       const statusCounts = (await get('dashboard/asset-status', email).then(status(200))).body as { status: string; count: number }[];
       expect(statusCounts).toHaveLength(6);
       expect(statusCounts.filter((c) => c.status !== 'DISPOSED').reduce((n, c) => n + c.count, 0)).toBe(s.totalAssets);
@@ -329,9 +318,15 @@ describe('HTTP: dashboard & reports', () => {
     it('per warehouse figures add up to the company total', async () => {
       const all = (await get('dashboard/summary').then(status(200))).body;
       const ids = (await service.query<{ id: string }>('SELECT id FROM warehouses')).rows.map((r) => r.id);
-      let value = 0;
-      for (const id of ids) value += Number((await get(`dashboard/summary?warehouseId=${id}`).then(status(200))).body.stockValue);
-      expect(value.toFixed(2)).toBe(all.stockValue);
+      let qty = 0;
+      let products = 0;
+      for (const id of ids) {
+        const s = (await get(`dashboard/summary?warehouseId=${id}`).then(status(200))).body;
+        qty += Number(s.totalStockQty);
+        products += s.productsInStock;
+      }
+      expect(String(qty)).toBe(all.totalStockQty);
+      expect(products).toBeGreaterThanOrEqual(all.productsInStock);
     });
   });
 
@@ -396,9 +391,9 @@ describe('HTTP: dashboard & reports', () => {
       expect(rows[0][0]).toBe('บริษัท เดโม จำกัด');
       expect(rows[1][0]).toBe('รายงานสินค้าคงเหลือ');
       const headerIndex = rows.findIndex((r) => r[0] === 'คลัง');
-      expect(rows[headerIndex]).toEqual(['คลัง', 'ตำแหน่ง', 'รหัสสินค้า', 'ชื่อสินค้า', 'หมวดหมู่', 'หน่วย', 'คงเหลือ', 'ต้นทุนเฉลี่ย', 'มูลค่า']);
-      expect(rows[headerIndex + 2]).toEqual(['WH-GOLD', 'G-01-01-01', 'OS-PAPER-A4', 'กระดาษ A4 80 แกรม', 'OS-PAP', 'REAM', 11, 110, 1210]);
-      expect(rows.at(-1)).toEqual(['รวม', null, null, null, null, null, 15, null, 2210]);
+      expect(rows[headerIndex]).toEqual(['คลัง', 'ตำแหน่ง', 'รหัสสินค้า', 'ชื่อสินค้า', 'หมวดหมู่', 'หน่วย', 'คงเหลือ']);
+      expect(rows[headerIndex + 2]).toEqual(['WH-GOLD', 'G-01-01-01', 'OS-PAPER-A4', 'กระดาษ A4 80 แกรม', 'OS-PAP', 'REAM', 11]);
+      expect(rows.at(-1)).toEqual(['รวม', null, null, null, null, null, 15]);
     });
 
     it('exports a PDF with the embedded Thai font, totals and page numbers', async () => {
@@ -416,7 +411,7 @@ describe('HTTP: dashboard & reports', () => {
         const text = pdfText(pdf);
         expect(text).toContain('รายงานสินค้าคงเหลือ');
         expect(text).toContain('กระดาษ A4 80 แกรม');
-        expect(text).toContain('2,210.00');
+        expect(text).not.toMatch(/มูลค่า|ต้นทุน|ราคา/);
         expect(text).toContain('หน้า 1 / 1');
       }
       const english = await http()

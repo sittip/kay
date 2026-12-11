@@ -72,12 +72,6 @@ export class StockInLineDto {
   @Quantity()
   quantity!: string;
 
-  @ApiProperty({ example: '1250.50', description: 'Cost per unit (decimal string >= 0)' })
-  @Transform(toDecimalString)
-  @IsString()
-  @Matches(DECIMAL_PATTERN, { message: 'unitCost must be a non-negative number with at most 4 decimals' })
-  unitCost!: string;
-
   @ApiPropertyOptional({ type: [String], description: 'SERIALIZED products: exactly `quantity` unique serial numbers' })
   @IsOptional()
   @IsArray()
@@ -386,7 +380,6 @@ export class StockTransactionDto {
   @ApiProperty({ nullable: true, type: String }) purpose!: string | null;
   @ApiProperty({ nullable: true, type: String }) remarks!: string | null;
   @ApiProperty({ description: 'Decimal string' }) totalQuantity!: string;
-  @ApiProperty({ description: 'Decimal string (sum of line costs)' }) totalValue!: string;
   @ApiProperty() lineCount!: number;
   @ApiProperty({ nullable: true, type: String, format: 'date-time' }) postedAt!: string | null;
   @ApiProperty({ nullable: true, type: String }) postedByName!: string | null;
@@ -413,8 +406,6 @@ export class StockTransactionItemDto {
   @ApiProperty({ nullable: true, type: String, format: 'uuid' }) toLocationId!: string | null;
   @ApiProperty({ nullable: true, type: String }) toLocationCode!: string | null;
   @ApiProperty({ description: 'Decimal string' }) quantity!: string;
-  @ApiProperty({ description: 'Decimal string' }) unitCost!: string;
-  @ApiProperty({ description: 'Decimal string' }) totalCost!: string;
   @ApiProperty({ nullable: true, type: String, format: 'date' }) expectedReturnAt!: string | null;
   @ApiProperty({ nullable: true, enum: ['NEW', 'GOOD', 'FAIR', 'DAMAGED', 'BROKEN'], enumName: 'AssetCondition', description: 'RETURN: inspected condition' })
   condition!: 'NEW' | 'GOOD' | 'FAIR' | 'DAMAGED' | 'BROKEN' | null;

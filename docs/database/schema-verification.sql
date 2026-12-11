@@ -60,24 +60,24 @@ SELECT pg_temp.expect_error($$
   VALUES ('00000000-0000-0000-0000-0000000000e1', '00000000-0000-0000-0000-000000000f03', 'SLOT', '09', 'A-01-01-01', 'LOC:dup')
 $$, 'duplicate slot full_code in warehouse');
 
--- ---------- R2: STOCK_IN 100 pens @ 5.00 ------------------------------------
+-- ---------- R2: STOCK_IN 100 pens --------------------------------------------
 INSERT INTO stock_transactions(id, transaction_no, transaction_type, warehouse_id, created_by, idempotency_key)
 VALUES ('10000000-0000-0000-0000-000000000001', fn_next_document_no('RCV'), 'STOCK_IN',
         '00000000-0000-0000-0000-0000000000e1', '00000000-0000-0000-0000-0000000000a1', 'idem-1');
-INSERT INTO stock_transaction_items(id, transaction_id, line_no, product_id, to_location_id, quantity, unit_cost)
+INSERT INTO stock_transaction_items(id, transaction_id, line_no, product_id, to_location_id, quantity)
 VALUES ('11000000-0000-0000-0000-000000000001', '10000000-0000-0000-0000-000000000001', 1,
-        '00000000-0000-0000-0000-0000000000d1', '00000000-0000-0000-0000-000000000f04', 100, 5);
+        '00000000-0000-0000-0000-0000000000d1', '00000000-0000-0000-0000-000000000f04', 100);
 UPDATE stock_transactions SET status = 'POSTED', posted_at = now(), posted_by = '00000000-0000-0000-0000-0000000000a1'
  WHERE id = '10000000-0000-0000-0000-000000000001';
 INSERT INTO stock_ledger(transaction_id, transaction_item_id, transaction_type, direction, product_id, warehouse_id,
-                         location_id, quantity, unit_cost, value_change, balance_qty_after, balance_value_after, avg_cost_after, created_by)
+                         location_id, quantity, balance_qty_after, created_by)
 VALUES ('10000000-0000-0000-0000-000000000001', '11000000-0000-0000-0000-000000000001', 'STOCK_IN', 'IN',
         '00000000-0000-0000-0000-0000000000d1', '00000000-0000-0000-0000-0000000000e1', '00000000-0000-0000-0000-000000000f04',
-        100, 5, 0, 0, 0, 0, '00000000-0000-0000-0000-0000000000a1');
+        100, 0, '00000000-0000-0000-0000-0000000000a1');
 
 DO $$ BEGIN
   ASSERT (SELECT quantity FROM stock_balances WHERE location_id = '00000000-0000-0000-0000-000000000f04') = 100, 'balance 100';
-  ASSERT (SELECT total_value FROM stock_balances WHERE location_id = '00000000-0000-0000-0000-000000000f04') = 500, 'value 500';
+  ASSERT (SELECT balance_qty_after FROM stock_ledger WHERE transaction_id = '10000000-0000-0000-0000-000000000001') = 100, 'ledger balance 100';
   RAISE NOTICE 'PASS: stock in updated balance via ledger';
 END $$;
 
@@ -88,10 +88,10 @@ SELECT pg_temp.expect_error($$
 $$, 'duplicate idempotency key');
 SELECT pg_temp.expect_error($$
   INSERT INTO stock_ledger(transaction_id, transaction_item_id, transaction_type, direction, product_id, warehouse_id,
-    location_id, quantity, unit_cost, value_change, balance_qty_after, balance_value_after, avg_cost_after, created_by)
+    location_id, quantity, balance_qty_after, created_by)
   VALUES ('10000000-0000-0000-0000-000000000001', '11000000-0000-0000-0000-000000000001', 'STOCK_IN', 'IN',
     '00000000-0000-0000-0000-0000000000d1', '00000000-0000-0000-0000-0000000000e1', '00000000-0000-0000-0000-000000000f04',
-    100, 5, 0, 0, 0, 0, '00000000-0000-0000-0000-0000000000a1')
+    100, 0, '00000000-0000-0000-0000-0000000000a1')
 $$, 'double posting same line');
 
 -- ---------- R4: immutability ------------------------------------------------
@@ -112,16 +112,16 @@ UPDATE stock_transactions SET status = 'POSTED', posted_at = now(), posted_by = 
  WHERE id = '10000000-0000-0000-0000-000000000002';
 SELECT pg_temp.expect_error($$
   INSERT INTO stock_ledger(transaction_id, transaction_item_id, transaction_type, direction, product_id, warehouse_id,
-    location_id, quantity, unit_cost, value_change, balance_qty_after, balance_value_after, avg_cost_after, created_by)
+    location_id, quantity, balance_qty_after, created_by)
   VALUES ('10000000-0000-0000-0000-000000000002', '11000000-0000-0000-0000-000000000002', 'STOCK_OUT', 'OUT',
     '00000000-0000-0000-0000-0000000000d1', '00000000-0000-0000-0000-0000000000e1', '00000000-0000-0000-0000-000000000f04',
-    101, 0, 0, 0, 0, 0, '00000000-0000-0000-0000-0000000000a1')
+    101, 0, '00000000-0000-0000-0000-0000000000a1')
 $$, 'issue 101 from 100');
 INSERT INTO stock_ledger(transaction_id, transaction_item_id, transaction_type, direction, product_id, warehouse_id,
-  location_id, quantity, unit_cost, value_change, balance_qty_after, balance_value_after, avg_cost_after, created_by)
+  location_id, quantity, balance_qty_after, created_by)
 VALUES ('10000000-0000-0000-0000-000000000002', '11000000-0000-0000-0000-000000000002', 'STOCK_OUT', 'OUT',
   '00000000-0000-0000-0000-0000000000d1', '00000000-0000-0000-0000-0000000000e1', '00000000-0000-0000-0000-000000000f04',
-  30, 0, 0, 0, 0, 0, '00000000-0000-0000-0000-0000000000a1');
+  30, 0, '00000000-0000-0000-0000-0000000000a1');
 
 -- ---------- R6: atomic transfer WH-BKK slot -> WH-CNX slot (20 pcs) ----------
 INSERT INTO stock_transactions(id, transaction_no, transaction_type, warehouse_id, to_warehouse_id, created_by)
@@ -133,55 +133,53 @@ VALUES ('11000000-0000-0000-0000-000000000003', '10000000-0000-0000-0000-0000000
 UPDATE stock_transactions SET status = 'POSTED', posted_at = now(), posted_by = '00000000-0000-0000-0000-0000000000a1'
  WHERE id = '10000000-0000-0000-0000-000000000003';
 INSERT INTO stock_ledger(transaction_id, transaction_item_id, transaction_type, direction, product_id, warehouse_id,
-  location_id, quantity, unit_cost, value_change, balance_qty_after, balance_value_after, avg_cost_after, created_by)
+  location_id, quantity, balance_qty_after, created_by)
 VALUES ('10000000-0000-0000-0000-000000000003', '11000000-0000-0000-0000-000000000003', 'TRANSFER', 'OUT',
   '00000000-0000-0000-0000-0000000000d1', '00000000-0000-0000-0000-0000000000e1', '00000000-0000-0000-0000-000000000f04',
-  20, 0, 0, 0, 0, 0, '00000000-0000-0000-0000-0000000000a1');
--- destination valued at source avg cost (service passes ledger OUT unit_cost)
+  20, 0, '00000000-0000-0000-0000-0000000000a1');
 INSERT INTO stock_ledger(transaction_id, transaction_item_id, transaction_type, direction, product_id, warehouse_id,
-  location_id, quantity, unit_cost, value_change, balance_qty_after, balance_value_after, avg_cost_after, created_by)
+  location_id, quantity, balance_qty_after, created_by)
 VALUES ('10000000-0000-0000-0000-000000000003', '11000000-0000-0000-0000-000000000003', 'TRANSFER', 'IN',
   '00000000-0000-0000-0000-0000000000d1', '00000000-0000-0000-0000-0000000000e2', '00000000-0000-0000-0000-000000000f14',
-  20, 5, 0, 0, 0, 0, '00000000-0000-0000-0000-0000000000a1');
+  20, 0, '00000000-0000-0000-0000-0000000000a1');
 
 -- location / warehouse mismatch must be rejected (composite FK)
 SELECT pg_temp.expect_error($$
   INSERT INTO stock_ledger(transaction_id, transaction_item_id, transaction_type, direction, product_id, warehouse_id,
-    location_id, quantity, unit_cost, value_change, balance_qty_after, balance_value_after, avg_cost_after, created_by)
+    location_id, quantity, balance_qty_after, created_by)
   VALUES ('10000000-0000-0000-0000-000000000003', '11000000-0000-0000-0000-000000000002', 'TRANSFER', 'IN',
     '00000000-0000-0000-0000-0000000000d1', '00000000-0000-0000-0000-0000000000e1', '00000000-0000-0000-0000-000000000f14',
-    1, 5, 0, 0, 0, 0, '00000000-0000-0000-0000-0000000000a1')
+    1, 0, '00000000-0000-0000-0000-0000000000a1')
 $$, 'slot from another warehouse');
 -- stock only in SLOT level
 SELECT pg_temp.expect_error($$
   INSERT INTO stock_ledger(transaction_id, transaction_item_id, transaction_type, direction, product_id, warehouse_id,
-    location_id, quantity, unit_cost, value_change, balance_qty_after, balance_value_after, avg_cost_after, created_by)
+    location_id, quantity, balance_qty_after, created_by)
   VALUES ('10000000-0000-0000-0000-000000000003', '11000000-0000-0000-0000-000000000002', 'TRANSFER', 'IN',
     '00000000-0000-0000-0000-0000000000d1', '00000000-0000-0000-0000-0000000000e1', '00000000-0000-0000-0000-000000000f03',
-    1, 5, 0, 0, 0, 0, '00000000-0000-0000-0000-0000000000a1')
+    1, 0, '00000000-0000-0000-0000-0000000000a1')
 $$, 'stock in SHELF (non-slot)');
 
 DO $$ BEGIN
   ASSERT (SELECT quantity FROM stock_balances WHERE location_id = '00000000-0000-0000-0000-000000000f04') = 50, 'BKK 50';
   ASSERT (SELECT quantity FROM stock_balances WHERE location_id = '00000000-0000-0000-0000-000000000f14') = 20, 'CNX 20';
-  ASSERT (SELECT total_value FROM stock_balances WHERE location_id = '00000000-0000-0000-0000-000000000f14') = 100, 'CNX value 100';
-  RAISE NOTICE 'PASS: transfer moved qty and value atomically';
+  RAISE NOTICE 'PASS: transfer moved the quantity atomically';
 END $$;
 
 -- ---------- R7: reversal ----------------------------------------------------
 INSERT INTO stock_transactions(id, transaction_no, transaction_type, warehouse_id, reversal_of_id, reversal_reason, created_by)
 VALUES ('10000000-0000-0000-0000-000000000004', fn_next_document_no('REV'), 'REVERSAL',
         '00000000-0000-0000-0000-0000000000e1', '10000000-0000-0000-0000-000000000002', 'Wrong requester', '00000000-0000-0000-0000-0000000000a1');
-INSERT INTO stock_transaction_items(id, transaction_id, line_no, product_id, to_location_id, quantity, unit_cost)
+INSERT INTO stock_transaction_items(id, transaction_id, line_no, product_id, to_location_id, quantity)
 VALUES ('11000000-0000-0000-0000-000000000004', '10000000-0000-0000-0000-000000000004', 1,
-        '00000000-0000-0000-0000-0000000000d1', '00000000-0000-0000-0000-000000000f04', 30, 5);
+        '00000000-0000-0000-0000-0000000000d1', '00000000-0000-0000-0000-000000000f04', 30);
 UPDATE stock_transactions SET status = 'POSTED', posted_at = now(), posted_by = '00000000-0000-0000-0000-0000000000a1'
  WHERE id = '10000000-0000-0000-0000-000000000004';
 INSERT INTO stock_ledger(transaction_id, transaction_item_id, transaction_type, direction, product_id, warehouse_id,
-  location_id, quantity, unit_cost, value_change, balance_qty_after, balance_value_after, avg_cost_after, created_by)
+  location_id, quantity, balance_qty_after, created_by)
 VALUES ('10000000-0000-0000-0000-000000000004', '11000000-0000-0000-0000-000000000004', 'REVERSAL', 'IN',
   '00000000-0000-0000-0000-0000000000d1', '00000000-0000-0000-0000-0000000000e1', '00000000-0000-0000-0000-000000000f04',
-  30, 5, 0, 0, 0, 0, '00000000-0000-0000-0000-0000000000a1');
+  30, 0, '00000000-0000-0000-0000-0000000000a1');
 UPDATE stock_transactions SET status = 'REVERSED' WHERE id = '10000000-0000-0000-0000-000000000002';
 SELECT pg_temp.expect_error($$
   INSERT INTO stock_transactions(transaction_no, transaction_type, warehouse_id, reversal_of_id, reversal_reason, created_by)
@@ -189,9 +187,9 @@ SELECT pg_temp.expect_error($$
 $$, 'second reversal of same document');
 
 -- ---------- R8: assets: one holder at a time --------------------------------
-INSERT INTO assets(id, asset_code, product_id, serial_number, qr_code, warehouse_id, location_id, purchase_cost)
+INSERT INTO assets(id, asset_code, product_id, serial_number, qr_code, warehouse_id, location_id)
 VALUES ('20000000-0000-0000-0000-000000000001', fn_next_document_no('AST', ''), '00000000-0000-0000-0000-0000000000d2',
-        'SN-0001', 'AST:SN-0001', '00000000-0000-0000-0000-0000000000e1', '00000000-0000-0000-0000-000000000f05', 30000);
+        'SN-0001', 'AST:SN-0001', '00000000-0000-0000-0000-0000000000e1', '00000000-0000-0000-0000-000000000f05');
 SELECT pg_temp.expect_error($$
   INSERT INTO assets(asset_code, product_id, serial_number, qr_code, warehouse_id, location_id)
   VALUES ('AST-X', '00000000-0000-0000-0000-0000000000d1', 'SN-9', 'AST:SN-9', '00000000-0000-0000-0000-0000000000e1', '00000000-0000-0000-0000-000000000f05')

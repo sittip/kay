@@ -186,7 +186,6 @@ export class ReturnableItemDto {
   @ApiProperty({ description: 'Decimal string' }) quantity!: string;
   @ApiProperty({ description: 'Decimal string' }) returnedQuantity!: string;
   @ApiProperty({ description: 'Decimal string: quantity - returnedQuantity' }) remainingQuantity!: string;
-  @ApiProperty({ description: 'Decimal string: cost the return is valued at' }) unitCost!: string;
   @ApiProperty({ nullable: true, type: String, format: 'date' }) expectedReturnAt!: string | null;
 }
 
@@ -215,11 +214,6 @@ export class AdjustmentLineDto {
   @IsOptional()
   @apply(NonNegativeDecimal('expectedQuantity'))
   expectedQuantity?: string;
-
-  @ApiPropertyOptional({ example: '12.50', description: 'Increases only: cost per unit (default: current average cost of the slot, else the last known cost)' })
-  @IsOptional()
-  @apply(NonNegativeDecimal('unitCost'))
-  unitCost?: string;
 
   @ApiProperty({ enum: ADJUSTMENT_REASON_CODES, enumName: 'AdjustmentReasonCode', description: 'Assets: LOST (newQuantity 0) or FOUND (newQuantity 1)' })
   @IsIn(ADJUSTMENT_REASON_CODES)

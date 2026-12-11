@@ -22,7 +22,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Alert, PageHeader, Skeleton } from '@/components/ui/feedback';
 import { useI18n } from '@/i18n/I18nProvider';
 import { toastError } from '@/lib/errors';
-import { formatMoney, formatQty } from '@/lib/number';
+import { formatQty } from '@/lib/number';
 import { cn } from '@/lib/utils';
 import { StockBadge } from './ProductsPage';
 
@@ -234,7 +234,6 @@ function InfoCard({ product: p }: { product: Product }) {
             </span>
           </Field>
           <Field label={`${t('product.brand')} / ${t('product.model')}`}>{[p.brand, p.model].filter(Boolean).join(' · ') || '—'}</Field>
-          <Field label={t('product.unitPrice')}>{formatMoney(p.unitPrice, locale)}</Field>
           <Field label={`${t('product.minStock')} / ${t('product.maxStock')}`}>
             {formatQty(p.minStock, locale)} / {formatQty(p.maxStock, locale)}
           </Field>
@@ -281,7 +280,6 @@ function WarehouseStockCard({ product: p }: { product: Product }) {
         columns={[
           { key: 'wh', header: t('product.warehouse'), cell: (w) => <><span className="font-mono text-xs">{w.warehouseCode}</span> {w.warehouseName}</> },
           { key: 'qty', header: t('product.onHand'), className: 'text-right tabular-nums', headerClassName: 'text-right', cell: (w) => formatQty(w.quantity, locale) },
-          { key: 'value', header: t('product.value'), className: 'text-right tabular-nums', headerClassName: 'text-right', cell: (w) => formatMoney(w.totalValue, locale) },
         ]}
       />
     </Card>
@@ -295,7 +293,6 @@ function LocationStockCard({ product: p }: { product: Product }) {
     { key: 'wh', header: t('product.warehouse'), cell: (s) => <span className="font-mono text-xs">{s.warehouseCode}</span> },
     { key: 'loc', header: t('product.location'), cell: (s) => <span className="font-mono text-xs">{s.locationCode}</span> },
     { key: 'qty', header: t('product.onHand'), className: 'text-right tabular-nums', headerClassName: 'text-right', cell: (s) => formatQty(s.quantity, locale) },
-    { key: 'cost', header: t('product.avgCost'), className: 'text-right tabular-nums', headerClassName: 'text-right', cell: (s) => formatMoney(s.avgCost, locale) },
     { key: 'last', header: t('movement.date'), className: 'whitespace-nowrap text-xs text-muted-foreground', cell: (s) => dateTime(s.lastMovementAt) },
   ];
   return (
@@ -338,7 +335,6 @@ function MovementsCard({ product: p }: { product: Product }) {
         </span>
       ),
     },
-    { key: 'cost', header: t('product.avgCost'), className: 'text-right tabular-nums', headerClassName: 'text-right', cell: (m) => formatMoney(m.unitCost, locale) },
     { key: 'balance', header: t('movement.balance'), className: 'text-right tabular-nums', headerClassName: 'text-right', cell: (m) => formatQty(m.balanceQtyAfter, locale) },
   ];
   return (

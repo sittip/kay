@@ -41,7 +41,6 @@ const ASSET_SORTS = {
   status: 'a.status',
   warrantyEnd: 'a.warranty_end',
   purchaseDate: 'a.purchase_date',
-  purchaseCost: 'a.purchase_cost',
   updatedAt: 'a.updated_at',
   sku: 'p.sku',
 };
@@ -50,7 +49,6 @@ const REPAIR_SORTS = {
   sentAt: 'r.sent_at',
   repairNo: 'r.repair_no',
   completedAt: 'r.completed_at',
-  cost: 'r.cost',
 };
 
 export const ASSET_FROM = `
@@ -70,9 +68,9 @@ export const ASSET_COLUMNS = `
   a.location_id, l.full_code::text AS location_code, a.current_holder_id, h.full_name AS holder_name,
   h.employee_code::text AS holder_employee_code, a.current_department_id, d.name AS department_name,
   a.supplier_id, s.name AS supplier_name, to_char(a.purchase_date, 'YYYY-MM-DD') AS purchase_date,
-  trim_scale(a.purchase_cost)::text AS purchase_cost, to_char(a.warranty_start, 'YYYY-MM-DD') AS warranty_start,
+  to_char(a.warranty_start, 'YYYY-MM-DD') AS warranty_start,
   to_char(a.warranty_end, 'YYYY-MM-DD') AS warranty_end, a.disposed_at, a.disposal_method,
-  trim_scale(a.disposal_value)::text AS disposal_value, a.disposal_reason, a.notes, a.version::text AS version,
+  a.disposal_reason, a.notes, a.version::text AS version,
   a.created_at, a.updated_at, a.receipt_transaction_id`;
 
 export interface AssetRow {
@@ -102,12 +100,10 @@ export interface AssetRow {
   supplier_id: string | null;
   supplier_name: string | null;
   purchase_date: string | null;
-  purchase_cost: string;
   warranty_start: string | null;
   warranty_end: string | null;
   disposed_at: Date | null;
   disposal_method: DisposalMethod | null;
-  disposal_value: string | null;
   disposal_reason: string | null;
   notes: string | null;
   version: string;
@@ -120,7 +116,7 @@ const REPAIR_SELECT = `
   SELECT r.id, r.repair_no, r.status, r.asset_id, a.asset_code::text AS asset_code, a.serial_number::text AS serial_number,
          p.sku::text AS sku, p.name AS product_name, p.name_th AS product_name_th, a.warehouse_id, w.code::text AS warehouse_code,
          r.status_before, r.problem, r.vendor_name, r.supplier_id, s.name AS supplier_name, r.is_warranty_claim, r.sent_at,
-         r.completed_at, trim_scale(r.cost)::text AS cost, r.result, r.condition_after,
+         r.completed_at, r.result, r.condition_after,
          cb.full_name AS created_by_name, xb.full_name AS completed_by_name
     FROM asset_repairs r
     JOIN assets a ON a.id = r.asset_id
@@ -150,7 +146,6 @@ interface RepairRow {
   is_warranty_claim: boolean;
   sent_at: Date;
   completed_at: Date | null;
-  cost: string;
   result: string | null;
   condition_after: AssetCondition | null;
   created_by_name: string;
@@ -544,14 +539,12 @@ export function toAssetDto(r: AssetRow, clock: Clock): AssetDto {
     supplierId: r.supplier_id,
     supplierName: r.supplier_name,
     purchaseDate: r.purchase_date,
-    purchaseCost: r.purchase_cost,
     warrantyStart: r.warranty_start,
     warrantyEnd: r.warranty_end,
     warrantyState: warrantyState(r.warranty_end, clock.today, clock.alertDays),
     warrantyDaysLeft: r.warranty_end ? daysBetween(clock.today, r.warranty_end) : null,
     disposedAt: iso(r.disposed_at),
     disposalMethod: r.disposal_method,
-    disposalValue: r.disposal_value,
     disposalReason: r.disposal_reason,
     notes: r.notes,
     version: r.version,
@@ -604,7 +597,6 @@ function toRepairDto(r: RepairRow): RepairDto {
     isWarrantyClaim: r.is_warranty_claim,
     sentAt: r.sent_at.toISOString(),
     completedAt: iso(r.completed_at),
-    cost: r.cost,
     result: r.result,
     conditionAfter: r.condition_after,
     createdByName: r.created_by_name,

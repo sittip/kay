@@ -62,7 +62,6 @@ interface CountRow {
   total_lines: number;
   counted_lines: number;
   variance_lines: number;
-  variance_value: string;
 }
 
 const COUNT_SELECT = `
@@ -73,8 +72,7 @@ const COUNT_SELECT = `
          c.created_at, cb.full_name AS created_by_name, comp.full_name AS completed_by_name, pb.full_name AS posted_by_name,
          (SELECT count(*)::int FROM stock_count_items i WHERE i.stock_count_id = c.id) AS total_lines,
          (SELECT count(*)::int FROM stock_count_items i WHERE i.stock_count_id = c.id AND i.counted_qty IS NOT NULL) AS counted_lines,
-         (SELECT count(*)::int FROM stock_count_items i WHERE i.stock_count_id = c.id AND i.counted_qty IS NOT NULL AND i.variance_qty <> 0) AS variance_lines,
-         (SELECT COALESCE(sum(i.variance_value), 0)::text FROM stock_count_items i WHERE i.stock_count_id = c.id) AS variance_value
+         (SELECT count(*)::int FROM stock_count_items i WHERE i.stock_count_id = c.id AND i.counted_qty IS NOT NULL AND i.variance_qty <> 0) AS variance_lines
     FROM stock_counts c
     JOIN warehouses w ON w.id = c.warehouse_id
     LEFT JOIN warehouse_locations sl ON sl.id = c.scope_location_id
@@ -87,7 +85,7 @@ const ITEM_SELECT = `
   SELECT i.id, i.product_id, p.sku::text AS sku, p.name AS product_name, p.name_th AS product_name_th, u.code::text AS unit_code,
          i.location_id, l.full_code::text AS location_code, i.asset_id, a.asset_code::text AS asset_code, a.serial_number::text AS serial_number,
          trim_scale(i.system_qty)::text AS system_qty, trim_scale(i.book_qty)::text AS book_qty, trim_scale(i.counted_qty)::text AS counted_qty,
-         trim_scale(i.variance_qty)::text AS variance_qty, trim_scale(i.variance_value)::text AS variance_value,
+         trim_scale(i.variance_qty)::text AS variance_qty,
          i.is_unexpected, cu.full_name AS counted_by_name, i.counted_at, i.remarks
     FROM stock_count_items i
     JOIN products p ON p.id = i.product_id
@@ -112,7 +110,6 @@ interface ItemRow {
   book_qty: string | null;
   counted_qty: string | null;
   variance_qty: string | null;
-  variance_value: string | null;
   is_unexpected: boolean;
   counted_by_name: string | null;
   counted_at: Date | null;
@@ -282,8 +279,8 @@ export class StockCountsService {
       expectStatus(count, ['DRAFT']);
       await this.support.lockWarehouse(client, count.warehouse_id);
       const { rowCount: quantityLines } = await client.query(
-        `INSERT INTO stock_count_items(stock_count_id, product_id, location_id, system_qty, unit_cost)
-         SELECT $1, b.product_id, b.location_id, b.quantity, b.avg_cost
+        `INSERT INTO stock_count_items(stock_count_id, product_id, location_id, system_qty)
+         SELECT $1, b.product_id, b.location_id, b.quantity
            FROM stock_balances b
            JOIN products p ON p.id = b.product_id AND p.tracking_type = 'QUANTITY'
            JOIN warehouse_locations l ON l.id = b.location_id
@@ -291,11 +288,10 @@ export class StockCountsService {
         [count.id, count.warehouse_id, count.scope_path],
       );
       const { rowCount: assetLines } = await client.query(
-        `INSERT INTO stock_count_items(stock_count_id, product_id, location_id, asset_id, system_qty, unit_cost)
-         SELECT $1, a.product_id, a.location_id, a.id, 1, COALESCE(b.avg_cost, 0)
+        `INSERT INTO stock_count_items(stock_count_id, product_id, location_id, asset_id, system_qty)
+         SELECT $1, a.product_id, a.location_id, a.id, 1
            FROM assets a
            JOIN warehouse_locations l ON l.id = a.location_id
-           LEFT JOIN stock_balances b ON b.product_id = a.product_id AND b.location_id = a.location_id
           WHERE a.status IN ('IN_STOCK', 'DAMAGED') AND ${IN_SCOPE('$2', '$3')}`,
         [count.id, count.warehouse_id, count.scope_path],
       );
@@ -352,10 +348,10 @@ export class StockCountsService {
         }
         const b = book.get(line.id)!;
         await client.query(
-          `UPDATE stock_count_items SET counted_qty = $2::numeric, book_qty = $3::numeric, unit_cost = COALESCE($4::numeric, unit_cost),
-                                        counted_by = $5, counted_at = now(), remarks = COALESCE($6, remarks)
+          `UPDATE stock_count_items SET counted_qty = $2::numeric, book_qty = $3::numeric,
+                                        counted_by = $4, counted_at = now(), remarks = COALESCE($5, remarks)
             WHERE id = $1`,
-          [line.id, new Decimal(u.countedQty).toFixed(4), b.qty, b.avgCost, actor.id, u.remarks ?? null],
+          [line.id, new Decimal(u.countedQty).toFixed(4), b.qty, actor.id, u.remarks ?? null],
         );
       }
       return seesBookStatus(count.status, await this.isBlind(client, count.id));
@@ -377,8 +373,8 @@ export class StockCountsService {
       const slot = slots[0];
       const code = dto.code.replace(/^AST:/i, '').trim();
 
-      const { rows: assets } = await client.query<{ id: string; product_id: string; asset_code: string; status: string; warehouse_id: string | null; location_id: string | null; purchase_cost: string }>(
-        `SELECT id, product_id, asset_code::text AS asset_code, status, warehouse_id, location_id, purchase_cost::text AS purchase_cost
+      const { rows: assets } = await client.query<{ id: string; product_id: string; asset_code: string; status: string; warehouse_id: string | null; location_id: string | null }>(
+        `SELECT id, product_id, asset_code::text AS asset_code, status, warehouse_id, location_id
            FROM assets WHERE voided_at IS NULL AND (asset_code = $1 OR qr_code = $2 OR serial_number = $1) ORDER BY id LIMIT 2`,
         [code, dto.code],
       );
@@ -400,11 +396,10 @@ export class StockCountsService {
           }
           itemId = existing[0].id;
         } else if (asset.status === 'LOST' && (asset.warehouse_id === null || asset.warehouse_id === count.warehouse_id)) {
-          const unitCost = await this.movements.lastAssetCost(client, { id: asset.id, purchase_cost: asset.purchase_cost });
           const { rows } = await client.query<{ id: string }>(
-            `INSERT INTO stock_count_items(stock_count_id, product_id, location_id, asset_id, system_qty, unit_cost, is_unexpected)
-             VALUES ($1, $2, $3, $4, 0, $5::numeric, true) RETURNING id`,
-            [count.id, asset.product_id, slot.id, asset.id, unitCost],
+            `INSERT INTO stock_count_items(stock_count_id, product_id, location_id, asset_id, system_qty, is_unexpected)
+             VALUES ($1, $2, $3, $4, 0, true) RETURNING id`,
+            [count.id, asset.product_id, slot.id, asset.id],
           );
           itemId = rows[0].id;
         } else {
@@ -435,8 +430,8 @@ export class StockCountsService {
       let itemId = lines[0]?.id;
       if (!itemId) {
         const { rows } = await client.query<{ id: string }>(
-          `INSERT INTO stock_count_items(stock_count_id, product_id, location_id, system_qty, unit_cost, is_unexpected)
-           VALUES ($1, $2, $3, 0, 0, true) RETURNING id`,
+          `INSERT INTO stock_count_items(stock_count_id, product_id, location_id, system_qty, is_unexpected)
+           VALUES ($1, $2, $3, 0, true) RETURNING id`,
           [count.id, product.id, slot.id],
         );
         itemId = rows[0].id;
@@ -446,10 +441,10 @@ export class StockCountsService {
       const book = await this.bookQuantities(client, [{ id: itemId, product_id: product.id, location_id: slot.id, asset_id: null }]);
       const b = book.get(itemId)!;
       await client.query(
-        `UPDATE stock_count_items SET counted_qty = $2::numeric, book_qty = $3::numeric, unit_cost = COALESCE($4::numeric, unit_cost),
-                                      counted_by = $5, counted_at = now()
+        `UPDATE stock_count_items SET counted_qty = $2::numeric, book_qty = $3::numeric,
+                                      counted_by = $4, counted_at = now()
           WHERE id = $1`,
-        [itemId, counted.toFixed(4), b.qty, b.avgCost, actor.id],
+        [itemId, counted.toFixed(4), b.qty, actor.id],
       );
       return { itemId, blind: await this.isBlind(client, count.id), status: count.status };
     });
@@ -505,11 +500,10 @@ export class StockCountsService {
         asset_id: string | null;
         counted_qty: string;
         book_qty: string;
-        unit_cost: string;
         location_active: boolean;
       }>(
         `SELECT i.id, i.product_id, i.location_id, i.asset_id, i.counted_qty::text AS counted_qty, i.book_qty::text AS book_qty,
-                i.unit_cost::text AS unit_cost, l.is_active AS location_active
+                l.is_active AS location_active
            FROM stock_count_items i JOIN warehouse_locations l ON l.id = i.location_id
           WHERE i.stock_count_id = $1 AND i.counted_qty IS DISTINCT FROM i.book_qty
           ORDER BY i.id`,
@@ -548,7 +542,6 @@ export class StockCountsService {
               ...base,
               quantity: '1',
               to: { warehouseId: wh, locationId: v.location_id },
-              unitCost: await this.movements.lastAssetCost(client, asset),
               assetId: asset.id,
               serialNumber: asset.serial_number,
             });
@@ -567,8 +560,7 @@ export class StockCountsService {
             notes.push({ itemId: v.id, reason: 'LOCATION_INACTIVE' });
             continue;
           }
-          const unitCost = new Decimal(v.unit_cost).greaterThan(0) ? v.unit_cost : await this.movements.lastCost(client, v.product_id, v.location_id);
-          lines.push({ ...base, quantity: delta.toFixed(), to: { warehouseId: wh, locationId: v.location_id }, unitCost });
+          lines.push({ ...base, quantity: delta.toFixed(), to: { warehouseId: wh, locationId: v.location_id } });
         }
       }
 
@@ -691,8 +683,8 @@ export class StockCountsService {
   private async bookQuantities(
     client: TxClient,
     lines: ReadonlyArray<{ id: string; product_id: string; location_id: string; asset_id: string | null }>,
-  ): Promise<Map<string, { qty: string; avgCost: string | null }>> {
-    const result = new Map<string, { qty: string; avgCost: string | null }>();
+  ): Promise<Map<string, { qty: string }>> {
+    const result = new Map<string, { qty: string }>();
     const assetLines = lines.filter((l) => l.asset_id);
     if (assetLines.length) {
       const { rows } = await client.query<{ id: string; status: string; location_id: string | null }>(
@@ -702,13 +694,13 @@ export class StockCountsService {
       const byId = new Map(rows.map((r) => [r.id, r]));
       for (const l of assetLines) {
         const a = byId.get(l.asset_id!);
-        result.set(l.id, { qty: a && SHELF_STATUSES.includes(a.status) && a.location_id === l.location_id ? '1' : '0', avgCost: null });
+        result.set(l.id, { qty: a && SHELF_STATUSES.includes(a.status) && a.location_id === l.location_id ? '1' : '0' });
       }
     }
     const qtyLines = lines.filter((l) => !l.asset_id);
     if (qtyLines.length) {
-      const { rows } = await client.query<{ product_id: string; location_id: string; quantity: string; avg_cost: string }>(
-        `SELECT b.product_id, b.location_id, b.quantity::text AS quantity, b.avg_cost::text AS avg_cost
+      const { rows } = await client.query<{ product_id: string; location_id: string; quantity: string }>(
+        `SELECT b.product_id, b.location_id, b.quantity::text AS quantity
            FROM stock_balances b JOIN unnest($1::uuid[], $2::uuid[]) AS k(product_id, location_id)
              ON b.product_id = k.product_id AND b.location_id = k.location_id
           ORDER BY b.product_id, b.location_id
@@ -718,7 +710,7 @@ export class StockCountsService {
       const byKey = new Map(rows.map((r) => [balanceKey(r.product_id, r.location_id), r]));
       for (const l of qtyLines) {
         const b = byKey.get(balanceKey(l.product_id, l.location_id));
-        result.set(l.id, { qty: b?.quantity ?? '0', avgCost: b && new Decimal(b.quantity).greaterThan(0) ? b.avg_cost : null });
+        result.set(l.id, { qty: b?.quantity ?? '0' });
       }
     }
     return result;
@@ -765,7 +757,6 @@ function toCountDto(r: CountRow): StockCountDto {
       totalLines: r.total_lines,
       countedLines: r.counted_lines,
       varianceLines: visible ? r.variance_lines : null,
-      varianceValue: visible ? new Decimal(r.variance_value).toFixed() : null,
     },
   };
 }
@@ -787,7 +778,6 @@ function toItemDto(r: ItemRow, visible: boolean): StockCountItemDto {
     bookQty: visible ? r.book_qty : null,
     countedQty: r.counted_qty,
     varianceQty: visible ? r.variance_qty : null,
-    varianceValue: visible ? r.variance_value : null,
     isUnexpected: r.is_unexpected,
     countedByName: r.counted_by_name,
     countedAt: iso(r.counted_at),

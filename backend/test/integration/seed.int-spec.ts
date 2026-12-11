@@ -66,7 +66,7 @@ describe('Seed data', () => {
       locations: '138',
       slots: '96',
       access: '10',
-      settings: '11',
+      settings: '10',
       transactions: '10',
       ledger: '64',
       assets: '31',
@@ -88,9 +88,9 @@ describe('Seed data', () => {
     expect(isIntegrityOk(report)).toBe(true);
   });
 
-  it('computes balances and moving-average cost per slot', async () => {
-    const { rows } = await service.query<{ wh: string; slot: string; quantity: string; avg_cost: string; total_value: string }>(
-      `SELECT w.code AS wh, l.full_code AS slot, b.quantity, b.avg_cost, b.total_value
+  it('computes balances per slot', async () => {
+    const { rows } = await service.query<{ wh: string; slot: string; quantity: string }>(
+      `SELECT w.code AS wh, l.full_code AS slot, b.quantity
          FROM stock_balances b
          JOIN products p ON p.id = b.product_id
          JOIN warehouses w ON w.id = b.warehouse_id
@@ -98,8 +98,8 @@ describe('Seed data', () => {
         WHERE p.sku = 'SP-LAN-C6' ORDER BY w.code, l.full_code`,
     );
     expect(rows).toEqual([
-      { wh: 'WH-BKK-HQ', slot: 'B-01-01-01', quantity: '585.0000', avg_cost: '11.8000', total_value: '6903.0000' },
-      { wh: 'WH-CNX', slot: 'A-01-02-01', quantity: '85.0000', avg_cost: '12.1000', total_value: '1028.5000' },
+      { wh: 'WH-BKK-HQ', slot: 'B-01-01-01', quantity: '585.0000' },
+      { wh: 'WH-CNX', slot: 'A-01-02-01', quantity: '85.0000' },
     ]);
   });
 
@@ -129,17 +129,17 @@ describe('Seed data', () => {
     ]);
   });
 
-  it('records stock-out cost at the moving average and totals on the header', async () => {
-    const { rows } = await service.query<{ transaction_no: string; total_quantity: string; total_value: string; ledger_value: string }>(
-      `SELECT t.transaction_no, t.total_quantity, t.total_value, -sum(l.value_change) AS ledger_value
+  it('totals the stock-out quantity on the header', async () => {
+    const { rows } = await service.query<{ transaction_no: string; total_quantity: string; ledger_quantity: string }>(
+      `SELECT t.transaction_no, t.total_quantity, sum(l.quantity) AS ledger_quantity
          FROM stock_transactions t JOIN stock_ledger l ON l.transaction_id = t.id
         WHERE t.transaction_type = 'STOCK_OUT'
         GROUP BY t.id ORDER BY t.transaction_no`,
     );
     for (const r of rows) {
-      expect(r.total_value).toBe(r.ledger_value);
+      expect(r.total_quantity).toBe(r.ledger_quantity);
     }
-    expect(rows[0]).toMatchObject({ transaction_no: 'ISS-202612-00001', total_quantity: '31.5000', total_value: '37479.7000' });
+    expect(rows[0]).toMatchObject({ transaction_no: 'ISS-202612-00001', total_quantity: '31.5000' });
   });
 
   it('does not overwrite system settings changed by an administrator', async () => {

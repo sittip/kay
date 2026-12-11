@@ -22,7 +22,6 @@ const BALANCE_SORTS = {
   warehouseCode: 'w.code',
   locationCode: 'l.full_code',
   quantity: 'b.quantity',
-  totalValue: 'b.total_value',
   lastMovementAt: 'b.last_movement_at',
 };
 
@@ -85,13 +84,11 @@ export class InventoryService {
       location_id: string;
       location_code: string;
       quantity: string;
-      avg_cost: string;
-      total_value: string;
       last_movement_at: Date | null;
     }>(
       `SELECT b.product_id, p.sku::text AS sku, p.name, p.name_th, p.item_type, p.tracking_type, u.code::text AS unit_code, u.allow_decimal,
               b.warehouse_id, w.code::text AS warehouse_code, b.location_id, l.full_code::text AS location_code,
-              trim_scale(b.quantity)::text AS quantity, trim_scale(b.avg_cost)::text AS avg_cost, trim_scale(b.total_value)::text AS total_value,
+              trim_scale(b.quantity)::text AS quantity,
               b.last_movement_at
          ${from} ${where.sql}
         ORDER BY ${orderBy}
@@ -113,8 +110,6 @@ export class InventoryService {
         locationId: r.location_id,
         locationCode: r.location_code,
         quantity: r.quantity,
-        avgCost: r.avg_cost,
-        totalValue: r.total_value,
         lastMovementAt: iso(r.last_movement_at),
       })),
       count[0].total,
@@ -141,8 +136,8 @@ export class InventoryService {
     );
     const product = products[0];
     if (!product) throw notFound('product', query.productId);
-    const { rows: slots } = await this.db.query<{ location_id: string; location_code: string; is_active: boolean; quantity: string; avg_cost: string }>(
-      `SELECT b.location_id, l.full_code::text AS location_code, l.is_active, trim_scale(b.quantity)::text AS quantity, trim_scale(b.avg_cost)::text AS avg_cost
+    const { rows: slots } = await this.db.query<{ location_id: string; location_code: string; is_active: boolean; quantity: string }>(
+      `SELECT b.location_id, l.full_code::text AS location_code, l.is_active, trim_scale(b.quantity)::text AS quantity
          FROM stock_balances b JOIN warehouse_locations l ON l.id = b.location_id
         WHERE b.product_id = $1 AND b.warehouse_id = $2 AND b.quantity > 0
         ORDER BY b.quantity DESC, l.full_code`,
@@ -174,7 +169,7 @@ export class InventoryService {
       isActive: product.is_active,
       warehouseId: query.warehouseId,
       totalQuantity: totalRows[0].total,
-      slots: slots.map((s) => ({ locationId: s.location_id, locationCode: s.location_code, locationActive: s.is_active, quantity: s.quantity, avgCost: s.avg_cost })),
+      slots: slots.map((s) => ({ locationId: s.location_id, locationCode: s.location_code, locationActive: s.is_active, quantity: s.quantity })),
       assets: assets.map((a) => ({
         id: a.id,
         assetCode: a.asset_code,
@@ -224,19 +219,13 @@ export class InventoryService {
       location_code: string;
       asset_code: string | null;
       quantity_change: string;
-      unit_cost: string;
-      value_change: string;
       balance_qty_after: string;
-      balance_value_after: string;
-      avg_cost_after: string;
       created_by_name: string;
     }>(
       `SELECT g.id, g.entry_no::text AS entry_no, g.posted_at, g.transaction_id, t.transaction_no, g.transaction_type, g.direction,
               g.product_id, p.sku::text AS sku, p.name, g.warehouse_id, w.code::text AS warehouse_code, g.location_id,
               l.full_code::text AS location_code, a.asset_code::text AS asset_code,
-              trim_scale(g.quantity_change)::text AS quantity_change, trim_scale(g.unit_cost)::text AS unit_cost,
-              trim_scale(g.value_change)::text AS value_change, trim_scale(g.balance_qty_after)::text AS balance_qty_after,
-              trim_scale(g.balance_value_after)::text AS balance_value_after, trim_scale(g.avg_cost_after)::text AS avg_cost_after,
+              trim_scale(g.quantity_change)::text AS quantity_change, trim_scale(g.balance_qty_after)::text AS balance_qty_after,
               u.full_name AS created_by_name
          ${from} ${where.sql}
         ORDER BY g.entry_no DESC
@@ -261,11 +250,7 @@ export class InventoryService {
         locationCode: r.location_code,
         assetCode: r.asset_code,
         quantityChange: r.quantity_change,
-        unitCost: r.unit_cost,
-        valueChange: r.value_change,
         balanceQtyAfter: r.balance_qty_after,
-        balanceValueAfter: r.balance_value_after,
-        avgCostAfter: r.avg_cost_after,
         createdByName: r.created_by_name,
       })),
       count[0].total,

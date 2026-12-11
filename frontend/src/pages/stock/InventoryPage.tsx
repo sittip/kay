@@ -13,7 +13,7 @@ import { PageHeader } from '@/components/ui/feedback';
 import { Checkbox, Input, Select } from '@/components/ui/input';
 import { useI18n } from '@/i18n/I18nProvider';
 import { formatDateTime } from '@/lib/date';
-import { formatMoney, formatQty } from '@/lib/number';
+import { formatQty } from '@/lib/number';
 import { useListParams } from '@/lib/use-list-params';
 import { cn } from '@/lib/utils';
 import { WarehouseSelect } from './StockComponents';
@@ -86,8 +86,6 @@ function Balances({ list }: { list: ReturnType<typeof useListParams> }) {
         </>
       ),
     },
-    { key: 'avg', header: t('stock.avgCost'), className: 'text-right tabular-nums', headerClassName: 'text-right', cell: (b) => formatMoney(b.avgCost, locale) },
-    { key: 'value', header: t('stock.totalValue'), sortField: 'totalValue', className: 'text-right tabular-nums', headerClassName: 'text-right', cell: (b) => formatMoney(b.totalValue, locale) },
     { key: 'last', header: t('stock.lastMovement'), sortField: 'lastMovementAt', className: 'whitespace-nowrap text-xs', cell: (b) => formatDateTime(b.lastMovementAt, locale) },
   ];
   return (
@@ -180,10 +178,7 @@ function Ledger({ list }: { list: ReturnType<typeof useListParams> }) {
         </Badge>
       ),
     },
-    { key: 'cost', header: t('stock.unitCost'), className: 'text-right tabular-nums', headerClassName: 'text-right', cell: (e) => formatMoney(e.unitCost, locale) },
-    { key: 'value', header: t('inventory.valueChange'), className: 'text-right tabular-nums', headerClassName: 'text-right', cell: (e) => formatMoney(e.valueChange, locale) },
     { key: 'bal', header: t('inventory.balanceAfter'), className: 'text-right tabular-nums', headerClassName: 'text-right', cell: (e) => formatQty(e.balanceQtyAfter, locale) },
-    { key: 'avg', header: t('inventory.avgAfter'), className: 'text-right tabular-nums', headerClassName: 'text-right', cell: (e) => formatMoney(e.avgCostAfter, locale) },
     { key: 'by', header: t('stock.createdBy'), className: 'text-xs', cell: (e) => e.createdByName },
   ];
   return (

@@ -26,7 +26,6 @@ export class WarehouseDto {
   @ApiProperty({ description: 'Active locations (all levels)' }) locationCount!: number;
   @ApiProperty({ description: 'Active slots (where stock is stored)' }) slotCount!: number;
   @ApiProperty({ description: 'Distinct products with stock on hand' }) productCount!: number;
-  @ApiProperty({ description: 'Stock value at moving-average cost (decimal string)', example: '125000.5' }) totalValue!: string;
   @ApiProperty({ format: 'date-time' }) createdAt!: string;
   @ApiProperty({ format: 'date-time' }) updatedAt!: string;
   @ApiProperty({ description: 'Opaque version for If-Match (also sent as ETag)' }) version!: string;

@@ -21,8 +21,8 @@ describe('product form rules (mirror the API)', () => {
   it('checks SKU, barcode and decimals', () => {
     expect(issues({ sku: 'มี space' })).toHaveProperty('sku', MESSAGES.en['validation.sku']);
     expect(issues({ barcode: '885 000' })).toHaveProperty('barcode', MESSAGES.en['validation.barcode']);
-    expect(issues({ unitPrice: '-1' })).toHaveProperty('unitPrice', MESSAGES.en['validation.decimal']);
-    expect(issues({ unitPrice: '' })).toHaveProperty('unitPrice', MESSAGES.en['validation.required']);
+    expect(issues({ minStock: '-1' })).toHaveProperty('minStock', MESSAGES.en['validation.decimal']);
+    expect(issues({ minStock: '' })).toHaveProperty('minStock', MESSAGES.en['validation.required']);
     expect(issues({ maxStock: '1.23456', unitId: 'm' })).toHaveProperty('maxStock', MESSAGES.en['validation.decimal']);
     expect(issues({ warrantyMonths: '1.5' })).toHaveProperty('warrantyMonths');
     expect(issues({ warrantyMonths: '601' })).toHaveProperty('warrantyMonths');

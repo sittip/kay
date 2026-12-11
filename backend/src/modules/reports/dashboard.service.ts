@@ -32,7 +32,6 @@ export class DashboardService {
         const alertDays = await loadWarrantyAlertDays(client);
         const p = new SqlParams();
         const sb = warehouseCondition(scope, 'sb.warehouse_id', p);
-        const led = warehouseCondition(scope, 'l.warehouse_id', p);
         const ast = warehouseCondition(scope, 'a.warehouse_id', p);
         const wh = warehouseCondition(scope, 'w.id', p);
         const tx = warehouseCondition(scope, 't.warehouse_id', p);
@@ -41,16 +40,14 @@ export class DashboardService {
           `SELECT
              (SELECT count(*)::int FROM products WHERE is_active) AS active_products,
              (SELECT count(*)::int FROM products WHERE is_active AND created_at >= ${MONTH_START_SQL}) AS new_products,
-             s.products_in_stock, s.qty, s.value,
-             (SELECT round(COALESCE(sum(l.value_change), 0), 2)::text FROM stock_ledger l WHERE l.posted_at < ${MONTH_START_SQL}${and(led)}) AS value_month_start,
+             s.products_in_stock, s.qty,
              a.total_assets, a.in_stock, a.assigned, a.in_repair, a.expiring,
              (SELECT count(*)::int FROM warehouses w WHERE w.is_active${and(wh)}) AS warehouses,
              (SELECT count(DISTINCT COALESCE(w.branch_code, w.code))::int FROM warehouses w WHERE w.is_active${and(wh)}) AS branches,
              (SELECT count(*)::int FROM stock_transactions t WHERE t.status IN ('POSTED', 'REVERSED') AND t.posted_at >= ${MONTH_START_SQL}${and(tx)}) AS documents,
              ${TODAY_BKK_SQL}::text AS today
            FROM (SELECT count(DISTINCT sb.product_id) FILTER (WHERE sb.quantity > 0)::int AS products_in_stock,
-                        trim_scale(COALESCE(sum(sb.quantity), 0))::text AS qty,
-                        round(COALESCE(sum(sb.total_value), 0), 2)::text AS value
+                        trim_scale(COALESCE(sum(sb.quantity), 0))::text AS qty
                    FROM stock_balances sb WHERE true${and(sb)}) s,
                 (SELECT count(*) FILTER (WHERE a.status <> 'DISPOSED')::int AS total_assets,
                         count(*) FILTER (WHERE a.status = 'IN_STOCK')::int AS in_stock,
@@ -74,8 +71,6 @@ export class DashboardService {
           newProductsThisMonth: r.new_products as number,
           productsInStock: r.products_in_stock as number,
           totalStockQty: r.qty as string,
-          stockValue: r.value as string,
-          stockValueMonthStart: r.value_month_start as string,
           totalAssets: r.total_assets as number,
           assetsInStock: r.in_stock as number,
           assignedAssets: r.assigned as number,
@@ -96,7 +91,7 @@ export class DashboardService {
   /**
    * Monthly totals from the ledger, oldest month first, always `months` rows (empty months are zero).
    * Received = IN rows of STOCK_IN, issued = OUT rows of STOCK_OUT, returned = IN rows of RETURN;
-   * other = everything else (transfers, adjustments, counts, reversals); net = Σ value_change.
+   * transferred = OUT rows of TRANSFER (each transfer posts one OUT and one IN row).
    */
   async monthly(user: AuthUser, months: number, warehouseId?: string): Promise<MonthlyMovementDto[]> {
     const scope = resolveScope(user, warehouseId);
@@ -104,11 +99,10 @@ export class DashboardService {
     const n = p.add(months);
     const wh = warehouseCondition(scope, 'l.warehouse_id', p);
     const qty = (cond: string) => `COALESCE(sum(l.quantity) FILTER (WHERE ${cond}), 0)`;
-    const val = (cond: string) => `COALESCE(sum(l.value_change) FILTER (WHERE ${cond}), 0)`;
     const inn = `l.transaction_type = 'STOCK_IN' AND l.direction = 'IN'`;
     const out = `l.transaction_type = 'STOCK_OUT' AND l.direction = 'OUT'`;
     const ret = `l.transaction_type = 'RETURN' AND l.direction = 'IN'`;
-    const other = `NOT ((${inn}) OR (${out}) OR (${ret}))`;
+    const trf = `l.transaction_type = 'TRANSFER' AND l.direction = 'OUT'`;
     const first = `(date_trunc('month', now() AT TIME ZONE ${BKK}) - make_interval(months => ${n}::int - 1))`;
     // Aggregate the window once by Bangkok month, then fill the months without movements.
     const { rows } = await this.db.query<MonthlyMovementDto>(
@@ -116,16 +110,13 @@ export class DashboardService {
          SELECT gs::date AS month FROM generate_series(${first}, date_trunc('month', now() AT TIME ZONE ${BKK}), interval '1 month') gs),
        agg AS (
          SELECT date_trunc('month', l.posted_at AT TIME ZONE ${BKK})::date AS month,
-                ${qty(inn)} AS rq, ${val(inn)} AS rv, ${qty(out)} AS iq, -${val(out)} AS iv,
-                ${qty(ret)} AS tq, ${val(ret)} AS tv, ${val(other)} AS ov, COALESCE(sum(l.value_change), 0) AS nv
+                ${qty(inn)} AS rq, ${qty(out)} AS iq, ${qty(ret)} AS tq, ${qty(trf)} AS xq
            FROM stock_ledger l
           WHERE l.posted_at >= (${first} AT TIME ZONE ${BKK})${and(wh)}
           GROUP BY 1)
        SELECT to_char(m.month, 'YYYY-MM') AS month,
-              trim_scale(COALESCE(a.rq, 0))::text AS "receivedQty", round(COALESCE(a.rv, 0), 2)::text AS "receivedValue",
-              trim_scale(COALESCE(a.iq, 0))::text AS "issuedQty", round(COALESCE(a.iv, 0), 2)::text AS "issuedValue",
-              trim_scale(COALESCE(a.tq, 0))::text AS "returnedQty", round(COALESCE(a.tv, 0), 2)::text AS "returnedValue",
-              round(COALESCE(a.ov, 0), 2)::text AS "otherValue", round(COALESCE(a.nv, 0), 2)::text AS "netValue"
+              trim_scale(COALESCE(a.rq, 0))::text AS "receivedQty", trim_scale(COALESCE(a.iq, 0))::text AS "issuedQty",
+              trim_scale(COALESCE(a.tq, 0))::text AS "returnedQty", trim_scale(COALESCE(a.xq, 0))::text AS "transferredQty"
          FROM m LEFT JOIN agg a ON a.month = m.month
         ORDER BY m.month`,
       p.values,
@@ -141,15 +132,15 @@ export class DashboardService {
     const wh = warehouseCondition(scope, 'l.warehouse_id', p);
     const { rows } = await this.db.query<TopIssuedDto>(
       `SELECT p.id AS "productId", p.sku::text AS sku, p.name, p.name_th AS "nameTh", u.code::text AS unit,
-              trim_scale(x.qty)::text AS quantity, round(x.value, 2)::text AS value, x.documents
-         FROM (SELECT l.product_id, sum(l.quantity) AS qty, -sum(l.value_change) AS value, count(DISTINCT l.transaction_id)::int AS documents
+              trim_scale(x.qty)::text AS quantity, x.documents
+         FROM (SELECT l.product_id, sum(l.quantity) AS qty, count(DISTINCT l.transaction_id)::int AS documents
                  FROM stock_ledger l
                 WHERE l.transaction_type = 'STOCK_OUT' AND l.direction = 'OUT'
                   AND l.posted_at >= ((${TODAY_BKK_SQL} - (${d}::int - 1))::timestamp AT TIME ZONE ${BKK})${and(wh)}
                 GROUP BY l.product_id) x
          JOIN products p ON p.id = x.product_id
          JOIN units u ON u.id = p.unit_id
-        ORDER BY x.qty DESC, x.value DESC, p.sku
+        ORDER BY x.qty DESC, x.documents DESC, p.sku
         LIMIT ${lim}`,
       p.values,
     );
@@ -203,7 +194,7 @@ export class DashboardService {
     const { rows } = await this.db.query<RecentActivityDto & { postedAt: Date }>(
       `SELECT t.id, t.transaction_no::text AS "transactionNo", t.transaction_type::text AS "transactionType", t.status::text AS status,
               t.posted_at AS "postedAt", w.code::text AS "warehouseCode", tw.code::text AS "toWarehouseCode",
-              trim_scale(t.total_quantity)::text AS "totalQuantity", round(t.total_value, 2)::text AS "totalValue",
+              trim_scale(t.total_quantity)::text AS "totalQuantity",
               ${localName('pb', locale, 'full_name_th', 'full_name')} AS "postedBy", ${localName('rq', locale, 'full_name_th', 'full_name')} AS requester
          FROM stock_transactions t
          JOIN warehouses w ON w.id = t.warehouse_id

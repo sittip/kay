@@ -49,7 +49,6 @@ interface OriginalItem {
   asset_id: string | null;
   serial_number: string | null;
   quantity: string;
-  unit_cost: string;
   returned_quantity: string;
   reference_item_id: string | null;
   from_location_id: string | null;
@@ -117,7 +116,7 @@ export class StockReversalService {
 
       const assignments = await this.checkAssets(client, original, fresh, assets);
 
-      // Every line goes back: what entered leaves, what left comes back (at the cost it left with).
+      // Every line goes back: what entered leaves, what left comes back.
       const inactive = await client.query<{ id: string; full_code: string }>(
         `SELECT id, full_code::text AS full_code FROM warehouse_locations WHERE id = ANY($1::uuid[]) AND NOT is_active`,
         [fresh.map((i) => i.from_location_id).filter(Boolean)],
@@ -133,7 +132,6 @@ export class StockReversalService {
         quantity: item.quantity,
         from: item.to_location_id ? { warehouseId: item.in_warehouse_id!, locationId: item.to_location_id } : null,
         to: item.from_location_id ? { warehouseId: item.out_warehouse_id!, locationId: item.from_location_id } : null,
-        unitCost: item.unit_cost,
         assetId: item.asset_id,
         serialNumber: item.serial_number,
         referenceItemId: item.id,
@@ -183,7 +181,6 @@ export class StockReversalService {
             reason: dto.reason,
             lines: posted.lines.length,
             assets: history.length,
-            totalValue: posted.totalValue,
           },
           actorId: actor.id,
         },
@@ -198,7 +195,7 @@ export class StockReversalService {
   private async loadItems(client: TxClient, transactionId: string): Promise<OriginalItem[]> {
     const { rows } = await client.query<OriginalItem>(
       `SELECT i.id, i.line_no, i.product_id, i.asset_id, i.serial_number::text AS serial_number, i.quantity::text AS quantity,
-              i.unit_cost::text AS unit_cost, i.returned_quantity::text AS returned_quantity, i.reference_item_id,
+              i.returned_quantity::text AS returned_quantity, i.reference_item_id,
               i.from_location_id, i.to_location_id, i.remarks,
               (SELECT l.warehouse_id FROM stock_ledger l WHERE l.transaction_item_id = i.id AND l.direction = 'OUT') AS out_warehouse_id,
               (SELECT l.warehouse_id FROM stock_ledger l WHERE l.transaction_item_id = i.id AND l.direction = 'IN') AS in_warehouse_id
@@ -291,7 +288,7 @@ export class StockReversalService {
         case 'STOCK_IN':
           await client.query(
             `UPDATE assets SET status = 'DISPOSED', location_id = NULL, disposed_at = now(), voided_at = now(), disposal_method = 'WRITTEN_OFF',
-                               disposal_value = 0, disposal_reason = $2, version = version + 1, updated_by = $3
+                               disposal_reason = $2, version = version + 1, updated_by = $3
               WHERE id = $1`,
             [asset.id, `Receipt ${original.transaction_no} reversed by ${reversal.transactionNo}: ${reason}`, actor.id],
           );

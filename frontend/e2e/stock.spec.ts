@@ -40,14 +40,12 @@ test('stock in: quantity and serialized lines create a posted receipt', async ({
   await pickProduct(page, line1, 1, 'ACC-KB-USB');
   await choose(line1.getByLabel('รับเข้าตำแหน่ง'), /^B-02-01-02/);
   await line1.getByLabel(/^จำนวน/).fill('1.5');
-  await expect(line1.getByLabel('ต้นทุน/หน่วย (บาท)')).toHaveValue('390');
 
   await page.getByRole('button', { name: 'เพิ่มรายการ' }).click();
   const line2 = page.getByTestId('line-1');
   await pickProduct(page, line2, 2, 'NB-DELL-5440');
   await choose(line2.getByLabel('รับเข้าตำแหน่ง'), /^A-02-03-04/);
   await line2.getByLabel(/^จำนวน/).fill('1');
-  await line2.getByLabel('ต้นทุน/หน่วย (บาท)').fill('31000');
 
   // Client-side checks first: whole units only, and one serial per unit.
   await page.getByRole('button', { name: 'บันทึกรับเข้า' }).click();
@@ -64,8 +62,6 @@ test('stock in: quantity and serialized lines create a posted receipt', async ({
   await expect(lines.getByText('ACC-KB-USB')).toBeVisible();
   await expect(lines.getByText('SN E2E-SN-0001')).toBeVisible();
   await expect(lines.getByText(/^AST-\d{6}$/)).toBeVisible();
-  // 5 x 390 + 31,000
-  await expect(lines.getByText('32,950.00')).toBeVisible();
 });
 
 test('stock out: an over-issue is refused on the line, then the issue note is printed', async ({ page, context }) => {

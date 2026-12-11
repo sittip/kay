@@ -19,7 +19,6 @@ import { Alert, PageHeader, Skeleton } from '@/components/ui/feedback';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { useI18n } from '@/i18n/I18nProvider';
 import { formatDate, formatDateTime } from '@/lib/date';
-import { formatMoney } from '@/lib/number';
 import { cn } from '@/lib/utils';
 import { AssetStatusBadge, ConditionBadge, RepairStatusBadge, WarrantyBadge } from './AssetComponents';
 import { CancelRepairDialog, CompleteRepairDialog, DisposeDialog, EditAssetDialog, SendRepairDialog, StatusDialog } from './AssetDialogs';
@@ -253,11 +252,8 @@ function AssetInfo({ asset: a }: { asset: AssetDetail }) {
             </Field>
           )}
           <Field label={t('asset.purchase')}>
-            {formatMoney(a.purchaseCost, locale)}
-            <span className="block text-xs text-muted-foreground">
-              {a.purchaseDate ? formatDate(a.purchaseDate, locale) : ''}
-              {a.supplierName ? ` · ${a.supplierName}` : ''}
-            </span>
+            {a.purchaseDate ? formatDate(a.purchaseDate, locale) : '—'}
+            {a.supplierName && <span className="block text-xs text-muted-foreground">{a.supplierName}</span>}
           </Field>
           <Field label={t('asset.warranty')}>
             {a.warrantyEnd ? (
@@ -428,7 +424,6 @@ function Repairs({ id }: { id: string }) {
             <TableHead>{t('repair.problem')}</TableHead>
             <TableHead>{t('repair.sentAt')}</TableHead>
             <TableHead>{t('common.status')}</TableHead>
-            <TableHead className="text-right">{t('repair.cost')}</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -448,7 +443,6 @@ function Repairs({ id }: { id: string }) {
                 <RepairStatusBadge status={r.status} />
                 {r.isWarrantyClaim && <p className="mt-1 text-xs text-muted-foreground">{t('repair.warrantyClaim')}</p>}
               </TableCell>
-              <TableCell className="text-right tabular-nums">{r.status === 'COMPLETED' ? formatMoney(r.cost, locale) : '—'}</TableCell>
             </TableRow>
           ))}
         </TableBody>

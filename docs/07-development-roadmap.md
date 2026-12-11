@@ -16,6 +16,9 @@ Schema (`docs/database/schema.sql`) → OpenAPI → `frontend/src/types/api.ts` 
 | **8. Transfer / Return / Adjustment / Count / Reversal** ✅ | ใช้ StockEngine เดิม (บรรทัดมี from/to — โอนคิดต้นทุนฝั่งเข้าเท่าที่ออกจากต้นทาง) | `/transfers`, `/returns` (+`/returnable`), `/adjustments`, `/stock-counts/*` (start/items/scan/complete/reopen/post/cancel), `/stock-transactions/:id/reverse` + migration 0017 (count `book_qty`, trigger สถานะใบนับ, asset `voided_at`); frontend: หน้าโอนย้าย, รับคืน (จากรายการค้างคืน), ปรับปรุงยอด (ยอดก่อน→หลัง, LOST/FOUND), ตรวจนับ (รายการ/สร้าง/สแกน/บันทึก/ปิด/อนุมัติ/ยกเลิก, blind count), ปุ่มกลับรายการบนเอกสาร, ใบพิมพ์ทุกประเภท | backend unit 128 (planDocument) + integration 159: **transfer atomic** (ledger แถวสุดท้ายล้ม = ไม่มีอะไรเปลี่ยน), **โอน A→B / B→A พร้อมกัน 30 คำขอ ไม่มี deadlock**, **คืนเกิน 409** (คืนพร้อมกัน 8 คำขอ ค้าง 4 → ผ่าน 4), **reverse ซ้ำ 409** (พร้อมกัน 6 → 1), **นับระหว่างมีการเคลื่อนไหว** ปรับเฉพาะผลต่างจริง, post ใบนับพร้อมกัน 5 → 1; frontend vitest 85; Playwright e2e 23 | 2 สัปดาห์ |
 | **9. Dashboard & Reports** ✅ | KPI, charts, 10 รายงาน, export xlsx/pdf (ฟอนต์ไทย), async export job | `/dashboard/*` (summary, monthly-movement, top-issued, asset-status, low-stock, recent-activities, warranty-expiring), `/reports` (catalogue, preview + totals, export, jobs) + migration 0018 (`report_jobs`, index `stock_ledger(posted_at)`); PDF ด้วย pdfkit + ฟอนต์ Sarabun (ฝัง, แยกสระอำให้คัดลอกข้อความได้), XLSX พร้อมหัวรายงาน/แถวรวม; งาน export เบื้องหลัง (claim ด้วย `SKIP LOCKED`, หมดอายุ 24 ชม.); frontend: แดชบอร์ด (KPI ลิงก์ไปรายงาน, กราฟแท่งรายเดือน + มุมมองตาราง + tooltip, สินค้าเบิกมาก, ใกล้หมด, สถานะทรัพย์สิน, ประกัน, ความเคลื่อนไหวล่าสุด), หน้ารายงาน (ตัวกรองตามรายงาน, preview + แถวรวม, ดาวน์โหลดตรง/งานเบื้องหลัง, ไฟล์ส่งออกของฉัน) | backend unit 148 + integration 181: **golden dataset** (dashboard = ผลรวม ledger สำหรับ admin/viewer/staff, ยอด asOf = ledger), ไฟล์ xlsx/pdf ตรวจเนื้อหา (pdftotext ภาษาไทย), งานเบื้องหลัง/แช่แข็งสิทธิ์/งานค้าง, **100,000 แถว ledger: ทุกรายงาน + dashboard < 2 วินาที**; frontend vitest 96; Playwright e2e 26 | 2 สัปดาห์ |
 | **10. Testing & Deployment** ✅ (UAT รอลงนาม) | hardening, security review, load test, backup/restore drill, CI/CD, docs | Dockerfiles (multi-stage, non-root, HEALTHCHECK, OCI labels), `docker-compose.prod.yml` (read-only, `cap_drop: ALL`, service backup), web ตั้งค่าตอนรัน (`/config.js`) + nginx CSP; `ops/` (backup/restore/drill, k6, smoke gate, deploy + rollback อัตโนมัติ); GitHub Actions: CI + release gate (Trivy, smoke, k6, drill) + `release.yml` (GHCR → staging → production อนุมัติ) + Dependabot; hardening: Swagger ปิดใน prod, CORS https บังคับ, body limit, access log JSON, `/health/live`, graceful shutdown; `docs/08` runbook, `docs/09` คู่มือผู้ใช้ (TH), `docs/10` security review, `docs/11` UAT | security integration 10 (401 ทุก endpoint, JWT ปลอม 7 แบบ, SQLi, mass assignment, IDOR, 413, headers); **k6 พบ bug** รายการเอกสารสต็อก 500 สำหรับ admin/viewer → แก้ + regression test; k6 50 VUs ≈ 29k requests error 0%, browse p95 338 ms, เบิกพร้อมกัน 400 บนสต็อก 300 → 300/100/0; drill: ทุกตาราง count+md5 ตรง + invariant 0; deploy image เสีย → rollback อัตโนมัติ; backend unit 152 + integration 191; frontend vitest 98; Playwright e2e 26; **UAT sign-off: รอผู้ใช้งานจริง** ([docs/11](11-uat-plan.md)) | 2 สัปดาห์ |
+| **V3-0. Change spec** ✅ | วิเคราะห์ MASTER PROMPT V3, ข้อสมมติ, ลำดับ phase | `docs/12-v3-change-spec.md`, guard test ห้ามข้อมูลการเงิน (DB catalog, OpenAPI, ข้อความหน้าจอ) | guard test ผ่านทั้ง backend unit/integration และ frontend vitest | — |
+| **V3-A. ตัดข้อมูลการเงิน** ✅ | ลบราคา/ต้นทุน/มูลค่าทั้งระบบ | migration 0019 (ทำลายข้อมูล — ต้อง backup), ledger trigger แบบจำนวน, API/DTO, หน้าจอ, dashboard แบบจำนวน (+โอนย้ายรายเดือน), รายงาน `stock-summary` แทน `stock-valuation`, seed, import/export Excel, k6 | backend unit 152 + integration 194; frontend vitest 102; Playwright e2e 26 | — |
+| V3-B → V3-E | 7 บทบาท + Sidebar 6 เมนู, Repair Management, เลขเอกสารรายปี + 26 รายงาน, hardening + 2.0.0 | ดู `docs/12-v3-change-spec.md` | ⏳ | — |
 
 รวมประมาณ **~19 สัปดาห์** สำหรับทีม 2–3 คน (ปรับตามทีมจริง)
 
@@ -36,7 +39,7 @@ kay/
 
 | ระดับ | เครื่องมือ | ครอบคลุม |
 |---|---|---|
-| Unit | Jest | costing, validators, permission matrix, number formatting, DTO mapping |
+| Unit | Jest | ยอดคงเหลือ (balances), validators, permission matrix, number formatting, DTO mapping |
 | Integration | Jest + Supertest + Testcontainers (PostgreSQL 16 จริง) | ทุก endpoint + ทุก business rule; หลังทุก test assert `v_stock_reconciliation` และ `v_asset_balance_mismatch` ว่าง |
 | Concurrency | Jest (Promise.all หลาย connection) | over-issue, double-assign asset, transfer ไขว้ (deadlock), idempotency race |
 | DB | `schema-verification.sql` | constraint/trigger ทุกตัว |
@@ -51,7 +54,7 @@ kay/
 | Deadlock เมื่อหลายเอกสารล็อกหลายแถว | request ล้ม | ล็อกเรียงลำดับคงที่ + retry อัตโนมัติ 3 ครั้งเมื่อ `40P01` |
 | ยอดไม่ตรงจาก bug | ความเชื่อมั่นข้อมูล | ledger-only write path + reconciliation view + nightly job แจ้งเตือน |
 | Import Excel ข้อมูลสกปรก | master data เสีย | dry-run + validate ทุกแถว + transaction เดียว |
-| ต้นทุนเฉลี่ยคลาดเคลื่อนจากการปัดเศษ | มูลค่าเพี้ยน | NUMERIC 4 ตำแหน่ง + ออกหมดล้างมูลค่าทั้งหมด |
+| จำนวนทศนิยมคลาดเคลื่อน | ยอดเพี้ยน | NUMERIC 4 ตำแหน่ง + Decimal.js + reconciliation view |
 | ผู้ใช้กดซ้ำ / เน็ตหลุด | เอกสารซ้ำ | Idempotency-Key + ปุ่ม disabled |
 | ขอบเขตงานขยาย (approval, lot/expiry, PO) | เลื่อนส่งมอบ | บันทึกเป็น backlog หลัง Phase 10; schema เผื่อไว้แล้ว (`status`, `reference_doc_no`) |
 
@@ -59,7 +62,7 @@ kay/
 
 | # | เรื่อง | ค่าเริ่มต้นที่ใช้ใน Phase 2 | ผลกระทบถ้าเปลี่ยน |
 |---|---|---|---|
-| 1 | Costing | Moving Average ต่อ Slot (`stock.costing_method`) | FIFO ต้องเพิ่มตาราง cost layers + migration ใหม่ |
+| 1 | Costing | ~~Moving Average ต่อ Slot~~ → V3 ตัดราคา/ต้นทุน/มูลค่าทั้งหมด (migration 0019) | ไม่มีข้อมูลการเงินในระบบ |
 | 2 | Employee self-service | เปิด (`stock.out.self`, `stock.employee_self_service = true`) | ปิดได้ด้วย setting/role โดยไม่แก้ schema |
 | 3 | Lot / วันหมดอายุ | ไม่มี | เพิ่ม `lot_no`, `expiry_date` ใน balance key (migration ใหม่) |
 | 4 | ฐานข้อมูล | PostgreSQL ใดก็ได้ (Supabase Postgres หรือแยก) — ใช้ `DATABASE_URL` + `DATABASE_SSL` | ไม่มี |
