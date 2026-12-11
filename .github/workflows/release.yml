@@ -37,7 +37,7 @@ jobs:
     outputs:
       version: ${{ steps.meta.outputs.version }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - id: meta
         name: Version from the tag (must match package.json)
         run: |
@@ -91,7 +91,7 @@ jobs:
       name: staging
       url: ${{ vars.PUBLIC_URL }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: ./.github/actions/deploy
         with:
           version: ${{ needs.images.outputs.version || inputs.version }}
@@ -113,7 +113,7 @@ jobs:
       name: production
       url: ${{ vars.PUBLIC_URL }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: ./.github/actions/deploy
         with:
           version: ${{ needs.images.outputs.version || inputs.version }}
