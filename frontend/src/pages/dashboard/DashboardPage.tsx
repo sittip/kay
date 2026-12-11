@@ -1,6 +1,7 @@
 // File: frontend/src/pages/dashboard/DashboardPage.tsx
 // Home page. Users with dashboard.read get KPIs and charts for the warehouses they can view (or one
-// of them); everybody sees the warehouses they can access.
+// of them): headline tiles, inventory / asset / repair KPI panels (V3 §16), stock, asset and repair
+// charts and the recent activity lists; everybody sees the warehouses they can access.
 import { AlertTriangle, Boxes, Building2, Laptop, Package, Table2, BarChart3 } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
@@ -9,7 +10,6 @@ import {
   useDashboardSummary,
   useLowStock,
   useMonthlyMovement,
-  useRecentActivities,
   useTopIssued,
   useWarrantyExpiring,
   type MonthlyMovement,
@@ -23,10 +23,10 @@ import { Alert, PageHeader, Skeleton } from '@/components/ui/feedback';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { useI18n } from '@/i18n/I18nProvider';
 import type { Locale } from '@/i18n/messages';
-import { formatDateTime } from '@/lib/date';
 import { formatQty } from '@/lib/number';
 import { cn } from '@/lib/utils';
-import { DocumentTypeBadge, WarehouseSelect } from '@/pages/stock/StockComponents';
+import { WarehouseSelect } from '@/pages/stock/StockComponents';
+import { KpiPanels, RecentAssetsCard, RecentRepairsCard, RecentStockCard, RepairSection, StockDistributionCard } from './DashboardSections';
 import { MyWarehouses } from './MyWarehouses';
 
 const INTL: Record<Locale, string> = { th: 'th-TH', en: 'en-US' };
@@ -340,45 +340,6 @@ function LowStockCard({ warehouseId }: { warehouseId: string }) {
   );
 }
 
-function RecentCard({ warehouseId }: { warehouseId: string }) {
-  const { t, locale } = useI18n();
-  const { data, isLoading } = useRecentActivities(warehouseId, 8);
-  return (
-    <Card>
-      <CardHeader>
-        <CardTitle>{t('dashboard.recentTitle')}</CardTitle>
-      </CardHeader>
-      <CardContent>
-        {isLoading ? (
-          <Skeleton className="h-40" />
-        ) : !data?.length ? (
-          <p className="py-6 text-center text-sm text-muted-foreground">{t('dashboard.noActivity')}</p>
-        ) : (
-          <ul className="divide-y" data-testid="recent-activities">
-            {data.map((a) => (
-              <li key={a.id} className="flex items-center justify-between gap-3 py-2 text-sm">
-                <div className="min-w-0">
-                  <div className="flex items-center gap-2">
-                    <Link to={`/stock-transactions/${a.id}`} className="font-medium text-navy-700 hover:underline">
-                      {a.transactionNo}
-                    </Link>
-                    <DocumentTypeBadge type={a.transactionType} />
-                  </div>
-                  <p className="truncate text-xs text-muted-foreground">
-                    {a.warehouseCode}
-                    {a.toWarehouseCode && a.toWarehouseCode !== a.warehouseCode ? ` → ${a.toWarehouseCode}` : ''} · {a.postedBy ?? '—'} · {formatDateTime(a.postedAt, locale)}
-                  </p>
-                </div>
-                <span className="shrink-0 tabular-nums text-muted-foreground">{formatQty(a.totalQuantity, locale)}</span>
-              </li>
-            ))}
-          </ul>
-        )}
-      </CardContent>
-    </Card>
-  );
-}
-
 function WarrantyCard({ warehouseId }: { warehouseId: string }) {
   const { t } = useI18n();
   const { data, isLoading } = useWarrantyExpiring(warehouseId, 8);
@@ -448,17 +409,24 @@ export function DashboardPage() {
       />
       <div className="space-y-4">
         <Kpis warehouseId={warehouseId} />
+        <KpiPanels warehouseId={warehouseId} />
         <div className="grid gap-4 xl:grid-cols-3">
           <MovementChart warehouseId={warehouseId} />
           <TopIssued warehouseId={warehouseId} />
         </div>
         <div className="grid gap-4 xl:grid-cols-3">
-          <LowStockCard warehouseId={warehouseId} />
+          <StockDistributionCard warehouseId={warehouseId} />
           <AssetStatus warehouseId={warehouseId} />
-          <WarrantyCard warehouseId={warehouseId} />
+          <LowStockCard warehouseId={warehouseId} />
+        </div>
+        <RepairSection warehouseId={warehouseId} />
+        <div className="grid gap-4 xl:grid-cols-3">
+          <RecentStockCard warehouseId={warehouseId} />
+          <RecentAssetsCard warehouseId={warehouseId} />
+          {can('repair.read') ? <RecentRepairsCard warehouseId={warehouseId} /> : <WarrantyCard warehouseId={warehouseId} />}
         </div>
         <div className="grid gap-4 xl:grid-cols-2">
-          <RecentCard warehouseId={warehouseId} />
+          {can('repair.read') && <WarrantyCard warehouseId={warehouseId} />}
           <MyWarehouses />
         </div>
       </div>

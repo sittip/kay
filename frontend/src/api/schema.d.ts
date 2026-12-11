@@ -798,7 +798,7 @@ export interface paths {
         put?: never;
         /**
          * Receive goods into slots (posted immediately)
-         * @description Creates and posts a STOCK_IN document (RCV-YYYYMM-NNNNN). Serialized products need one serial number per unit and create IN_STOCK assets. Balances use the moving weighted average per product per slot.
+         * @description Creates and posts a STOCK_IN document (IN-YYYY-NNNNNN). Serialized products need one serial number per unit and create IN_STOCK assets. Balances use the moving weighted average per product per slot.
          */
         post: operations["StockInController_create"];
         delete?: never;
@@ -818,7 +818,7 @@ export interface paths {
         put?: never;
         /**
          * Issue goods to an employee (posted immediately)
-         * @description Creates and posts a STOCK_OUT document (ISS-YYYYMM-NNNNN). Quantity lines name the slot to issue from; serialized lines name the asset, which becomes ASSIGNED to the requester. Stock can never go negative (409 INSUFFICIENT_STOCK with the shortages). Employees with stock.out.self may only issue to themselves.
+         * @description Creates and posts a STOCK_OUT document (OUT-YYYY-NNNNNN). Quantity lines name the slot to issue from; serialized lines name the asset, which becomes ASSIGNED to the requester. Stock can never go negative (409 INSUFFICIENT_STOCK with the shortages). Employees with stock.out.self may only issue to themselves.
          */
         post: operations["StockOutController_create"];
         delete?: never;
@@ -940,7 +940,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Cancel a POSTED document with a reversal document (REV-YYYYMM-NNNNN)
+         * Cancel a POSTED document with a reversal document (REV-YYYY-NNNNNN)
          * @description Every line is moved back; the original becomes REVERSED. Refused with 409 ALREADY_REVERSED (second reversal), REVERSAL_NOT_ALLOWED (details.reason: IS_REVERSAL, NOT_POSTED, HAS_RETURNS, ASSET_MOVED, ASSET_STATE, ASSET_DISPOSED) or INSUFFICIENT_STOCK (received stock already issued).
          */
         post: operations["StockReversalController_reverse"];
@@ -961,7 +961,7 @@ export interface paths {
         put?: never;
         /**
          * Move stock slot -> slot or warehouse -> warehouse (posted immediately, all or nothing)
-         * @description Creates and posts a TRANSFER document (TRF-YYYYMM-NNNNN): one ledger OUT at the source and one IN at the destination per line. Assets (IN_STOCK / DAMAGED) move with their line. If any line fails nothing is posted.
+         * @description Creates and posts a TRANSFER document (TRF-YYYY-NNNNNN): one ledger OUT at the source and one IN at the destination per line. Assets (IN_STOCK / DAMAGED) move with their line. If any line fails nothing is posted.
          */
         post: operations["TransfersController_create"];
         delete?: never;
@@ -998,7 +998,7 @@ export interface paths {
         put?: never;
         /**
          * Receive issued goods back (posted immediately)
-         * @description Creates and posts a RETURN document (RTN-YYYYMM-NNNNN) linked line by line to the issue. Returning more than is still out: 409 RETURN_EXCEEDS_ISSUED. Assets go back IN_STOCK (or DAMAGED for DAMAGED / BROKEN) and their assignment is closed.
+         * @description Creates and posts a RETURN document (RTN-YYYY-NNNNNN) linked line by line to the issue. Returning more than is still out: 409 RETURN_EXCEEDS_ISSUED. Assets go back IN_STOCK (or DAMAGED for DAMAGED / BROKEN) and their assignment is closed.
          */
         post: operations["ReturnsController_create"];
         delete?: never;
@@ -1018,7 +1018,7 @@ export interface paths {
         put?: never;
         /**
          * Set the quantity of a slot / write off a lost asset / bring back a found one (posted immediately)
-         * @description Creates and posts an ADJUSTMENT document (ADJ-YYYYMM-NNNNN). Each line gives the quantity after the adjustment; the server reads the balance under lock and posts the difference, keeping before / after / reason in stock_adjustments. Asset lines: newQuantity 0 + LOST (asset becomes LOST) or 1 + FOUND (a LOST asset is put back into a slot).
+         * @description Creates and posts an ADJUSTMENT document (ADJ-YYYY-NNNNNN). Each line gives the quantity after the adjustment; the server reads the balance under lock and posts the difference, keeping before / after / reason in stock_adjustments. Asset lines: newQuantity 0 + LOST (asset becomes LOST) or 1 + FOUND (a LOST asset is put back into a slot).
          */
         post: operations["AdjustmentsController_create"];
         delete?: never;
@@ -1037,7 +1037,7 @@ export interface paths {
         /** Stock counts of the warehouses I can view */
         get: operations["StockCountsController_list"];
         put?: never;
-        /** Plan a count of a warehouse or of one location subtree (DRAFT, CNT-YYYYMM-NNNNN) */
+        /** Plan a count of a warehouse or of one location subtree (DRAFT, CNT-YYYY-NNNNNN) */
         post: operations["StockCountsController_create"];
         delete?: never;
         options?: never;
@@ -1158,7 +1158,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Post the variances as a COUNT_ADJUSTMENT document (CNA-YYYYMM-NNNNN) -> POSTED
+         * Post the variances as a COUNT_ADJUSTMENT document (CNA-YYYY-NNNNNN) -> POSTED
          * @description Adjustment per line = counted - book quantity at counting time, applied to the current balance (never below zero).
          */
         post: operations["StockCountsController_post"];
@@ -1382,7 +1382,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Dispose: IN_STOCK -> DISPOSED with an ADJUSTMENT OUT document (ADJ-YYYYMM-#####), or RETIRED -> DISPOSED */
+        /** Dispose: IN_STOCK -> DISPOSED with an ADJUSTMENT OUT document (ADJ-YYYY-######), or RETIRED -> DISPOSED */
         post: operations["AssetsController_dispose"];
         delete?: never;
         options?: never;
@@ -1722,7 +1722,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** KPI cards: products, stock quantity / value (now and at month start), assets, warehouses, low stock */
+        /** KPI cards: inventory (products, quantity, warehouses, low / out of stock, monthly in / out), assets per status, repairs (with repair.read) */
         get: operations["DashboardController_summary"];
         put?: never;
         post?: never;
@@ -1807,8 +1807,59 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Latest posted stock documents */
+        /** Latest posted stock documents (optionally of one type: stock in / out / returns / transfers) */
         get: operations["DashboardController_recent"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/dashboard/stock-distribution": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** On-hand quantity per category or per warehouse, largest first (stock by category / warehouse charts) */
+        get: operations["DashboardController_distribution"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/dashboard/asset-activities": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Latest asset events of the assets in scope */
+        get: operations["DashboardController_assetActivities"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/dashboard/repairs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Repair dashboard: KPIs, average repair hours, requests per month / problem type, most repaired assets, latest requests */
+        get: operations["DashboardController_repairs"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3236,7 +3287,7 @@ export interface components {
         StockTransactionDetailDto: {
             /** Format: uuid */
             id: string;
-            /** @example RCV-202612-00012 */
+            /** @example IN-2026-000012 */
             transactionNo: string;
             type: components["schemas"]["TransactionType"];
             status: components["schemas"]["TransactionStatus"];
@@ -3375,7 +3426,7 @@ export interface components {
         StockTransactionDto: {
             /** Format: uuid */
             id: string;
-            /** @example RCV-202612-00012 */
+            /** @example IN-2026-000012 */
             transactionNo: string;
             type: components["schemas"]["TransactionType"];
             status: components["schemas"]["TransactionStatus"];
@@ -4525,6 +4576,18 @@ export interface components {
         UnreadCountDto: {
             unread: number;
         };
+        RepairKpiDto: {
+            total: number;
+            /** @description REPAIR_REQUESTED */
+            pending: number;
+            received: number;
+            /** @description UNDER_REPAIR */
+            inProgress: number;
+            waitingParts: number;
+            completed: number;
+            closed: number;
+            overdue: number;
+        };
         DashboardSummaryDto: {
             /** Format: uuid */
             warehouseId: string | null;
@@ -4537,12 +4600,23 @@ export interface components {
             totalAssets: number;
             assetsInStock: number;
             assignedAssets: number;
+            /** @description REPAIR_REQUESTED + UNDER_REPAIR + WAITING_PARTS + REPAIRED */
             assetsInRepair: number;
+            assetsUnderRepair: number;
+            assetsWaitingParts: number;
+            assetsRetired: number;
+            assetsDisposed: number;
             totalWarehouses: number;
             branchCount: number;
             lowStockCount: number;
             outOfStockCount: number;
             documentsThisMonth: number;
+            /** @description Quantity received (STOCK_IN) this Bangkok month */
+            monthStockInQty: string;
+            /** @description Quantity issued (STOCK_OUT) this Bangkok month */
+            monthStockOutQty: string;
+            /** @description Null without repair.read */
+            repairs: components["schemas"]["RepairKpiDto"] | null;
             warrantyExpiring: number;
             asOf: string;
         };
@@ -4603,6 +4677,67 @@ export interface components {
             postedBy: string | null;
             requester: string | null;
         };
+        StockDistributionDto: {
+            /** Format: uuid */
+            id: string;
+            code: string;
+            name: string;
+            products: number;
+            quantity: string;
+        };
+        AssetActivityDto: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            assetId: string;
+            assetCode: string;
+            productName: string;
+            eventType: string;
+            occurredAt: string;
+            transactionNo: string | null;
+            performedBy: string | null;
+        };
+        RepairMonthDto: {
+            /** @example 2026-01 */
+            month: string;
+            requested: number;
+            completed: number;
+        };
+        RepairProblemCountDto: {
+            /** @enum {string} */
+            problemType: "POWER_FAILURE" | "HARDWARE_FAILURE" | "NETWORK_PROBLEM" | "DISPLAY_PROBLEM" | "SOFTWARE_PROBLEM" | "PHYSICAL_DAMAGE" | "OTHER";
+            count: number;
+        };
+        FrequentRepairDto: {
+            /** Format: uuid */
+            assetId: string;
+            assetCode: string;
+            productName: string;
+            count: number;
+        };
+        RecentRepairDto: {
+            /** Format: uuid */
+            id: string;
+            repairNo: string;
+            assetCode: string;
+            productName: string;
+            /** @enum {string} */
+            status: "REPAIR_REQUESTED" | "RECEIVED" | "UNDER_REPAIR" | "WAITING_PARTS" | "COMPLETED" | "CLOSED" | "CANCELLED";
+            /** @enum {string} */
+            priority: "LOW" | "NORMAL" | "HIGH" | "URGENT";
+            reportedAt: string;
+            overdue: boolean;
+        };
+        RepairDashboardDto: {
+            kpis: components["schemas"]["RepairKpiDto"];
+            /** @description Average hours from report to completion */
+            avgRepairHours: string | null;
+            /** @description Oldest month first; empty months are zero */
+            byMonth: components["schemas"]["RepairMonthDto"][];
+            byProblemType: components["schemas"]["RepairProblemCountDto"][];
+            topAssets: components["schemas"]["FrequentRepairDto"][];
+            recent: components["schemas"]["RecentRepairDto"][];
+        };
         WarrantyItemDto: {
             /** Format: uuid */
             id: string;
@@ -4631,11 +4766,13 @@ export interface components {
         };
         ReportInfoDto: {
             /** @enum {string} */
-            key: "stock-balance" | "stock-movement" | "stock-in" | "stock-out" | "assets" | "employee-issues" | "warehouses" | "slots" | "low-stock" | "stock-summary";
+            key: "stock-balance" | "stock-summary" | "stock-movement" | "stock-in" | "stock-out" | "stock-returns" | "stock-transfers" | "stock-adjustments" | "stock-counts" | "low-stock" | "warehouses" | "slots" | "assets" | "asset-status" | "asset-assignments" | "employee-issues" | "asset-returns" | "asset-locations" | "asset-disposals" | "repair-requests" | "repair-status" | "repair-history" | "repair-by-technician" | "repair-by-department" | "frequent-repairs" | "repair-duration" | "overdue-repairs";
+            /** @enum {string} */
+            group: "INVENTORY" | "ASSET" | "REPAIR";
             title: string;
             description: string;
-            filters: ("warehouseId" | "productId" | "categoryId" | "itemType" | "supplierId" | "employeeId" | "departmentId" | "transactionType" | "assetStatus" | "warrantyState" | "stockStatus" | "slotState" | "groupBy" | "dateFrom" | "dateTo" | "asOfDate" | "search" | "outstandingOnly")[];
-            /** @description Columns for the default filters (stock-summary changes with groupBy) */
+            filters: ("warehouseId" | "productId" | "categoryId" | "itemType" | "supplierId" | "employeeId" | "departmentId" | "transactionType" | "assetStatus" | "warrantyState" | "stockStatus" | "slotState" | "groupBy" | "dateFrom" | "dateTo" | "asOfDate" | "search" | "outstandingOnly" | "countStatus" | "repairStatus" | "priority" | "problemType" | "technicianId" | "activeOnly")[];
+            /** @description Columns for the default filters (stock-summary and asset-status change with groupBy) */
             columns: components["schemas"]["ReportColumnDto"][];
             canExport: boolean;
         };
@@ -4653,7 +4790,7 @@ export interface components {
             /** Format: uuid */
             id: string;
             /** @enum {string} */
-            reportKey: "stock-balance" | "stock-movement" | "stock-in" | "stock-out" | "assets" | "employee-issues" | "warehouses" | "slots" | "low-stock" | "stock-summary";
+            reportKey: "stock-balance" | "stock-summary" | "stock-movement" | "stock-in" | "stock-out" | "stock-returns" | "stock-transfers" | "stock-adjustments" | "stock-counts" | "low-stock" | "warehouses" | "slots" | "assets" | "asset-status" | "asset-assignments" | "employee-issues" | "asset-returns" | "asset-locations" | "asset-disposals" | "repair-requests" | "repair-status" | "repair-history" | "repair-by-technician" | "repair-by-department" | "frequent-repairs" | "repair-duration" | "overdue-repairs";
             title: string;
             /** @enum {string} */
             format: "xlsx" | "pdf";
@@ -4704,10 +4841,10 @@ export interface components {
             /** @enum {string} */
             slotState?: "EMPTY" | "IN_USE" | "FULL";
             /**
-             * @default PRODUCT
+             * @description stock-summary (default PRODUCT), asset-status (default WAREHOUSE)
              * @enum {string}
              */
-            groupBy: "PRODUCT" | "WAREHOUSE" | "CATEGORY";
+            groupBy?: "PRODUCT" | "WAREHOUSE" | "CATEGORY";
             /**
              * @description Document date (document reports) or Bangkok posting day (ledger reports), inclusive
              * @example 2026-01-01
@@ -4724,19 +4861,36 @@ export interface components {
              */
             asOfDate?: string;
             search?: string;
-            /** @description employee-issues: only lines not fully returned */
+            /** @description employee-issues: only lines not fully returned; asset-assignments: only open assignments */
             outstandingOnly?: boolean;
+            /** @enum {string} */
+            countStatus?: "DRAFT" | "IN_PROGRESS" | "COMPLETED" | "POSTED" | "CANCELLED";
+            /** @enum {string} */
+            repairStatus?: "REPAIR_REQUESTED" | "RECEIVED" | "UNDER_REPAIR" | "WAITING_PARTS" | "COMPLETED" | "CLOSED" | "CANCELLED";
+            /** @enum {string} */
+            priority?: "LOW" | "NORMAL" | "HIGH" | "URGENT";
+            /** @enum {string} */
+            problemType?: "POWER_FAILURE" | "HARDWARE_FAILURE" | "NETWORK_PROBLEM" | "DISPLAY_PROBLEM" | "SOFTWARE_PROBLEM" | "PHYSICAL_DAMAGE" | "OTHER";
+            /** Format: uuid */
+            technicianId?: string;
+            /** @description repair-requests: only requests not yet completed / closed / cancelled */
+            activeOnly?: boolean;
+            /**
+             * @description Column key to sort by; prefix "-" for descending. Unknown keys are ignored.
+             * @example -quantity
+             */
+            sort?: string;
         };
         CreateReportJobDto: {
             /** @enum {string} */
-            reportKey: "stock-balance" | "stock-movement" | "stock-in" | "stock-out" | "assets" | "employee-issues" | "warehouses" | "slots" | "low-stock" | "stock-summary";
+            reportKey: "stock-balance" | "stock-summary" | "stock-movement" | "stock-in" | "stock-out" | "stock-returns" | "stock-transfers" | "stock-adjustments" | "stock-counts" | "low-stock" | "warehouses" | "slots" | "assets" | "asset-status" | "asset-assignments" | "employee-issues" | "asset-returns" | "asset-locations" | "asset-disposals" | "repair-requests" | "repair-status" | "repair-history" | "repair-by-technician" | "repair-by-department" | "frequent-repairs" | "repair-duration" | "overdue-repairs";
             /** @enum {string} */
             format: "xlsx" | "pdf";
             filters?: components["schemas"]["ReportFiltersDto"];
         };
         ReportResultDto: {
             /** @enum {string} */
-            key: "stock-balance" | "stock-movement" | "stock-in" | "stock-out" | "assets" | "employee-issues" | "warehouses" | "slots" | "low-stock" | "stock-summary";
+            key: "stock-balance" | "stock-summary" | "stock-movement" | "stock-in" | "stock-out" | "stock-returns" | "stock-transfers" | "stock-adjustments" | "stock-counts" | "low-stock" | "warehouses" | "slots" | "assets" | "asset-status" | "asset-assignments" | "employee-issues" | "asset-returns" | "asset-locations" | "asset-disposals" | "repair-requests" | "repair-status" | "repair-history" | "repair-by-technician" | "repair-by-department" | "frequent-repairs" | "repair-duration" | "overdue-repairs";
             title: string;
             columns: components["schemas"]["ReportColumnDto"][];
             /** @description Rows keyed by column key (decimals as strings) */
@@ -9880,6 +10034,8 @@ export interface operations {
                 /** @description One warehouse (must be in your scope); omit for every warehouse you can view */
                 warehouseId?: string;
                 limit?: number;
+                /** @description Only documents of this type (recent stock in / out / returns / transfers) */
+                type?: "STOCK_IN" | "STOCK_OUT" | "TRANSFER" | "RETURN" | "ADJUSTMENT" | "COUNT_ADJUSTMENT" | "REVERSAL";
             };
             header?: never;
             path?: never;
@@ -9893,6 +10049,104 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RecentActivityDto"][];
+                };
+            };
+            /** @description FORBIDDEN / WAREHOUSE_ACCESS_DENIED */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    DashboardController_distribution: {
+        parameters: {
+            query?: {
+                /** @description One warehouse (must be in your scope); omit for every warehouse you can view */
+                warehouseId?: string;
+                limit?: number;
+                by?: "CATEGORY" | "WAREHOUSE";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StockDistributionDto"][];
+                };
+            };
+            /** @description FORBIDDEN / WAREHOUSE_ACCESS_DENIED */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    DashboardController_assetActivities: {
+        parameters: {
+            query?: {
+                /** @description One warehouse (must be in your scope); omit for every warehouse you can view */
+                warehouseId?: string;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssetActivityDto"][];
+                };
+            };
+            /** @description FORBIDDEN / WAREHOUSE_ACCESS_DENIED */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    DashboardController_repairs: {
+        parameters: {
+            query?: {
+                /** @description One warehouse (must be in your scope); omit for every warehouse you can view */
+                warehouseId?: string;
+                months?: number;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RepairDashboardDto"];
                 };
             };
             /** @description FORBIDDEN / WAREHOUSE_ACCESS_DENIED */
@@ -10123,6 +10377,7 @@ export interface operations {
                 warrantyState?: "NONE" | "ACTIVE" | "EXPIRING" | "EXPIRED";
                 stockStatus?: "LOW_STOCK" | "OUT_OF_STOCK";
                 slotState?: "EMPTY" | "IN_USE" | "FULL";
+                /** @description stock-summary (default PRODUCT), asset-status (default WAREHOUSE) */
                 groupBy?: "PRODUCT" | "WAREHOUSE" | "CATEGORY";
                 /** @description Document date (document reports) or Bangkok posting day (ledger reports), inclusive */
                 dateFrom?: string;
@@ -10131,14 +10386,23 @@ export interface operations {
                 /** @description Balance at the end of this Bangkok day (from the ledger); omit for now */
                 asOfDate?: string;
                 search?: string;
-                /** @description employee-issues: only lines not fully returned */
+                /** @description employee-issues: only lines not fully returned; asset-assignments: only open assignments */
                 outstandingOnly?: boolean;
+                countStatus?: "DRAFT" | "IN_PROGRESS" | "COMPLETED" | "POSTED" | "CANCELLED";
+                repairStatus?: "REPAIR_REQUESTED" | "RECEIVED" | "UNDER_REPAIR" | "WAITING_PARTS" | "COMPLETED" | "CLOSED" | "CANCELLED";
+                priority?: "LOW" | "NORMAL" | "HIGH" | "URGENT";
+                problemType?: "POWER_FAILURE" | "HARDWARE_FAILURE" | "NETWORK_PROBLEM" | "DISPLAY_PROBLEM" | "SOFTWARE_PROBLEM" | "PHYSICAL_DAMAGE" | "OTHER";
+                technicianId?: string;
+                /** @description repair-requests: only requests not yet completed / closed / cancelled */
+                activeOnly?: boolean;
+                /** @description Column key to sort by; prefix "-" for descending. Unknown keys are ignored. */
+                sort?: string;
                 page?: number;
                 pageSize?: number;
             };
             header?: never;
             path: {
-                key: "stock-balance" | "stock-movement" | "stock-in" | "stock-out" | "assets" | "employee-issues" | "warehouses" | "slots" | "low-stock" | "stock-summary";
+                key: "stock-balance" | "stock-summary" | "stock-movement" | "stock-in" | "stock-out" | "stock-returns" | "stock-transfers" | "stock-adjustments" | "stock-counts" | "low-stock" | "warehouses" | "slots" | "assets" | "asset-status" | "asset-assignments" | "employee-issues" | "asset-returns" | "asset-locations" | "asset-disposals" | "repair-requests" | "repair-status" | "repair-history" | "repair-by-technician" | "repair-by-department" | "frequent-repairs" | "repair-duration" | "overdue-repairs";
             };
             cookie?: never;
         };
@@ -10188,6 +10452,7 @@ export interface operations {
                 warrantyState?: "NONE" | "ACTIVE" | "EXPIRING" | "EXPIRED";
                 stockStatus?: "LOW_STOCK" | "OUT_OF_STOCK";
                 slotState?: "EMPTY" | "IN_USE" | "FULL";
+                /** @description stock-summary (default PRODUCT), asset-status (default WAREHOUSE) */
                 groupBy?: "PRODUCT" | "WAREHOUSE" | "CATEGORY";
                 /** @description Document date (document reports) or Bangkok posting day (ledger reports), inclusive */
                 dateFrom?: string;
@@ -10196,13 +10461,22 @@ export interface operations {
                 /** @description Balance at the end of this Bangkok day (from the ledger); omit for now */
                 asOfDate?: string;
                 search?: string;
-                /** @description employee-issues: only lines not fully returned */
+                /** @description employee-issues: only lines not fully returned; asset-assignments: only open assignments */
                 outstandingOnly?: boolean;
+                countStatus?: "DRAFT" | "IN_PROGRESS" | "COMPLETED" | "POSTED" | "CANCELLED";
+                repairStatus?: "REPAIR_REQUESTED" | "RECEIVED" | "UNDER_REPAIR" | "WAITING_PARTS" | "COMPLETED" | "CLOSED" | "CANCELLED";
+                priority?: "LOW" | "NORMAL" | "HIGH" | "URGENT";
+                problemType?: "POWER_FAILURE" | "HARDWARE_FAILURE" | "NETWORK_PROBLEM" | "DISPLAY_PROBLEM" | "SOFTWARE_PROBLEM" | "PHYSICAL_DAMAGE" | "OTHER";
+                technicianId?: string;
+                /** @description repair-requests: only requests not yet completed / closed / cancelled */
+                activeOnly?: boolean;
+                /** @description Column key to sort by; prefix "-" for descending. Unknown keys are ignored. */
+                sort?: string;
                 format: "xlsx" | "pdf";
             };
             header?: never;
             path: {
-                key: "stock-balance" | "stock-movement" | "stock-in" | "stock-out" | "assets" | "employee-issues" | "warehouses" | "slots" | "low-stock" | "stock-summary";
+                key: "stock-balance" | "stock-summary" | "stock-movement" | "stock-in" | "stock-out" | "stock-returns" | "stock-transfers" | "stock-adjustments" | "stock-counts" | "low-stock" | "warehouses" | "slots" | "assets" | "asset-status" | "asset-assignments" | "employee-issues" | "asset-returns" | "asset-locations" | "asset-disposals" | "repair-requests" | "repair-status" | "repair-history" | "repair-by-technician" | "repair-by-department" | "frequent-repairs" | "repair-duration" | "overdue-repairs";
             };
             cookie?: never;
         };

@@ -12,6 +12,10 @@ export type AssetStatusCount = Schemas['AssetStatusCountDto'];
 export type LowStockList = Schemas['LowStockListDto'];
 export type RecentActivity = Schemas['RecentActivityDto'];
 export type WarrantyList = Schemas['WarrantyListDto'];
+export type StockDistribution = Schemas['StockDistributionDto'];
+export type RepairDashboard = Schemas['RepairDashboardDto'];
+export type AssetActivity = Schemas['AssetActivityDto'];
+export type ReportGroup = Schemas['ReportInfoDto']['group'];
 export type ReportCatalogue = Schemas['ReportCatalogueDto'];
 export type ReportInfo = Schemas['ReportInfoDto'];
 export type ReportColumn = Schemas['ReportColumnDto'];
@@ -76,11 +80,42 @@ export function useLowStock(warehouseId: string, limit = 8) {
   });
 }
 
-export function useRecentActivities(warehouseId: string, limit = 8) {
-  const query = { limit, ...(warehouseId ? { warehouseId } : {}) };
+export type RecentType = 'STOCK_IN' | 'STOCK_OUT' | 'RETURN' | 'TRANSFER';
+
+export function useRecentActivities(warehouseId: string, limit = 8, type?: RecentType) {
+  const query = { limit, ...(warehouseId ? { warehouseId } : {}), ...(type ? { type } : {}) };
   return useQuery({
     queryKey: reportKeys.dashboard('recent', query),
     queryFn: () => unwrap(api.GET('/api/v1/dashboard/recent-activities', { params: { query } })),
+    staleTime: STALE,
+  });
+}
+
+export function useStockDistribution(warehouseId: string, by: 'CATEGORY' | 'WAREHOUSE', limit = 8) {
+  const query = { by, limit, ...(warehouseId ? { warehouseId } : {}) };
+  return useQuery({
+    queryKey: reportKeys.dashboard('distribution', query),
+    queryFn: () => unwrap(api.GET('/api/v1/dashboard/stock-distribution', { params: { query } })),
+    staleTime: STALE,
+  });
+}
+
+/** Repair dashboard; only for users with repair.read (enabled). */
+export function useRepairDashboard(warehouseId: string, enabled: boolean, months = 6, limit = 5) {
+  const query = { months, limit, ...(warehouseId ? { warehouseId } : {}) };
+  return useQuery({
+    queryKey: reportKeys.dashboard('repairs', query),
+    queryFn: () => unwrap(api.GET('/api/v1/dashboard/repairs', { params: { query } })),
+    enabled,
+    staleTime: STALE,
+  });
+}
+
+export function useAssetActivities(warehouseId: string, limit = 8) {
+  const query = { limit, ...(warehouseId ? { warehouseId } : {}) };
+  return useQuery({
+    queryKey: reportKeys.dashboard('asset-activities', query),
+    queryFn: () => unwrap(api.GET('/api/v1/dashboard/asset-activities', { params: { query } })),
     staleTime: STALE,
   });
 }

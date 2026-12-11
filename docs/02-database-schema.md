@@ -122,16 +122,18 @@ Migration 0019 ลบคอลัมน์ราคา/ต้นทุน/มู
 
 | ประเภท | Prefix | ตัวอย่าง |
 |---|---|---|
-| STOCK_IN | RCV | RCV-202612-00001 |
-| STOCK_OUT | ISS | ISS-202612-00001 |
-| TRANSFER | TRF | TRF-202612-00001 |
-| RETURN | RTN | RTN-202612-00001 |
-| ADJUSTMENT | ADJ | ADJ-202612-00001 |
-| COUNT_ADJUSTMENT | CNA | CNA-202612-00001 |
-| REVERSAL | REV | REV-202612-00001 |
-| Stock count | CNT | CNT-202612-00001 |
+| STOCK_IN | IN | IN-2026-000001 |
+| STOCK_OUT | OUT | OUT-2026-000001 |
+| TRANSFER | TRF | TRF-2026-000001 |
+| RETURN | RTN | RTN-2026-000001 |
+| ADJUSTMENT | ADJ | ADJ-2026-000001 |
+| COUNT_ADJUSTMENT | CNA | CNA-2026-000001 |
+| REVERSAL | REV | REV-2026-000001 |
+| Stock count | CNT | CNT-2026-000001 |
 | Repair request (V3-C) | REP | REP-2026-000001 (รายปี; ใบเดิม RPR เก็บใน `legacy_no`) |
-| Asset code | AST | AST-000001 (ไม่รีเซ็ตรายเดือน) |
+| Asset code | AST | AST-000001 (ไม่รีเซ็ต) |
+
+V3-D: เลขเอกสารทุกประเภทรีเซ็ต**รายปี** (ปีของวันที่เอกสาร เวลา Bangkok) 6 หลัก ผ่าน `fn_next_document_no(prefix, 'YYYY', 6)`; เอกสารเดิม (`RCV-/ISS-…-YYYYMM-#####`) คงเลขเดิมไว้ ไม่แปลงย้อนหลัง
 
 ## 4. Index Strategy
 

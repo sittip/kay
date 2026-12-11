@@ -240,7 +240,7 @@ PostgreSQL error → API code ถูก map ใน `AllExceptionsFilter` (เช
    - แต่ละบรรทัดมี `from` (ledger OUT) และ/หรือ `to` (ledger IN); บรรทัดโอนมีทั้งสองฝั่ง
    - เอกสารที่มีบรรทัดโอน: (product, slot) เป็นได้ทั้งต้นทางและปลายทางไม่ได้ (`400`)
 3. ตรวจยอดด้วย Decimal (ไม่ใช้ float) → ไม่พอ ⇒ `409 INSUFFICIENT_STOCK` `details.shortages[{line, productId, locationId, available, requested}]`
-4. header DRAFT + เลขที่ `RCV-/ISS-/TRF-/RTN-/ADJ-/CNA-/REV-YYYYMM-#####` → items → ledger (trigger คำนวณ moving average) → เทียบผลกับการจำลองฝั่ง service → `POSTED`
+4. header DRAFT + เลขที่รายปี `IN-/OUT-/TRF-/RTN-/ADJ-/CNA-/REV-YYYY-######` (V3-D; เลขเดิมแบบรายเดือนไม่เปลี่ยน) → items → ledger (trigger คำนวณ moving average) → เทียบผลกับการจำลองฝั่ง service → `POSTED`
 5. ความจุ slot: `stock.capacity_mode` = `BLOCK` (`409 SLOT_CAPACITY_EXCEEDED`) / `WARN` (คืน `warnings`) / `OFF`
 6. วันที่เอกสาร: ย้อนหลังได้ไม่เกิน `stock.allow_backdate_days` (ค่าเริ่มต้น 7) และห้ามอนาคต ⇒ `422 DOCUMENT_DATE_OUT_OF_RANGE`
 
@@ -266,7 +266,7 @@ Idempotency-Key: 5f0c2c1e-8a4b-4b7e-9d1e-2f6a7c3b9e10
 ```
 - SERIALIZED: `serialNumbers` ต้องมีจำนวนเท่ากับ `quantity` และไม่ซ้ำ (ซ้ำกับของเดิม ⇒ `409 DUPLICATE_SERIAL`); แตกเป็น 1 รายการต่อ serial และสร้าง `assets` (`AST-######`, สถานะ `IN_STOCK`); `warrantyEnd` ว่าง = วันที่รับ + `warranty_months` ของสินค้า
 - `toLocationId` ต้องเป็น SLOT ที่เปิดอยู่ในคลังของเอกสาร; แนบไฟล์หลังสร้างผ่าน `/stock-transactions/:id/attachments/*`
-- Response `201` (replay = `200` + `Idempotent-Replay: true`): รายละเอียดเอกสารเต็ม (`transactionNo` `RCV-202612-00012`, `status: POSTED`, `totalQuantity`, `items[]` พร้อม `assetCode`) + `warnings[]`
+- Response `201` (replay = `200` + `Idempotent-Replay: true`): รายละเอียดเอกสารเต็ม (`transactionNo` `IN-2026-000012`, `status: POSTED`, `totalQuantity`, `items[]` พร้อม `assetCode`) + `warnings[]`
 
 #### Stock Out — `POST /stock-out` (SA, IA, WS 🏭 operate; EM เฉพาะเบิกให้ตนเอง) ✅
 
@@ -437,26 +437,29 @@ V3 ตัด `POST /assets/:id/status` และ `POST /assets/:id/repairs` อ�
 | GET | `/attachments/:id/download-url` | signed URL 60 วินาที ตามสิทธิ์ entity |
 | DELETE | `/attachments/:id` | soft delete (เอกสาร POSTED ลบไม่ได้) |
 
-### 2.10 Dashboard ✅ (Phase 9)
+### 2.10 Dashboard ✅ (Phase 9, V3-D)
 
 ต้องมี `dashboard.read` · ทุก endpoint รับ `?warehouseId=` (ไม่ส่ง = ทุกคลังที่ผู้ใช้ **ดู** ได้; คลังนอกสิทธิ์ = 403 `WAREHOUSE_ACCESS_DENIED`)
 ตัวเลขทุกตัวคำนวณจาก `stock_balances` / `stock_ledger` (ไม่มีตารางสรุปแยก) — ทดสอบด้วย golden dataset ว่าตรงกับผลรวม ledger ทุก role
 
 | GET | Response |
 |---|---|
-| `/dashboard/summary` | activeProducts, newProductsThisMonth, productsInStock, totalStockQty, totalAssets / assetsInStock / assignedAssets / assetsInRepair, warrantyExpiring, totalWarehouses, branchCount, documentsThisMonth, lowStockCount, outOfStockCount |
+| `/dashboard/summary` | activeProducts, newProductsThisMonth, productsInStock, totalStockQty, totalWarehouses, branchCount, documentsThisMonth, lowStockCount, outOfStockCount, monthStockInQty, monthStockOutQty; ครุภัณฑ์ totalAssets / assetsInStock / assignedAssets / assetsInRepair / assetsUnderRepair / assetsWaitingParts / assetsRetired / assetsDisposed, warrantyExpiring; `repairs {total, pending, inProgress, waitingParts, completed, overdue}` (= `null` ถ้าไม่มี `repair.read`) |
+| `/dashboard/stock-distribution?by=CATEGORY\|WAREHOUSE&limit=` | จำนวนคงเหลือแยกหมวดหมู่หรือคลัง (กลุ่มที่เกิน limit รวมเป็น "อื่น ๆ") |
+| `/dashboard/repairs?months=12&limit=` (ต้องมี `repair.read` ด้วย) | Repair Dashboard: KPI, แจ้งซ่อม/ซ่อมเสร็จรายเดือน, ตามประเภทปัญหา, ครุภัณฑ์ที่ซ่อมบ่อย, ใบแจ้งซ่อมล่าสุด, เวลาซ่อมเฉลี่ย |
+| `/dashboard/asset-activities?limit=` | เหตุการณ์ครุภัณฑ์ล่าสุด (รับเข้า เบิก คืน โอน ซ่อม ปลดระวาง จำหน่าย) ในคลังที่เห็น |
 | `/dashboard/monthly-movement?months=12` (1–24) | `[{month:'YYYY-MM', receivedQty, receivedValue, issuedQty, issuedValue, returnedQty, returnedValue, otherValue, netValue}]` เดือนตามเวลา Bangkok, เดือนที่ไม่มีรายการ = 0 |
 | `/dashboard/top-issued?days=30&limit=10` | `[{productId, sku, name, nameTh, unit, quantity, value, documents}]` จาก ledger STOCK_OUT |
-| `/dashboard/asset-status` | `[{status, count}]` ครบ 6 สถานะ |
+| `/dashboard/asset-status` | `[{status, count}]` ครบ 8 สถานะ |
 | `/dashboard/low-stock?limit=10` | `{total, items:[{productId, sku, productName, unit, onHand, minStock, suggestedQty, stockStatus}]}` (กฎเดียวกับรายงาน low-stock) |
-| `/dashboard/recent-activities?limit=10` | เอกสาร POSTED ล่าสุดที่มีคลังต้นทาง/ปลายทางอยู่ในสิทธิ์ |
+| `/dashboard/recent-activities?limit=10&type=` | เอกสาร POSTED ล่าสุดที่มีคลังต้นทาง/ปลายทางอยู่ในสิทธิ์; `type` = STOCK_IN / STOCK_OUT / RETURN / TRANSFER (ไม่ส่ง = ทุกประเภท) |
 | `/dashboard/warranty-expiring?days=&limit=` | `{days, expiringCount, expiredCount, items}` (days ค่าเริ่มต้น `asset.warranty_alert_days`) |
 
-### 2.11 Reports ✅ (Phase 9)
+### 2.11 Reports ✅ (Phase 9, V3-D: 27 รายงาน)
 
 | Method | Path | สิทธิ์ | หมายเหตุ |
 |---|---|---|---|
-| GET | `/reports` | `report.read` หรือ `stock.out.self` | catalogue: รายงานที่ผู้ใช้เปิดได้ + filters + columns + `limits {syncRows, pdfRows, xlsxRows}` + `canExport` |
+| GET | `/reports` | `report.read` หรือ `stock.out.self` | catalogue: รายงานที่ผู้ใช้เปิดได้ + `group` (INVENTORY / ASSET / REPAIR) + filters + columns + `limits {syncRows, pdfRows, xlsxRows}` + `canExport`; รายงานงานซ่อมต้องมี `repair.read` เพิ่ม (ไม่มี = ไม่แสดง, เปิดตรง = 403) |
 | GET | `/reports/:key?…filters&page&pageSize` | เหมือนข้างบน (พนักงานเปิดได้เฉพาะ `employee-issues` ของตนเอง) | preview แบบแบ่งหน้า (≤ 200/หน้า) + `totals` ของทุกแถวที่ตรงเงื่อนไข; อ่านใน REPEATABLE READ เดียวกัน |
 | GET | `/reports/:key/export?format=xlsx\|pdf&…filters` | `report.export` | ดาวน์โหลดทันทีถ้า ≤ `REPORT_SYNC_MAX_ROWS` (5,000) — header `X-Report-Rows`; เกิน → 422 `REPORT_TOO_LARGE` `details {count, limit, format, async, formatLimit}` |
 | POST | `/reports/jobs` | `report.export` | `{reportKey, format, filters}` → 201 job `QUEUED` (ขอบเขตคลังของผู้สั่งถูก "แช่แข็ง" ไว้ในงาน) |
@@ -475,6 +478,26 @@ V3 ตัด `POST /assets/:id/status` และ `POST /assets/:id/repairs` อ�
 | `slots` | warehouseId, slotState (EMPTY/IN_USE/FULL), search | ความจุ vs ยอดใน slot |
 | `low-stock` | warehouseId, categoryId, itemType, stockStatus | ยอดรวม ≤ `min_stock` (0 = หมด) + จำนวนแนะนำสั่ง |
 | `stock-summary` | warehouseId, categoryId, itemType, groupBy (PRODUCT/WAREHOUSE/CATEGORY), asOfDate | สรุปจำนวนคงเหลือตามกลุ่ม (จำนวนคลัง/ตำแหน่ง/สินค้า) — แทน `stock-valuation` เดิม (V3) |
+| `stock-returns` *(V3-D)* | warehouseId, employeeId, departmentId, dateFrom/dateTo, search | บรรทัดเอกสาร RETURN + เอกสารเบิกอ้างอิง + สภาพตอนคืน |
+| `stock-transfers` *(V3-D)* | warehouseId (ต้นทางหรือปลายทาง), productId, dateFrom/dateTo, search | บรรทัดเอกสาร TRANSFER จากคลัง/ตำแหน่ง → คลัง/ตำแหน่ง |
+| `stock-adjustments` *(V3-D)* | warehouseId, productId, dateFrom/dateTo, search | บรรทัด ADJUSTMENT / COUNT_ADJUSTMENT + เหตุผล + ยอดก่อน/หลัง |
+| `stock-counts` *(V3-D)* | warehouseId, countStatus, dateFrom/dateTo, search | ใบตรวจนับ: จำนวนรายการ, นับแล้ว, มีผลต่าง, ผลต่างรวม (+/−) |
+| `asset-status` *(V3-D)* | groupBy (WAREHOUSE ค่าเริ่มต้น/CATEGORY/PRODUCT), warehouseId, categoryId, productId | จำนวนครุภัณฑ์ 8 สถานะต่อกลุ่ม |
+| `asset-assignments` *(V3-D)* | warehouseId, employeeId, departmentId, dateFrom/dateTo, outstandingOnly, search | การส่งมอบครุภัณฑ์ + สถานะ OPEN / OVERDUE / RETURNED |
+| `asset-returns` *(V3-D)* | warehouseId, employeeId, departmentId, dateFrom/dateTo, search | การคืนครุภัณฑ์ จำนวนวันที่ถือครอง สภาพตอนเบิก/คืน |
+| `asset-locations` *(V3-D)* | warehouseId, dateFrom/dateTo, search | ประวัติการเคลื่อนย้าย (RECEIVED/ASSIGNED/RETURNED/TRANSFERRED/ADJUSTED/RETIRED/DISPOSED) จาก `asset_history` |
+| `asset-disposals` *(V3-D)* | warehouseId, dateFrom/dateTo, search | ครุภัณฑ์ที่ปลดระวาง/จำหน่าย สาเหตุ วิธี และเอกสารที่เกี่ยวข้อง |
+| `repair-requests` *(V3-D)* | warehouseId, repairStatus, priority, problemType, technicianId, departmentId, dateFrom/dateTo, activeOnly, search | ใบแจ้งซ่อม + overdue |
+| `repair-status` *(V3-D)* | warehouseId, dateFrom/dateTo | จำนวนใบแจ้งซ่อมแต่ละสถานะต่อคลัง |
+| `repair-history` *(V3-D)* | warehouseId, dateFrom/dateTo, search | ประวัติการเปลี่ยนสถานะงานซ่อม |
+| `repair-by-technician` *(V3-D)* | warehouseId, dateFrom/dateTo | ภาระงานต่อช่าง: ทั้งหมด ค้าง ซ่อมเสร็จ ซ่อมได้/ไม่ได้ เกินกำหนด เวลาเฉลี่ย |
+| `repair-by-department` *(V3-D)* | warehouseId, dateFrom/dateTo | เหมือนข้างบน แยกตามแผนกผู้แจ้ง |
+| `frequent-repairs` *(V3-D)* | warehouseId, dateFrom/dateTo | ครุภัณฑ์ที่แจ้งซ่อมบ่อย (≥ 1 ครั้ง) เรียงจากมากไปน้อย |
+| `repair-duration` *(V3-D)* | warehouseId, problemType, priority, dateFrom/dateTo | เวลารับงาน/ซ่อมเฉลี่ย ต่ำสุด สูงสุด (ชั่วโมง ทศนิยม 1 ตำแหน่ง) และ % ทันกำหนด แยกประเภทปัญหา × ความเร่งด่วน |
+| `overdue-repairs` *(V3-D)* | warehouseId, priority, technicianId | ใบที่ยัง active และเลย `due_at` + ชั่วโมงที่เกิน |
+
+- **เรียงลำดับ (V3-D):** ทุกรายงานรับ `sort=<column>` หรือ `sort=-<column>` (มากไปน้อย) — ต้องเป็นคีย์คอลัมน์ของรายงานนั้น (ไม่ตรง = ใช้ลำดับเริ่มต้น); ใช้ได้ทั้ง preview, export และงาน export ในหน้าจอคลิกหัวคอลัมน์
+- `assets` และ `employee-issues` อยู่กลุ่ม ASSET; รายงาน inventory 12 (นับ `stock-summary` เพิ่มจาก 11 ใน spec), asset 7, repair 8
 
 - ไฟล์: หัวรายงาน = ชื่อบริษัท (`company.name_th`/`company.name`), ชื่อรายงาน, เงื่อนไขที่เลือก (แสดงเป็นรหัส+ชื่อ), เวลาที่สร้าง + ผู้สร้าง; แถวรวมท้าย; วันที่ภาษาไทยเป็น พ.ศ. (`Accept-Language: th`)
 - PDF: A4 (รายงานกว้างเป็นแนวนอน), ฟอนต์ **Sarabun** ฝังในไฟล์ (`backend/assets/fonts`, SIL OFL), หัวตารางซ้ำทุกหน้า, "หน้า x / y"; จำกัด `REPORT_PDF_MAX_ROWS` (10,000) · XLSX จำกัด `REPORT_XLSX_MAX_ROWS` (200,000)

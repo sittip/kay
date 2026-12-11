@@ -118,7 +118,7 @@ test('asset lifecycle: repair request workflow, retire with an adjustment docume
   // The retirement posted a normal adjustment document (linked from the timeline).
   await page.getByRole('tab', { name: 'ประวัติ' }).click();
   await expect(page.getByTestId('timeline-entry').nth(1)).toContainText('ปลดระวาง');
-  await page.getByRole('link', { name: /^ADJ-\d{6}-\d{5}$/ }).first().click();
+  await page.getByRole('link', { name: /^ADJ-\d{4}-\d{6}$/ }).first().click();
   await expect(page).toHaveURL(/\/stock-transactions\/[0-9a-f-]{36}$/);
   await expect(page.getByText('ปรับปรุงยอด').first()).toBeVisible();
   await expect(page.getByRole('link', { name: code })).toBeVisible();

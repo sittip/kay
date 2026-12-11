@@ -1,176 +1,34 @@
 // File: backend/src/modules/reports/report-definitions.ts
-// The standard reports (quantities only: the system holds no prices or values). Each definition declares its columns (th/en headers, type, relative width,
-// totals) and the filters it understands, and builds one SQL statement (no ORDER BY / LIMIT) that the
-// ReportsService wraps for paging, counting, totals and file export.
+// Inventory reports and the registry of every report (inventory, asset-reports.ts, repair-reports.ts).
+// Quantities only: the system holds no prices or values.
 //
 // Date semantics (docs/04 §2.11):
-//   * document reports (stock-in, stock-out, employee-issues) filter on the document date (transaction_date);
+//   * document reports (stock-in, stock-out, stock-returns, stock-transfers, stock-adjustments, employee-issues)
+//     filter on the document date (transaction_date);
 //   * ledger reports (stock-movement, stock-balance / stock-summary as of a date) use the posting time
 //     (posted_at, Bangkok day) and the ledger order (entry_no), so balances agree with the ledger.
 // Only POSTED documents are reported; a reversed document is excluded together with its reversal.
-import type { Locale } from '../../common/i18n/locale';
 import { likePattern } from '../../common/pagination/sort';
-import { categorySubtree, dayEnd, dayStart, localName, SqlParams, TODAY_BKK_SQL, warehouseCondition, type ReportScope } from './report-scope';
+import { ASSET_REPORTS } from './asset-reports';
+import { REPAIR_REPORTS } from './repair-reports';
+import {
+  balanceSource,
+  col,
+  Conditions,
+  dateRange,
+  productConditions,
+  qtyText,
+  REPORT_KEYS,
+  type ReportColumn,
+  type ReportContext,
+  type ReportDefinition,
+  type ReportFilters,
+  type ReportKey,
+  type ReportSql,
+} from './report-kit';
+import { localName, SqlParams, TODAY_BKK_SQL, warehouseCondition } from './report-scope';
 
-export const REPORT_KEYS = [
-  'stock-balance',
-  'stock-movement',
-  'stock-in',
-  'stock-out',
-  'assets',
-  'employee-issues',
-  'warehouses',
-  'slots',
-  'low-stock',
-  'stock-summary',
-] as const;
-export type ReportKey = (typeof REPORT_KEYS)[number];
-
-export const FILTER_KEYS = [
-  'warehouseId',
-  'productId',
-  'categoryId',
-  'itemType',
-  'supplierId',
-  'employeeId',
-  'departmentId',
-  'transactionType',
-  'assetStatus',
-  'warrantyState',
-  'stockStatus',
-  'slotState',
-  'groupBy',
-  'dateFrom',
-  'dateTo',
-  'asOfDate',
-  'search',
-  'outstandingOnly',
-] as const;
-export type FilterKey = (typeof FILTER_KEYS)[number];
-
-export interface ReportFilters {
-  warehouseId?: string;
-  productId?: string;
-  categoryId?: string;
-  itemType?: string;
-  supplierId?: string;
-  employeeId?: string;
-  departmentId?: string;
-  transactionType?: string;
-  assetStatus?: string;
-  warrantyState?: 'NONE' | 'ACTIVE' | 'EXPIRING' | 'EXPIRED';
-  stockStatus?: 'LOW_STOCK' | 'OUT_OF_STOCK';
-  slotState?: 'EMPTY' | 'IN_USE' | 'FULL';
-  groupBy?: 'PRODUCT' | 'WAREHOUSE' | 'CATEGORY';
-  dateFrom?: string;
-  dateTo?: string;
-  asOfDate?: string;
-  search?: string;
-  outstandingOnly?: boolean;
-}
-
-export type ColumnType = 'text' | 'code' | 'int' | 'qty' | 'percent' | 'date' | 'datetime';
-
-export interface ReportColumn {
-  key: string;
-  th: string;
-  en: string;
-  type: ColumnType;
-  /** Relative width (PDF) / characters (Excel). */
-  width: number;
-  /** Summed in the totals row. */
-  total?: boolean;
-}
-
-export interface ReportContext {
-  scope: ReportScope;
-  filters: ReportFilters;
-  locale: Locale;
-  /** asset.warranty_alert_days */
-  alertDays: number;
-}
-
-export interface ReportSql {
-  sql: string;
-  params: unknown[];
-  /** ORDER BY over the output columns of `sql` (aliased as r). Must be deterministic. */
-  orderBy: string;
-}
-
-export interface ReportDefinition {
-  key: ReportKey;
-  th: string;
-  en: string;
-  descriptionTh: string;
-  descriptionEn: string;
-  filters: readonly FilterKey[];
-  /** PDF page orientation. */
-  landscape: boolean;
-  columns(filters: ReportFilters): ReportColumn[];
-  build(ctx: ReportContext): ReportSql;
-}
-
-const col = (key: string, th: string, en: string, type: ColumnType, width: number, total = false): ReportColumn => ({ key, th, en, type, width, total });
-
-const qtyText = (expr: string) => `trim_scale(${expr})::text`;
-
-/** WHERE builder over a SqlParams collector. */
-class Conditions {
-  readonly list: string[] = [];
-  constructor(readonly params: SqlParams) {}
-  push(sql: string | null): void {
-    if (sql) this.list.push(sql);
-  }
-  add(value: unknown, sql: (p: string) => string): void {
-    if (value === undefined || value === null || value === '') return;
-    this.list.push(sql(this.params.add(value)));
-  }
-  get sql(): string {
-    return this.list.length ? `WHERE ${this.list.join('\n  AND ')}` : '';
-  }
-  and(): string {
-    return this.list.length ? ` AND ${this.list.join(' AND ')}` : '';
-  }
-}
-
-/** Product filters shared by most reports (alias p = products). */
-function productConditions(where: Conditions, f: ReportFilters): void {
-  where.add(f.productId, (p) => `p.id = ${p}`);
-  where.add(f.categoryId, (p) => `p.category_id IN ${categorySubtree(p)}`);
-  where.add(f.itemType, (p) => `p.item_type = ${p}::item_type`);
-}
-
-function dateRange(where: Conditions, f: ReportFilters, column: string, mode: 'date' | 'timestamp'): void {
-  if (mode === 'date') {
-    where.add(f.dateFrom, (p) => `${column} >= ${p}::date`);
-    where.add(f.dateTo, (p) => `${column} <= ${p}::date`);
-  } else {
-    where.add(f.dateFrom, (p) => `${column} >= ${dayStart(p)}`);
-    where.add(f.dateTo, (p) => `${column} < ${dayEnd(p)}`);
-  }
-}
-
-/**
- * Stock per (product, location): current balances, or — with asOfDate — the last ledger balance of every
- * (location, product) posted before the end of that Bangkok day. Rows with zero quantity are dropped.
- * Columns: product_id, warehouse_id, location_id, qty.
- */
-export function balanceSource(scope: ReportScope, asOfDate: string | undefined, params: SqlParams): string {
-  if (!asOfDate) {
-    const wh = warehouseCondition(scope, 'sb.warehouse_id', params);
-    return `SELECT sb.product_id, sb.warehouse_id, sb.location_id, sb.quantity AS qty
-              FROM stock_balances sb WHERE sb.quantity > 0${wh ? ` AND ${wh}` : ''}`;
-  }
-  const bound = dayEnd(params.add(asOfDate));
-  const wh = warehouseCondition(scope, 'l.warehouse_id', params);
-  return `SELECT * FROM (
-            SELECT DISTINCT ON (l.location_id, l.product_id)
-                   l.product_id, l.warehouse_id, l.location_id, l.balance_qty_after AS qty
-              FROM stock_ledger l
-             WHERE l.posted_at < ${bound}${wh ? ` AND ${wh}` : ''}
-             ORDER BY l.location_id, l.product_id, l.entry_no DESC) lb
-           WHERE lb.qty > 0`;
-}
+export * from './report-kit';
 
 /** On-hand quantity per product within the scope, and whether the product is stocked in it. */
 function lowStockSql(ctx: ReportContext, params: SqlParams): { sql: string; orderBy: string } {
@@ -203,6 +61,7 @@ function lowStockSql(ctx: ReportContext, params: SqlParams): { sql: string; orde
 
 const stockBalance: ReportDefinition = {
   key: 'stock-balance',
+  group: 'INVENTORY',
   th: 'รายงานสินค้าคงเหลือ',
   en: 'Stock balance',
   descriptionTh: 'ยอดคงเหลือรายสินค้า × ตำแหน่ง ณ ปัจจุบันหรือ ณ วันที่เลือก (คำนวณจาก ledger)',
@@ -247,6 +106,7 @@ const stockBalance: ReportDefinition = {
 
 const stockMovement: ReportDefinition = {
   key: 'stock-movement',
+  group: 'INVENTORY',
   th: 'รายงานความเคลื่อนไหวสินค้า',
   en: 'Stock movement',
   descriptionTh: 'ทุกรายการใน ledger (รับ/จ่าย/โอน/คืน/ปรับปรุง/กลับรายการ) พร้อมยอดคงเหลือหลังรายการของตำแหน่งนั้น',
@@ -349,6 +209,7 @@ function documentLines(type: 'STOCK_IN' | 'STOCK_OUT', ctx: ReportContext): Repo
 
 const stockIn: ReportDefinition = {
   key: 'stock-in',
+  group: 'INVENTORY',
   th: 'รายงานการรับสินค้า',
   en: 'Goods received',
   descriptionTh: 'รายการรับสินค้าเข้าคลังตามวันที่เอกสาร (เฉพาะเอกสารที่บันทึกแล้วและไม่ถูกกลับรายการ)',
@@ -373,6 +234,7 @@ const stockIn: ReportDefinition = {
 
 const stockOut: ReportDefinition = {
   key: 'stock-out',
+  group: 'INVENTORY',
   th: 'รายงานการเบิกสินค้า',
   en: 'Goods issued',
   descriptionTh: 'รายการเบิกสินค้าตามวันที่เอกสาร พร้อมจำนวนที่คืนแล้ว (เฉพาะเอกสารที่บันทึกแล้วและไม่ถูกกลับรายการ)',
@@ -396,137 +258,9 @@ const stockOut: ReportDefinition = {
   build: (ctx) => documentLines('STOCK_OUT', ctx),
 };
 
-const WARRANTY_STATE_SQL = (alertParam: string) => `CASE WHEN a.warranty_end IS NULL THEN 'NONE'
-         WHEN a.warranty_end < ${TODAY_BKK_SQL} THEN 'EXPIRED'
-         WHEN a.warranty_end <= ${TODAY_BKK_SQL} + ${alertParam}::int THEN 'EXPIRING'
-         ELSE 'ACTIVE' END`;
-
-const assets: ReportDefinition = {
-  key: 'assets',
-  th: 'รายงานทรัพย์สิน',
-  en: 'Assets',
-  descriptionTh: 'ทะเบียนทรัพย์สินพร้อมสถานะ ผู้ถือครอง ตำแหน่ง และสถานะประกัน',
-  descriptionEn: 'Asset register with status, holder, location and warranty state',
-  filters: ['warehouseId', 'assetStatus', 'warrantyState', 'employeeId', 'departmentId', 'categoryId', 'productId', 'search'],
-  landscape: true,
-  columns: () => [
-    col('asset_code', 'รหัสทรัพย์สิน', 'Asset code', 'code', 13),
-    col('serial_number', 'Serial', 'Serial', 'code', 12),
-    col('product_name', 'สินค้า', 'Product', 'text', 20),
-    col('status', 'สถานะ', 'Status', 'code', 9),
-    col('condition', 'สภาพ', 'Condition', 'code', 8),
-    col('warehouse_code', 'คลัง', 'Warehouse', 'code', 10),
-    col('location_code', 'ตำแหน่ง', 'Location', 'code', 11),
-    col('holder_name', 'ผู้ถือครอง', 'Holder', 'text', 14),
-    col('department_name', 'แผนก', 'Department', 'text', 12),
-    col('purchase_date', 'วันที่ซื้อ', 'Purchased', 'date', 9),
-    col('warranty_end', 'หมดประกัน', 'Warranty end', 'date', 9),
-    col('warranty_state', 'ประกัน', 'Warranty', 'code', 9),
-  ],
-  build(ctx) {
-    const f = ctx.filters;
-    const params = new SqlParams();
-    const where = new Conditions(params);
-    where.push('a.voided_at IS NULL');
-    where.push(warehouseCondition(ctx.scope, 'a.warehouse_id', params));
-    where.add(f.assetStatus, (p) => `a.status = ${p}::asset_status`);
-    where.add(f.employeeId, (p) => `a.current_holder_id = ${p}`);
-    where.add(f.departmentId, (p) => `a.current_department_id = ${p}`);
-    productConditions(where, f);
-    if (f.search?.trim()) {
-      where.add(
-        likePattern(f.search),
-        (p) => `(a.asset_code ILIKE ${p} OR a.serial_number ILIKE ${p} OR p.sku ILIKE ${p} OR p.name ILIKE ${p} OR p.name_th ILIKE ${p}
-                 OR h.full_name ILIKE ${p} OR h.employee_code ILIKE ${p})`,
-      );
-    }
-    const alert = params.add(ctx.alertDays);
-    const state = WARRANTY_STATE_SQL(alert);
-    if (f.warrantyState) where.push(`${state} = ${params.add(f.warrantyState)}`);
-    return {
-      sql: `SELECT a.asset_code::text AS asset_code, a.serial_number, ${localName('p', ctx.locale)} AS product_name,
-                   a.status::text AS status, a.condition::text AS condition, w.code::text AS warehouse_code,
-                   loc.full_code::text AS location_code, ${localName('h', ctx.locale, 'full_name_th', 'full_name')} AS holder_name,
-                   ${localName('d', ctx.locale)} AS department_name, a.purchase_date::text AS purchase_date,
-                   a.warranty_end::text AS warranty_end, ${state} AS warranty_state, a.id AS asset_id
-              FROM assets a
-              JOIN products p ON p.id = a.product_id
-              JOIN warehouses w ON w.id = a.warehouse_id
-              LEFT JOIN warehouse_locations loc ON loc.id = a.location_id
-              LEFT JOIN users h ON h.id = a.current_holder_id
-              LEFT JOIN departments d ON d.id = a.current_department_id
-              ${where.sql}`,
-      params: params.values,
-      orderBy: 'r.asset_code, r.asset_id',
-    };
-  },
-};
-
-const employeeIssues: ReportDefinition = {
-  key: 'employee-issues',
-  th: 'รายงานการเบิกรายพนักงาน',
-  en: 'Issues by employee',
-  descriptionTh: 'สรุปจำนวนที่เบิก คืน และยังค้างอยู่กับพนักงานแต่ละคน แยกตามสินค้า',
-  descriptionEn: 'Issued, returned and outstanding quantity per employee and product',
-  filters: ['dateFrom', 'dateTo', 'warehouseId', 'employeeId', 'departmentId', 'categoryId', 'productId', 'outstandingOnly', 'search'],
-  landscape: true,
-  columns: () => [
-    col('employee_code', 'รหัสพนักงาน', 'Employee no.', 'code', 10),
-    col('employee_name', 'ชื่อพนักงาน', 'Employee', 'text', 18),
-    col('department_name', 'แผนก', 'Department', 'text', 14),
-    col('sku', 'รหัสสินค้า', 'SKU', 'code', 12),
-    col('product_name', 'ชื่อสินค้า', 'Product', 'text', 22),
-    col('unit', 'หน่วย', 'Unit', 'code', 6),
-    col('documents', 'จำนวนเอกสาร', 'Documents', 'int', 8, true),
-    col('issued', 'เบิก', 'Issued', 'qty', 8, true),
-    col('returned', 'คืน', 'Returned', 'qty', 8, true),
-    col('outstanding', 'คงค้าง', 'Outstanding', 'qty', 8, true),
-    col('last_issued', 'เบิกล่าสุด', 'Last issue', 'date', 9),
-  ],
-  build(ctx) {
-    const f = ctx.filters;
-    const params = new SqlParams();
-    const where = new Conditions(params);
-    where.push(`t.transaction_type = 'STOCK_OUT'`);
-    where.push(`t.status = 'POSTED'`);
-    where.push('t.requester_id IS NOT NULL');
-    where.push(warehouseCondition(ctx.scope, 't.warehouse_id', params));
-    if (ctx.scope.selfOnly) where.add(ctx.scope.userId, (p) => `t.requester_id = ${p}`);
-    dateRange(where, f, 't.transaction_date', 'date');
-    where.add(f.employeeId, (p) => `t.requester_id = ${p}`);
-    where.add(f.departmentId, (p) => `rq.department_id = ${p}`);
-    productConditions(where, f);
-    if (f.search?.trim()) {
-      where.add(
-        likePattern(f.search),
-        (p) => `(rq.employee_code ILIKE ${p} OR rq.full_name ILIKE ${p} OR rq.full_name_th ILIKE ${p} OR p.sku ILIKE ${p}
-                 OR p.name ILIKE ${p} OR p.name_th ILIKE ${p})`,
-      );
-    }
-    return {
-      sql: `SELECT rq.employee_code::text AS employee_code, ${localName('rq', ctx.locale, 'full_name_th', 'full_name')} AS employee_name,
-                   ${localName('d', ctx.locale)} AS department_name, p.sku::text AS sku, ${localName('p', ctx.locale)} AS product_name,
-                   u.code::text AS unit, count(DISTINCT t.id)::int AS documents, ${qtyText('sum(i.quantity)')} AS issued,
-                   ${qtyText('sum(i.returned_quantity)')} AS returned, ${qtyText('sum(i.quantity - i.returned_quantity)')} AS outstanding,
-                   max(t.transaction_date)::text AS last_issued,
-                   rq.id AS employee_id, p.id AS product_id
-              FROM stock_transaction_items i
-              JOIN stock_transactions t ON t.id = i.transaction_id
-              JOIN users rq ON rq.id = t.requester_id
-              LEFT JOIN departments d ON d.id = rq.department_id
-              JOIN products p ON p.id = i.product_id
-              JOIN units u ON u.id = p.unit_id
-              ${where.sql}
-             GROUP BY rq.id, d.id, p.id, u.id
-             ${f.outstandingOnly ? 'HAVING sum(i.quantity - i.returned_quantity) > 0' : ''}`,
-      params: params.values,
-      orderBy: 'r.employee_code NULLS LAST, r.employee_name, r.employee_id, r.sku, r.product_id',
-    };
-  },
-};
-
 const warehouses: ReportDefinition = {
   key: 'warehouses',
+  group: 'INVENTORY',
   th: 'รายงานสรุปคลังสินค้า',
   en: 'Warehouse summary',
   descriptionTh: 'สรุปต่อคลัง: จำนวนช่องจัดเก็บที่ใช้/ว่าง สินค้า จำนวนคงเหลือ และทรัพย์สิน',
@@ -582,6 +316,7 @@ const warehouses: ReportDefinition = {
 
 const slots: ReportDefinition = {
   key: 'slots',
+  group: 'INVENTORY',
   th: 'รายงานตำแหน่งจัดเก็บและพื้นที่ว่าง',
   en: 'Storage slots & free space',
   descriptionTh: 'ทุกช่องจัดเก็บ (SLOT) พร้อมความจุ ปริมาณที่ใช้ % การใช้งาน และสถานะว่าง/ใช้งาน/เต็ม',
@@ -637,6 +372,7 @@ const slots: ReportDefinition = {
 
 const lowStock: ReportDefinition = {
   key: 'low-stock',
+  group: 'INVENTORY',
   th: 'รายงานสินค้าใกล้หมด / หมดสต็อก',
   en: 'Low & out of stock',
   descriptionTh: 'สินค้าที่คงเหลือไม่เกินจุดต่ำสุด (min stock) หรือหมดสต็อก พร้อมจำนวนแนะนำให้สั่งซื้อ',
@@ -691,6 +427,7 @@ const SUMMARY_COLUMNS: Record<NonNullable<ReportFilters['groupBy']>, ReportColum
 
 const stockSummary: ReportDefinition = {
   key: 'stock-summary',
+  group: 'INVENTORY',
   th: 'รายงานสรุปสินค้าคงคลัง',
   en: 'Stock summary',
   descriptionTh: 'สรุปจำนวนคงเหลือ ณ ปัจจุบันหรือ ณ วันที่เลือก จัดกลุ่มตามสินค้า คลัง หรือหมวดหมู่',
@@ -731,18 +468,260 @@ const stockSummary: ReportDefinition = {
   },
 };
 
-export const REPORTS: Readonly<Record<ReportKey, ReportDefinition>> = {
+/** Warehouse scope of a document seen from either side (transfers: source or destination). */
+function eitherWarehouse(ctx: ReportContext, a: string, b: string, params: SqlParams): string | null {
+  if (ctx.scope.warehouses === 'ALL') return null;
+  const ids = params.add(ctx.scope.warehouses);
+  return `(${a} = ANY(${ids}::uuid[]) OR ${b} = ANY(${ids}::uuid[]))`;
+}
+
+const docSearch = (p: string) =>
+  `(t.transaction_no ILIKE ${p} OR t.reference_doc_no ILIKE ${p} OR p.sku ILIKE ${p} OR p.name ILIKE ${p} OR p.name_th ILIKE ${p} OR i.serial_number ILIKE ${p})`;
+
+const stockReturns: ReportDefinition = {
+  key: 'stock-returns',
+  group: 'INVENTORY',
+  th: 'รายงานการรับคืนสินค้า',
+  en: 'Stock returns',
+  descriptionTh: 'รายการรับคืนตามวันที่เอกสาร พร้อมเอกสารเบิกต้นทาง ผู้คืน สภาพที่คืน และตำแหน่งที่เก็บ',
+  descriptionEn: 'Returned lines by document date with the original issue, the returner, condition and location',
+  filters: ['dateFrom', 'dateTo', 'warehouseId', 'employeeId', 'departmentId', 'categoryId', 'itemType', 'productId', 'search'],
+  landscape: true,
+  columns: () => [
+    col('doc_date', 'วันที่', 'Date', 'date', 9),
+    col('transaction_no', 'เลขที่เอกสาร', 'Document', 'code', 14),
+    col('warehouse_code', 'คลัง', 'Warehouse', 'code', 9),
+    col('employee_name', 'ผู้คืน', 'Returned by', 'text', 15),
+    col('department_name', 'แผนก', 'Department', 'text', 12),
+    col('issue_no', 'เอกสารเบิก', 'Issue document', 'code', 14),
+    col('sku', 'รหัสสินค้า', 'SKU', 'code', 12),
+    col('product_name', 'ชื่อสินค้า', 'Product', 'text', 20),
+    col('serial_number', 'Serial', 'Serial', 'code', 10),
+    col('location_code', 'เข้าตำแหน่ง', 'To location', 'code', 11),
+    col('condition', 'สภาพ', 'Condition', 'code', 8),
+    col('quantity', 'จำนวน', 'Quantity', 'qty', 7, true),
+    col('unit', 'หน่วย', 'Unit', 'code', 6),
+  ],
+  build(ctx) {
+    const f = ctx.filters;
+    const params = new SqlParams();
+    const where = new Conditions(params);
+    where.push(`t.transaction_type = 'RETURN'`);
+    where.push(`t.status = 'POSTED'`);
+    where.push(warehouseCondition(ctx.scope, 't.warehouse_id', params));
+    dateRange(where, f, 't.transaction_date', 'date');
+    productConditions(where, f);
+    where.add(f.employeeId, (p) => `t.requester_id = ${p}`);
+    where.add(f.departmentId, (p) => `t.requester_department_id = ${p}`);
+    if (f.search?.trim()) where.add(likePattern(f.search), (p) => `(${docSearch(p)} OR it.transaction_no ILIKE ${p})`);
+    return {
+      sql: `SELECT t.transaction_date::text AS doc_date, t.transaction_no::text AS transaction_no, i.line_no, w.code::text AS warehouse_code,
+                   ${localName('rq', ctx.locale, 'full_name_th', 'full_name')} AS employee_name, ${localName('d', ctx.locale)} AS department_name,
+                   it.transaction_no::text AS issue_no, p.sku::text AS sku, ${localName('p', ctx.locale)} AS product_name, i.serial_number,
+                   tl.full_code::text AS location_code, i.condition::text AS condition, ${qtyText('i.quantity')} AS quantity, u.code::text AS unit,
+                   t.id AS transaction_id
+              FROM stock_transaction_items i
+              JOIN stock_transactions t ON t.id = i.transaction_id
+              JOIN warehouses w ON w.id = t.warehouse_id
+              JOIN products p ON p.id = i.product_id
+              JOIN units u ON u.id = p.unit_id
+              LEFT JOIN stock_transaction_items ii ON ii.id = i.reference_item_id
+              LEFT JOIN stock_transactions it ON it.id = ii.transaction_id
+              LEFT JOIN users rq ON rq.id = t.requester_id
+              LEFT JOIN departments d ON d.id = t.requester_department_id
+              LEFT JOIN warehouse_locations tl ON tl.id = i.to_location_id
+              ${where.sql}`,
+      params: params.values,
+      orderBy: 'r.doc_date, r.transaction_no, r.line_no',
+    };
+  },
+};
+
+const stockTransfers: ReportDefinition = {
+  key: 'stock-transfers',
+  group: 'INVENTORY',
+  th: 'รายงานการโอนย้ายสินค้า',
+  en: 'Stock transfers',
+  descriptionTh: 'รายการโอนย้ายระหว่างคลังและระหว่างตำแหน่ง ตามวันที่เอกสาร (เห็นได้ทั้งคลังต้นทางและปลายทาง)',
+  descriptionEn: 'Transfers between warehouses and locations by document date (visible to the source and the destination)',
+  filters: ['dateFrom', 'dateTo', 'warehouseId', 'categoryId', 'itemType', 'productId', 'search'],
+  landscape: true,
+  columns: () => [
+    col('doc_date', 'วันที่', 'Date', 'date', 9),
+    col('transaction_no', 'เลขที่เอกสาร', 'Document', 'code', 14),
+    col('from_warehouse', 'จากคลัง', 'From warehouse', 'code', 9),
+    col('from_location', 'จากตำแหน่ง', 'From location', 'code', 11),
+    col('to_warehouse', 'ไปคลัง', 'To warehouse', 'code', 9),
+    col('to_location', 'ไปตำแหน่ง', 'To location', 'code', 11),
+    col('sku', 'รหัสสินค้า', 'SKU', 'code', 12),
+    col('product_name', 'ชื่อสินค้า', 'Product', 'text', 22),
+    col('serial_number', 'Serial', 'Serial', 'code', 10),
+    col('quantity', 'จำนวน', 'Quantity', 'qty', 8, true),
+    col('unit', 'หน่วย', 'Unit', 'code', 6),
+    col('posted_by', 'ผู้บันทึก', 'Posted by', 'text', 13),
+  ],
+  build(ctx) {
+    const f = ctx.filters;
+    const params = new SqlParams();
+    const where = new Conditions(params);
+    where.push(`t.transaction_type = 'TRANSFER'`);
+    where.push(`t.status = 'POSTED'`);
+    where.push(eitherWarehouse(ctx, 't.warehouse_id', 'COALESCE(t.to_warehouse_id, t.warehouse_id)', params));
+    dateRange(where, f, 't.transaction_date', 'date');
+    productConditions(where, f);
+    if (f.search?.trim()) where.add(likePattern(f.search), docSearch);
+    return {
+      sql: `SELECT t.transaction_date::text AS doc_date, t.transaction_no::text AS transaction_no, i.line_no,
+                   w.code::text AS from_warehouse, fl.full_code::text AS from_location, COALESCE(tw.code, w.code)::text AS to_warehouse,
+                   tl.full_code::text AS to_location, p.sku::text AS sku, ${localName('p', ctx.locale)} AS product_name, i.serial_number,
+                   ${qtyText('i.quantity')} AS quantity, u.code::text AS unit,
+                   ${localName('pb', ctx.locale, 'full_name_th', 'full_name')} AS posted_by, t.id AS transaction_id
+              FROM stock_transaction_items i
+              JOIN stock_transactions t ON t.id = i.transaction_id
+              JOIN warehouses w ON w.id = t.warehouse_id
+              LEFT JOIN warehouses tw ON tw.id = t.to_warehouse_id
+              JOIN products p ON p.id = i.product_id
+              JOIN units u ON u.id = p.unit_id
+              LEFT JOIN warehouse_locations fl ON fl.id = i.from_location_id
+              LEFT JOIN warehouse_locations tl ON tl.id = i.to_location_id
+              LEFT JOIN users pb ON pb.id = t.posted_by
+              ${where.sql}`,
+      params: params.values,
+      orderBy: 'r.doc_date, r.transaction_no, r.line_no',
+    };
+  },
+};
+
+const stockAdjustments: ReportDefinition = {
+  key: 'stock-adjustments',
+  group: 'INVENTORY',
+  th: 'รายงานการปรับปรุงยอด',
+  en: 'Stock adjustments',
+  descriptionTh: 'การปรับยอดและการปรับจากผลตรวจนับ: ยอดก่อน ยอดหลัง ผลต่าง และเหตุผล ตามวันที่เอกสาร',
+  descriptionEn: 'Adjustments and count adjustments: quantity before, after, difference and reason, by document date',
+  filters: ['dateFrom', 'dateTo', 'warehouseId', 'categoryId', 'itemType', 'productId', 'search'],
+  landscape: true,
+  columns: () => [
+    col('doc_date', 'วันที่', 'Date', 'date', 9),
+    col('transaction_no', 'เลขที่เอกสาร', 'Document', 'code', 14),
+    col('transaction_type', 'ประเภท', 'Type', 'code', 12),
+    col('warehouse_code', 'คลัง', 'Warehouse', 'code', 9),
+    col('location_code', 'ตำแหน่ง', 'Location', 'code', 11),
+    col('sku', 'รหัสสินค้า', 'SKU', 'code', 12),
+    col('product_name', 'ชื่อสินค้า', 'Product', 'text', 20),
+    col('asset_code', 'รหัสครุภัณฑ์', 'Asset', 'code', 11),
+    col('qty_before', 'ก่อนปรับ', 'Before', 'qty', 8),
+    col('qty_after', 'หลังปรับ', 'After', 'qty', 8),
+    col('qty_difference', 'ผลต่าง', 'Difference', 'qty', 8, true),
+    col('reason_code', 'เหตุผล', 'Reason', 'code', 9),
+    col('reason', 'รายละเอียด', 'Detail', 'text', 16),
+  ],
+  build(ctx) {
+    const f = ctx.filters;
+    const params = new SqlParams();
+    const where = new Conditions(params);
+    where.push(`t.transaction_type IN ('ADJUSTMENT', 'COUNT_ADJUSTMENT')`);
+    where.push(`t.status = 'POSTED'`);
+    where.push(warehouseCondition(ctx.scope, 't.warehouse_id', params));
+    dateRange(where, f, 't.transaction_date', 'date');
+    productConditions(where, f);
+    if (f.search?.trim()) {
+      where.add(likePattern(f.search), (p) => `(t.transaction_no ILIKE ${p} OR p.sku ILIKE ${p} OR p.name ILIKE ${p} OR p.name_th ILIKE ${p}
+                                                 OR a.asset_code ILIKE ${p} OR sa.reason ILIKE ${p})`);
+    }
+    return {
+      sql: `SELECT t.transaction_date::text AS doc_date, t.transaction_no::text AS transaction_no, t.transaction_type::text AS transaction_type,
+                   w.code::text AS warehouse_code, loc.full_code::text AS location_code, p.sku::text AS sku,
+                   ${localName('p', ctx.locale)} AS product_name, a.asset_code::text AS asset_code, ${qtyText('sa.qty_before')} AS qty_before,
+                   ${qtyText('sa.qty_after')} AS qty_after, ${qtyText('sa.qty_after - sa.qty_before')} AS qty_difference,
+                   sa.reason_code, sa.reason, sa.id AS adjustment_id
+              FROM stock_adjustments sa
+              JOIN stock_transactions t ON t.id = sa.transaction_id
+              JOIN warehouses w ON w.id = t.warehouse_id
+              JOIN products p ON p.id = sa.product_id
+              JOIN warehouse_locations loc ON loc.id = sa.location_id
+              LEFT JOIN assets a ON a.id = sa.asset_id
+              ${where.sql}`,
+      params: params.values,
+      orderBy: 'r.doc_date, r.transaction_no, r.adjustment_id',
+    };
+  },
+};
+
+const stockCounts: ReportDefinition = {
+  key: 'stock-counts',
+  group: 'INVENTORY',
+  th: 'รายงานการตรวจนับสต็อก',
+  en: 'Stock counts',
+  descriptionTh: 'ใบตรวจนับตามวันที่สร้าง: ขอบเขต สถานะ จำนวนรายการ ที่นับแล้ว รายการที่มีผลต่าง และเอกสารปรับยอด',
+  descriptionEn: 'Counts by creation date: scope, status, lines, counted lines, lines with a variance and the adjustment document',
+  filters: ['dateFrom', 'dateTo', 'warehouseId', 'countStatus', 'search'],
+  landscape: true,
+  columns: () => [
+    col('created_date', 'วันที่สร้าง', 'Created', 'date', 9),
+    col('count_no', 'เลขที่ใบนับ', 'Count', 'code', 14),
+    col('warehouse_code', 'คลัง', 'Warehouse', 'code', 9),
+    col('scope_code', 'ขอบเขต', 'Scope', 'code', 11),
+    col('status', 'สถานะ', 'Status', 'code', 10),
+    col('lines', 'รายการ', 'Lines', 'int', 7, true),
+    col('counted', 'นับแล้ว', 'Counted', 'int', 7, true),
+    col('variance_lines', 'มีผลต่าง', 'With variance', 'int', 8, true),
+    col('qty_over', 'เกิน', 'Over', 'qty', 8, true),
+    col('qty_short', 'ขาด', 'Short', 'qty', 8, true),
+    col('posted_at', 'บันทึกผล', 'Posted', 'datetime', 13),
+    col('adjustment_no', 'เอกสารปรับยอด', 'Adjustment', 'code', 14),
+  ],
+  build(ctx) {
+    const f = ctx.filters;
+    const params = new SqlParams();
+    const where = new Conditions(params);
+    where.push(warehouseCondition(ctx.scope, 'sc.warehouse_id', params));
+    dateRange(where, f, 'sc.created_at', 'timestamp');
+    where.add(f.countStatus, (p) => `sc.status = ${p}::stock_count_status`);
+    if (f.search?.trim()) where.add(likePattern(f.search), (p) => `(sc.count_no ILIKE ${p} OR sl.full_code ILIKE ${p})`);
+    return {
+      sql: `SELECT (sc.created_at AT TIME ZONE 'Asia/Bangkok')::date::text AS created_date, sc.count_no::text AS count_no,
+                   w.code::text AS warehouse_code, sl.full_code::text AS scope_code, sc.status::text AS status,
+                   x.lines, x.counted, x.variance_lines, ${qtyText('x.qty_over')} AS qty_over, ${qtyText('x.qty_short')} AS qty_short,
+                   sc.posted_at, at.transaction_no::text AS adjustment_no, sc.id AS count_id
+              FROM stock_counts sc
+              JOIN warehouses w ON w.id = sc.warehouse_id
+              LEFT JOIN warehouse_locations sl ON sl.id = sc.scope_location_id
+              LEFT JOIN stock_transactions at ON at.id = sc.adjustment_transaction_id
+              CROSS JOIN LATERAL (
+                SELECT count(*)::int AS lines, count(ci.counted_qty)::int AS counted,
+                       count(*) FILTER (WHERE ci.variance_qty <> 0)::int AS variance_lines,
+                       COALESCE(sum(ci.variance_qty) FILTER (WHERE ci.variance_qty > 0), 0) AS qty_over,
+                       COALESCE(-sum(ci.variance_qty) FILTER (WHERE ci.variance_qty < 0), 0) AS qty_short
+                  FROM stock_count_items ci WHERE ci.stock_count_id = sc.id) x
+              ${where.sql}`,
+      params: params.values,
+      orderBy: 'r.created_date DESC, r.count_no DESC',
+    };
+  },
+};
+
+const INVENTORY_REPORTS = {
   'stock-balance': stockBalance,
+  'stock-summary': stockSummary,
   'stock-movement': stockMovement,
   'stock-in': stockIn,
   'stock-out': stockOut,
-  assets,
-  'employee-issues': employeeIssues,
+  'stock-returns': stockReturns,
+  'stock-transfers': stockTransfers,
+  'stock-adjustments': stockAdjustments,
+  'stock-counts': stockCounts,
+  'low-stock': lowStock,
   warehouses,
   slots,
-  'low-stock': lowStock,
-  'stock-summary': stockSummary,
-};
+} as const;
+
+export const REPORTS: Readonly<Record<ReportKey, ReportDefinition>> = { ...INVENTORY_REPORTS, ...ASSET_REPORTS, ...REPAIR_REPORTS };
+
+// Every key has exactly one definition (checked at load time).
+for (const key of REPORT_KEYS) {
+  if (REPORTS[key]?.key !== key) throw new Error(`report definition missing or misnamed: ${key}`);
+}
 
 export function isReportKey(value: string): value is ReportKey {
   return (REPORT_KEYS as readonly string[]).includes(value);

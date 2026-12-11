@@ -254,7 +254,7 @@ export class StockCountsService {
       const today = await this.support.today(client);
       const { rows } = await client.query<{ id: string; count_no: string }>(
         `INSERT INTO stock_counts(count_no, warehouse_id, scope_location_id, is_blind, remarks, created_by)
-         VALUES (fn_next_document_no('CNT', to_char($1::date, 'YYYYMM')), $2, $3, $4, $5, $6) RETURNING id, count_no`,
+         VALUES (fn_next_document_no('CNT', to_char($1::date, 'YYYY'), 6), $2, $3, $4, $5, $6) RETURNING id, count_no`,
         [today, warehouseId, dto.scopeLocationId ?? null, dto.isBlind ?? false, dto.remarks ?? null, actor.id],
       );
       await this.audit.record(

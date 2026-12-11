@@ -93,7 +93,7 @@ describe('transfer form', () => {
 const returnable = (patch: Partial<ReturnableItem>): ReturnableItem => ({
   itemId: 'i1',
   transactionId: 't1',
-  transactionNo: 'ISS-1',
+  transactionNo: 'OUT-1',
   transactionDate: '2026-12-01',
   warehouseId: 'w1',
   warehouseCode: 'WH',

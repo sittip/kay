@@ -9,7 +9,7 @@
 // Posting protocol (one DB transaction, READ COMMITTED):
 //   1. claimIdempotencyKey  - advisory lock on the key; an existing document is replayed or refused
 //   2. lockBalances         - SELECT ... FOR UPDATE on every touched balance, in (product, location) order
-//   3. createHeader         - DRAFT header with the next document number (RCV-, ISS-, TRF-, RTN-, ADJ-, CNA-, REV-)
+//   3. createHeader         - DRAFT header with the next document number (IN-, OUT-, TRF-, RTN-, ADJ-, CNA-, REV-; yearly PREFIX-YYYY-000001 since V3-D)
 //   4. postLines            - lines -> ledger rows in (product, location) order (trigger fn_ledger_apply keeps
 //                             balances and refuses negative stock) -> ledger checked against the plan -> POSTED
 // Locks are always taken in a fixed order (assets by id, then balances by product/location, then
@@ -26,8 +26,8 @@ export type EngineDirection = 'IN' | 'OUT';
 export type AssetConditionValue = 'NEW' | 'GOOD' | 'FAIR' | 'DAMAGED' | 'BROKEN';
 
 export const DOCUMENT_PREFIX: Record<EngineDocumentType, string> = {
-  STOCK_IN: 'RCV',
-  STOCK_OUT: 'ISS',
+  STOCK_IN: 'IN',
+  STOCK_OUT: 'OUT',
   TRANSFER: 'TRF',
   RETURN: 'RTN',
   ADJUSTMENT: 'ADJ',
@@ -234,7 +234,7 @@ export class StockEngine {
       `INSERT INTO stock_transactions(transaction_no, transaction_type, idempotency_key, request_hash, transaction_date, warehouse_id,
                                       to_warehouse_id, supplier_id, reference_doc_no, requester_id, requester_department_id, issued_by,
                                       purpose, reference_transaction_id, reversal_of_id, reversal_reason, remarks, created_by, updated_by)
-       VALUES (fn_next_document_no($1, to_char($5::date, 'YYYYMM')), $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $18)
+       VALUES (fn_next_document_no($1, to_char($5::date, 'YYYY'), 6), $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $18)
        RETURNING id, transaction_no`,
       [
         DOCUMENT_PREFIX[header.type],

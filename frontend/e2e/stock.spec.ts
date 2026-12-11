@@ -57,7 +57,7 @@ test('stock in: quantity and serialized lines create a posted receipt', async ({
 
   await page.getByRole('button', { name: 'บันทึกรับเข้า' }).click();
   await expect(page).toHaveURL(/\/stock-transactions\/[0-9a-f-]{36}$/);
-  await expect(page.getByRole('heading', { name: /RCV-\d{6}-\d{5}/ })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /IN-\d{4}-\d{6}/ })).toBeVisible();
   await expect(page.getByText('บันทึกแล้ว')).toBeVisible();
   const lines = page.getByRole('table');
   await expect(lines.getByText('ACC-KB-USB')).toBeVisible();
@@ -104,7 +104,7 @@ test('stock out: an over-issue is refused on the line, then the issue note is pr
 
   await line.getByLabel('จำนวน').fill('2');
   await page.getByRole('button', { name: 'บันทึกเบิกจ่าย' }).click();
-  await expect(page.getByRole('heading', { name: /ISS-\d{6}-\d{5}/ })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /OUT-\d{4}-\d{6}/ })).toBeVisible();
   await expect(page.getByText('ทดสอบ E2E')).toBeVisible();
 
   const [print] = await Promise.all([context.waitForEvent('page'), page.getByRole('link', { name: 'พิมพ์เอกสาร' }).click()]);
@@ -127,7 +127,7 @@ test('employee self-service: issue to myself and see only my documents', async (
   await choose(line.getByLabel('เบิกจากตำแหน่ง'), /คงเหลือ/);
   await line.getByLabel('จำนวน').fill('1');
   await page.getByRole('button', { name: 'บันทึกเบิกจ่าย' }).click();
-  await expect(page.getByRole('heading', { name: /ISS-\d{6}-\d{5}/ })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /OUT-\d{4}-\d{6}/ })).toBeVisible();
   await expect(page.getByText('ใช้งานส่วนตัว E2E')).toBeVisible();
 
   await goTo(page, 'เอกสารสต็อก');

@@ -353,7 +353,7 @@ export class AttachmentDto {
 
 export class StockTransactionDto {
   @ApiProperty({ format: 'uuid' }) id!: string;
-  @ApiProperty({ example: 'RCV-202612-00012' }) transactionNo!: string;
+  @ApiProperty({ example: 'IN-2026-000012' }) transactionNo!: string;
   @ApiProperty({ enum: DOCUMENT_TYPES, enumName: 'TransactionType' }) type!: DocumentType;
   @ApiProperty({ enum: DOCUMENT_STATUSES, enumName: 'TransactionStatus' }) status!: DocumentStatus;
   @ApiProperty({ format: 'date' }) transactionDate!: string;

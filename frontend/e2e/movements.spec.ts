@@ -44,7 +44,7 @@ test('transfer between warehouses, then reversed once by an administrator', asyn
   await choose(line.getByLabel('ตำแหน่งปลายทาง'), /^A-02-02-03/);
   await page.getByRole('button', { name: 'บันทึกโอนย้าย' }).click();
 
-  await expect(page.getByRole('heading', { name: /TRF-\d{6}-\d{5}/ })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /TRF-\d{4}-\d{6}/ })).toBeVisible();
   const transferUrl = page.url();
   await expect(page.getByText('WH-BKK-IT · ')).toBeVisible();
   await expect(page.getByRole('table').getByText('B-02-01-01 → A-02-02-03')).toBeVisible();
@@ -65,12 +65,12 @@ test('transfer between warehouses, then reversed once by an administrator', asyn
   await dialog.getByLabel('เหตุผลการกลับรายการ').fill('โอนผิดคลัง');
   await dialog.getByRole('button', { name: 'ยืนยันกลับรายการ' }).click();
 
-  await expect(page.getByRole('heading', { name: /REV-\d{6}-\d{5}/ })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /REV-\d{4}-\d{6}/ })).toBeVisible();
   await expect(page.getByText('โอนผิดคลัง')).toBeVisible();
   await expect(page.getByRole('table').getByText('A-02-02-03 → B-02-01-01')).toBeVisible();
-  await page.getByRole('link', { name: /TRF-\d{6}-\d{5}/ }).click();
+  await page.getByRole('link', { name: /TRF-\d{4}-\d{6}/ }).click();
   await expect(page.getByText('กลับรายการแล้ว')).toBeVisible();
-  await expect(page.getByRole('link', { name: /REV-\d{6}-\d{5}/ })).toBeVisible();
+  await expect(page.getByRole('link', { name: /REV-\d{4}-\d{6}/ })).toBeVisible();
   await expect(page.getByRole('button', { name: 'กลับรายการ' })).toHaveCount(0);
   await adminContext.close();
 });
@@ -96,7 +96,7 @@ test('return of issued goods: more than is out is refused on the line', async ({
 
   await line.getByLabel('จำนวน').fill('3');
   await page.getByRole('button', { name: 'บันทึกรับคืน' }).click();
-  await expect(page.getByRole('heading', { name: /RTN-\d{6}-\d{5}/ })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /RTN-\d{4}-\d{6}/ })).toBeVisible();
   await expect(page.getByRole('table').getByText('+ B-01-01-02')).toBeVisible();
   await expect(page.getByText('สภาพ: ดี')).toBeVisible();
 
@@ -121,7 +121,7 @@ test('branch staff adjust a slot, then count it blind and post the variance', as
   await line.getByLabel('ประเภทเหตุผล').selectOption('LOST');
   await line.getByLabel('เหตุผล', { exact: true }).fill('กระดาษหาย 2 รีม');
   await page.getByRole('button', { name: 'บันทึกปรับปรุงยอด' }).click();
-  await expect(page.getByRole('heading', { name: /ADJ-\d{6}-\d{5}/ })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /ADJ-\d{4}-\d{6}/ })).toBeVisible();
   await expect(page.getByRole('table').getByText('สูญหาย · 40 → 38')).toBeVisible();
 
   // Blind count of shelf A-01-01.
@@ -159,7 +159,7 @@ test('branch staff adjust a slot, then count it blind and post the variance', as
   await page.getByRole('button', { name: 'อนุมัติและปรับยอด' }).click();
   await expect(page.getByText('ปรับยอดจากการตรวจนับเรียบร้อย')).toBeVisible();
   await expect(page.getByText('ปรับยอดแล้ว', { exact: true }).first()).toBeVisible();
-  await page.getByRole('link', { name: /CNA-\d{6}-\d{5}/ }).first().click();
-  await expect(page.getByRole('heading', { name: /CNA-\d{6}-\d{5}/ })).toBeVisible();
+  await page.getByRole('link', { name: /CNA-\d{4}-\d{6}/ }).first().click();
+  await expect(page.getByRole('heading', { name: /CNA-\d{4}-\d{6}/ })).toBeVisible();
   await expect(page.getByRole('table').getByText('ผลต่างจากการตรวจนับ · 38 → 37')).toBeVisible();
 });

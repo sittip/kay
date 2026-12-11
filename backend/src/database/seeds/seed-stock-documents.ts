@@ -58,7 +58,7 @@ async function insertHeader(
     `INSERT INTO stock_transactions(transaction_no, transaction_type, idempotency_key, transaction_date, warehouse_id,
                                     supplier_id, reference_doc_no, requester_id, requester_department_id, issued_by,
                                     purpose, remarks, created_by)
-     VALUES (fn_next_document_no($1, to_char($4::date, 'YYYYMM')), $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+     VALUES (fn_next_document_no($1, to_char($4::date, 'YYYY'), 6), $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
      RETURNING id, transaction_no`,
     [
       values.prefix,
@@ -127,7 +127,7 @@ export async function postSeedStockIn(client: TxClient, ids: MasterDataIds, doc:
   const warehouseId = requireId(ids.warehouses, doc.warehouseCode, 'warehouse');
   const actor = ids.adminId;
   const header = await insertHeader(client, {
-    prefix: 'RCV',
+    prefix: 'IN',
     type: 'STOCK_IN',
     key: doc.key,
     date: doc.transactionDate,
@@ -215,7 +215,7 @@ export async function postSeedStockOut(client: TxClient, ids: MasterDataIds, doc
   const departmentId = reqRows[0].department_id;
 
   const header = await insertHeader(client, {
-    prefix: 'ISS',
+    prefix: 'OUT',
     type: 'STOCK_OUT',
     key: doc.key,
     date: doc.transactionDate,

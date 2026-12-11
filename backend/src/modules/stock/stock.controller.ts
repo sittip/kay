@@ -73,7 +73,7 @@ export class StockInController {
   @ApiOperation({
     summary: 'Receive goods into slots (posted immediately)',
     description:
-      'Creates and posts a STOCK_IN document (RCV-YYYYMM-NNNNN). Serialized products need one serial number per unit and create IN_STOCK assets. ' +
+      'Creates and posts a STOCK_IN document (IN-YYYY-NNNNNN). Serialized products need one serial number per unit and create IN_STOCK assets. ' +
       'Balances use the moving weighted average per product per slot.',
   })
   @ApiHeader(IDEMPOTENCY_HEADER)
@@ -102,7 +102,7 @@ export class StockOutController {
   @ApiOperation({
     summary: 'Issue goods to an employee (posted immediately)',
     description:
-      'Creates and posts a STOCK_OUT document (ISS-YYYYMM-NNNNN). Quantity lines name the slot to issue from; serialized lines name the asset, ' +
+      'Creates and posts a STOCK_OUT document (OUT-YYYY-NNNNNN). Quantity lines name the slot to issue from; serialized lines name the asset, ' +
       'which becomes ASSIGNED to the requester. Stock can never go negative (409 INSUFFICIENT_STOCK with the shortages). ' +
       'Employees with stock.out.self may only issue to themselves.',
   })

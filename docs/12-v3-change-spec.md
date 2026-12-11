@@ -46,7 +46,7 @@ V3 เปลี่ยนทิศทางของระบบจาก Phase 1
 | **V3-A** | ลบราคา/ต้นทุน/มูลค่าทั้งระบบ (migration 0019, ledger แบบจำนวนอย่างเดียว, API, หน้าจอ, รายงาน, dashboard, seed, import/export) | ✅ |
 | **V3-B** | 7 บทบาท + permission ใหม่ + Sidebar 6 เมนู (ซ่อน Warehouse & Location ไว้ในหน้าที่เกี่ยวข้อง) | ✅ |
 | **V3-C** | Repair Management (schema 5 ตาราง, state machine, API, หน้าจอ, แจ้งเตือน, ย้ายข้อมูลซ่อมเดิม, สถานะครุภัณฑ์ใหม่) | ✅ |
-| V3-D | เลขเอกสารรายปี, Dashboard และรายงาน 26 รายการ | ⏳ |
+| **V3-D** | เลขเอกสารรายปี, Dashboard และรายงาน 26 รายการ (+ stock-summary = 27) | ✅ |
 | V3-E | security/concurrency/load test, ops, เอกสาร 01–11, UAT ใหม่, เวอร์ชัน 2.0.0 | ⏳ |
 
 ## 4. บทบาทและเมนู (V3-B)
@@ -84,6 +84,17 @@ V3 เปลี่ยนทิศทางของระบบจาก Phase 1
 | C7 | โอนย้ายครุภัณฑ์ระหว่างซ่อม | ห้าม (`409 ASSET_IN_REPAIR`) ยกเว้นผู้มี `asset.override` พร้อม `overrideReason`; ฟอร์มโอนใช้ `availability?purpose=transfer` |
 | C8 | ปลดระวาง | `POST /assets/:id/retire` (IN_STOCK → RETIRED + ADJUSTMENT OUT); จำหน่ายจาก RETIRED ไม่สร้างเอกสารซ้ำ; ปรับยอดเหตุผล LOST → RETIRED/LOST |
 | C9 | แก้สถานะด้วยมือ | ตัด `POST /assets/:id/status`; สภาพแก้ผ่าน `PATCH /assets/:id` |
+
+## 4.2 Numbering, Dashboard & Reports (V3-D)
+
+| # | ประเด็น | สิ่งที่ทำ |
+|---|---|---|
+| D1 | เลขเอกสาร | ทุกเอกสารสต็อกและใบตรวจนับใช้เลขรายปี `<PREFIX>-YYYY-######` (STOCK_IN = `IN`, STOCK_OUT = `OUT`); ปีตามวันที่เอกสาร; เลขเดิมไม่แก้ |
+| D2 | รายงาน inventory 11 รายการตาม spec | ทำครบ + คง `stock-summary` (มุมมองสรุปตามกลุ่ม แทนรายงานมูลค่าเดิม) ⇒ รวม 27 รายงาน |
+| D3 | ปลดระวางในรายงานปรับยอด | ปลดระวางสร้าง ADJUSTMENT เหตุผล `OTHER` จึงแสดงในรายงานปรับยอดและรายงานปลดระวาง/จำหน่าย |
+| D4 | ประวัติตำแหน่งครุภัณฑ์ | ใช้เฉพาะเหตุการณ์ที่เคลื่อนย้ายจริง (รับเข้า เบิก คืน โอน ปรับยอด ปลดระวาง จำหน่าย); เหตุการณ์ซ่อมไม่ย้ายตำแหน่งจึงไม่แสดง |
+| D5 | สิทธิ์รายงานงานซ่อม | ต้องมี `report.read` + `repair.read`; summary ของ dashboard คืน `repairs: null` และหน้า dashboard ซ่อนส่วนงานซ่อมเมื่อไม่มีสิทธิ์ |
+| D6 | การเรียงลำดับ | พารามิเตอร์ `sort` (คีย์คอลัมน์, `-` = มากไปน้อย) ใช้กับ preview/export/งาน export |
 
 ## 5. Guard tests (บังคับใช้ถาวรใน CI)
 

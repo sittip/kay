@@ -1,10 +1,11 @@
 // File: frontend/src/pages/reports/ReportsPage.tsx
-// The 10 standard reports: pick a report, set its filters, preview it (paged, with totals over every
-// matching row) and download it as Excel or PDF. Small results download at once; larger ones become
+// The standard reports (inventory, assets, repairs): pick a report, set its filters, preview it (paged,
+// with totals over every matching row, sortable by any column) and download it as Excel or PDF. Small results download at once; larger ones become
 // background jobs listed under "My exports", which refresh until the file is ready.
-import { Download, FileSpreadsheet, FileText, Loader2, RefreshCw } from 'lucide-react';
+import { ArrowDown, ArrowUp, ArrowUpDown, Download, FileSpreadsheet, FileText, Loader2, RefreshCw } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router';
+import { ASSET_STATUSES } from '@/api/assets';
 import { isApiError } from '@/api/client';
 import { useAllDepartments, useCategories, useSuppliers } from '@/api/catalog';
 import {
@@ -19,6 +20,8 @@ import {
   type ReportJob,
   type ReportKey,
 } from '@/api/reports';
+import { REPAIR_PRIORITIES, REPAIR_PROBLEM_TYPES, REPAIR_STATUSES, useTechnicians } from '@/api/repairs';
+import { useAuth } from '@/auth/AuthProvider';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -34,12 +37,13 @@ import { fileNameFrom, saveBlob } from '@/lib/download';
 import { describeError } from '@/lib/errors';
 import { cn } from '@/lib/utils';
 import { WarehouseSelect } from '@/pages/stock/StockComponents';
-import { cellText, cleanFilters, exportRoute, fileSize, isNumericType, type FilterState } from './report-utils';
+import { cellText, cleanFilters, exportRoute, fileSize, isNumericType, nextSort, type FilterState } from './report-utils';
 
 const PAGE_SIZE = 50;
 const ITEM_TYPES = ['IT_EQUIPMENT', 'SPARE_PART', 'OFFICE_SUPPLY', 'CONSUMABLE', 'TOOL_EQUIPMENT'];
 const TX_TYPES = ['STOCK_IN', 'STOCK_OUT', 'TRANSFER', 'RETURN', 'ADJUSTMENT', 'COUNT_ADJUSTMENT', 'REVERSAL'];
-const ASSET_STATUSES = ['IN_STOCK', 'ASSIGNED', 'IN_REPAIR', 'DAMAGED', 'LOST', 'DISPOSED'];
+const COUNT_STATUSES = ['DRAFT', 'IN_PROGRESS', 'COMPLETED', 'POSTED', 'CANCELLED'];
+const REPORT_GROUPS = ['INVENTORY', 'ASSET', 'REPAIR'] as const;
 
 function useDebounced<T>(value: T, ms = 350): T {
   const [v, setV] = useState(value);
@@ -68,7 +72,11 @@ function EnumSelect({ id, label, value, onChange, options, prefix }: { id: strin
 
 function Filters({ report, state, onChange }: { report: ReportInfo; state: FilterState; onChange: (key: string, value: string | boolean) => void }) {
   const { t, pick } = useI18n();
+  const { can } = useAuth();
   const has = (k: string) => report.filters.includes(k as never);
+  const pickTechnician = has('technicianId') && (can('repair.assign') || can('repair.manage'));
+  const technicians = useTechnicians(null, pickTechnician);
+  const defaultGroup = report.key === 'asset-status' ? 'WAREHOUSE' : 'PRODUCT';
   const categories = useCategories(false, has('categoryId'));
   const departments = useAllDepartments(false);
   const suppliers = useSuppliers({ page: 1, pageSize: 100, isActive: true, sort: 'code:asc' }, has('supplierId'));
@@ -97,7 +105,7 @@ function Filters({ report, state, onChange }: { report: ReportInfo; state: Filte
       )}
       {has('groupBy') && (
         <FormField id="f-group" label={t('reports.filter.groupBy')}>
-          <Select id="f-group" value={str('groupBy') || 'PRODUCT'} onChange={(e) => onChange('groupBy', e.target.value)}>
+          <Select id="f-group" value={str('groupBy') || defaultGroup} onChange={(e) => onChange('groupBy', e.target.value)}>
             {['PRODUCT', 'WAREHOUSE', 'CATEGORY'].map((g) => (
               <option key={g} value={g}>
                 {t(`reports.groupBy.${g}` as MessageKey)}
@@ -158,6 +166,31 @@ function Filters({ report, state, onChange }: { report: ReportInfo; state: Filte
       {has('slotState') && (
         <EnumSelect id="f-slotstate" label={t('reports.filter.slotState')} value={str('slotState')} onChange={(v) => onChange('slotState', v)} options={['EMPTY', 'IN_USE', 'FULL']} prefix="reports.slotState." />
       )}
+      {has('countStatus') && (
+        <EnumSelect id="f-countstatus" label={t('reports.filter.countStatus')} value={str('countStatus')} onChange={(v) => onChange('countStatus', v)} options={COUNT_STATUSES} prefix="countStatus." />
+      )}
+      {has('repairStatus') && (
+        <EnumSelect id="f-repairstatus" label={t('reports.filter.repairStatus')} value={str('repairStatus')} onChange={(v) => onChange('repairStatus', v)} options={REPAIR_STATUSES} prefix="repairStatus." />
+      )}
+      {has('priority') && (
+        <EnumSelect id="f-priority" label={t('reports.filter.priority')} value={str('priority')} onChange={(v) => onChange('priority', v)} options={REPAIR_PRIORITIES} prefix="repairPriority." />
+      )}
+      {has('problemType') && (
+        <EnumSelect id="f-problem" label={t('reports.filter.problemType')} value={str('problemType')} onChange={(v) => onChange('problemType', v)} options={REPAIR_PROBLEM_TYPES} prefix="problemType." />
+      )}
+      {pickTechnician && (
+        <FormField id="f-technician" label={t('reports.filter.technician')}>
+          <Select id="f-technician" value={str('technicianId')} onChange={(e) => onChange('technicianId', e.target.value)}>
+            <option value="">{t('common.all')}</option>
+            {(technicians.data ?? []).map((u) => (
+              <option key={u.id} value={u.id}>
+                {u.employeeCode ? `${u.employeeCode} · ` : ''}
+                {u.fullName}
+              </option>
+            ))}
+          </Select>
+        </FormField>
+      )}
       {has('search') && (
         <FormField id="f-search" label={t('common.search')}>
           <Input id="f-search" type="search" value={str('search')} placeholder={t('reports.filter.searchPlaceholder')} onChange={(e) => onChange('search', e.target.value)} />
@@ -167,6 +200,12 @@ function Filters({ report, state, onChange }: { report: ReportInfo; state: Filte
         <label className="flex items-center gap-2 self-end pb-2 text-sm">
           <Checkbox checked={state.outstandingOnly === true} onChange={(e) => onChange('outstandingOnly', e.target.checked)} />
           {t('reports.filter.outstandingOnly')}
+        </label>
+      )}
+      {has('activeOnly') && (
+        <label className="flex items-center gap-2 self-end pb-2 text-sm">
+          <Checkbox checked={state.activeOnly === true} onChange={(e) => onChange('activeOnly', e.target.checked)} />
+          {t('reports.filter.activeOnly')}
         </label>
       )}
     </div>
@@ -256,6 +295,7 @@ export function ReportsPage() {
   const report = reports.find((r) => r.key === selectedKey) ?? reports[0];
   const [state, setState] = useState<FilterState>({});
   const [page, setPage] = useState(1);
+  const [sort, setSort] = useState<string | undefined>(undefined);
   const [notice, setNotice] = useState<{ variant: 'info' | 'error' | 'warning'; text: string } | null>(null);
   const [busy, setBusy] = useState<ExportFormat | null>(null);
   const createJob = useCreateReportJob();
@@ -263,8 +303,8 @@ export function ReportsPage() {
 
   const debouncedSearch = useDebounced(state.search as string | undefined);
   const filters = useMemo(
-    () => (report ? cleanFilters({ ...state, search: debouncedSearch }, report.filters) : {}),
-    [report, state, debouncedSearch],
+    () => (report ? { ...cleanFilters({ ...state, search: debouncedSearch }, report.filters), ...(sort ? { sort } : {}) } : {}),
+    [report, state, debouncedSearch, sort],
   );
   const invalidRange = !!(filters.dateFrom && filters.dateTo && filters.dateFrom > filters.dateTo);
   const result = useReport(report?.key, { ...filters, page, pageSize: PAGE_SIZE }, !invalidRange);
@@ -272,11 +312,18 @@ export function ReportsPage() {
   const select = (key: string) => {
     setParams({ r: key }, { replace: true });
     setState({});
+    setSort(undefined);
     setPage(1);
     setNotice(null);
   };
   const change = (key: string, value: string | boolean) => {
     setState((s) => ({ ...s, [key]: value }));
+    // Grouping changes the columns, so a sort on the old ones would be refused.
+    if (key === 'groupBy') setSort(undefined);
+    setPage(1);
+  };
+  const sortBy = (column: string) => {
+    setSort((s) => nextSort(s, column));
     setPage(1);
   };
   const label = (key: string) => (MESSAGES[locale] as Record<string, string>)[key] ?? null;
@@ -327,23 +374,36 @@ export function ReportsPage() {
       <div className="grid gap-4 xl:grid-cols-[16rem_minmax(0,1fr)]">
         <div className="space-y-4">
           <nav aria-label={t('reports.list')}>
-            <ul className="space-y-1" data-testid="report-list">
-              {reports.map((r) => (
-                <li key={r.key}>
-                  <button
-                    type="button"
-                    onClick={() => select(r.key)}
-                    aria-current={r.key === report.key ? 'page' : undefined}
-                    className={cn(
-                      'w-full rounded-md px-3 py-2 text-left text-sm transition-colors',
-                      r.key === report.key ? 'bg-navy-700 font-medium text-white' : 'text-foreground hover:bg-muted',
-                    )}
-                  >
-                    {r.title}
-                  </button>
-                </li>
-              ))}
-            </ul>
+            <div className="space-y-4" data-testid="report-list">
+              {REPORT_GROUPS.map((group) => {
+                const items = reports.filter((r) => r.group === group);
+                if (!items.length) return null;
+                return (
+                  <section key={group} aria-labelledby={`report-group-${group}`}>
+                    <h2 id={`report-group-${group}`} className="mb-1 px-3 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                      {t(`reports.group.${group}` as MessageKey)}
+                    </h2>
+                    <ul className="space-y-1" data-testid={`report-group-${group}`}>
+                      {items.map((r) => (
+                        <li key={r.key}>
+                          <button
+                            type="button"
+                            onClick={() => select(r.key)}
+                            aria-current={r.key === report.key ? 'page' : undefined}
+                            className={cn(
+                              'w-full rounded-md px-3 py-2 text-left text-sm transition-colors',
+                              r.key === report.key ? 'bg-navy-700 font-medium text-white' : 'text-foreground hover:bg-muted',
+                            )}
+                          >
+                            {r.title}
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  </section>
+                );
+              })}
+            </div>
           </nav>
           <MyExports enabled={canExport} />
         </div>
@@ -390,11 +450,23 @@ export function ReportsPage() {
                   <Table aria-label={report.title} data-testid="report-table">
                     <TableHeader>
                       <TableRow>
-                        {columns.map((c) => (
-                          <TableHead key={c.key} className={cn('whitespace-nowrap', isNumericType(c.type) && 'text-right')}>
-                            {c.label}
-                          </TableHead>
-                        ))}
+                        {columns.map((c) => {
+                          const dir = sort === c.key ? 'ascending' : sort === `-${c.key}` ? 'descending' : undefined;
+                          const Icon = dir === 'ascending' ? ArrowUp : dir === 'descending' ? ArrowDown : ArrowUpDown;
+                          return (
+                            <TableHead key={c.key} aria-sort={dir ?? 'none'} className={cn('whitespace-nowrap', isNumericType(c.type) && 'text-right')}>
+                              <button
+                                type="button"
+                                onClick={() => sortBy(c.key)}
+                                title={t('reports.sortHint')}
+                                className={cn('inline-flex items-center gap-1 hover:text-foreground', dir && 'text-foreground')}
+                              >
+                                {c.label}
+                                <Icon className={cn('size-3', !dir && 'opacity-40')} aria-hidden />
+                              </button>
+                            </TableHead>
+                          );
+                        })}
                       </TableRow>
                     </TableHeader>
                     <TableBody>
@@ -409,7 +481,7 @@ export function ReportsPage() {
                           <TableRow key={i}>
                             {columns.map((c) => (
                               <TableCell key={c.key} className={cn('whitespace-nowrap', isNumericType(c.type) && 'text-right tabular-nums')}>
-                                {cellText(c.key, c.type, row[c.key], locale, label)}
+                                {cellText(c.key, c.type, row[c.key], locale, label, report.key)}
                               </TableCell>
                             ))}
                           </TableRow>
@@ -419,7 +491,7 @@ export function ReportsPage() {
                         <TableRow className="border-t-2 border-navy-700 font-semibold" data-testid="report-totals">
                           {columns.map((c, i) => (
                             <TableCell key={c.key} className={cn('whitespace-nowrap', isNumericType(c.type) && 'text-right tabular-nums')}>
-                              {i === 0 ? t('reports.totalAll') : c.total ? cellText(c.key, c.type, data.totals?.[c.key], locale, label) : ''}
+                              {i === 0 ? t('reports.totalAll') : c.total ? cellText(c.key, c.type, data.totals?.[c.key], locale, label, report.key) : ''}
                             </TableCell>
                           ))}
                         </TableRow>

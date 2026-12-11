@@ -61,7 +61,7 @@ export class TransfersController {
   @ApiOperation({
     summary: 'Move stock slot -> slot or warehouse -> warehouse (posted immediately, all or nothing)',
     description:
-      'Creates and posts a TRANSFER document (TRF-YYYYMM-NNNNN): one ledger OUT at the source and one IN at the destination per line. ' +
+      'Creates and posts a TRANSFER document (TRF-YYYY-NNNNNN): one ledger OUT at the source and one IN at the destination per line. ' +
       'Assets (IN_STOCK / DAMAGED) move with their line. ' +
       'If any line fails nothing is posted.',
   })
@@ -99,7 +99,7 @@ export class ReturnsController {
   @ApiOperation({
     summary: 'Receive issued goods back (posted immediately)',
     description:
-      'Creates and posts a RETURN document (RTN-YYYYMM-NNNNN) linked line by line to the issue. ' +
+      'Creates and posts a RETURN document (RTN-YYYY-NNNNNN) linked line by line to the issue. ' +
       'Returning more than is still out: 409 RETURN_EXCEEDS_ISSUED. Assets go back IN_STOCK (or DAMAGED for DAMAGED / BROKEN) and their assignment is closed.',
   })
   @ApiHeader(IDEMPOTENCY_HEADER)
@@ -127,7 +127,7 @@ export class AdjustmentsController {
   @ApiOperation({
     summary: 'Set the quantity of a slot / write off a lost asset / bring back a found one (posted immediately)',
     description:
-      'Creates and posts an ADJUSTMENT document (ADJ-YYYYMM-NNNNN). Each line gives the quantity after the adjustment; the server reads the ' +
+      'Creates and posts an ADJUSTMENT document (ADJ-YYYY-NNNNNN). Each line gives the quantity after the adjustment; the server reads the ' +
       'balance under lock and posts the difference, keeping before / after / reason in stock_adjustments. Asset lines: newQuantity 0 + LOST ' +
       '(asset becomes LOST) or 1 + FOUND (a LOST asset is put back into a slot).',
   })
@@ -154,7 +154,7 @@ export class StockReversalController {
   @Post(':id/reverse')
   @RequirePermissions('stock.reverse')
   @ApiOperation({
-    summary: 'Cancel a POSTED document with a reversal document (REV-YYYYMM-NNNNN)',
+    summary: 'Cancel a POSTED document with a reversal document (REV-YYYY-NNNNNN)',
     description:
       'Every line is moved back; the original becomes REVERSED. Refused with 409 ALREADY_REVERSED (second reversal), ' +
       'REVERSAL_NOT_ALLOWED (details.reason: IS_REVERSAL, NOT_POSTED, HAS_RETURNS, ASSET_MOVED, ASSET_STATE, ASSET_DISPOSED) or ' +
@@ -195,7 +195,7 @@ export class StockCountsController {
 
   @Post()
   @RequirePermissions('stock.count.manage')
-  @ApiOperation({ summary: 'Plan a count of a warehouse or of one location subtree (DRAFT, CNT-YYYYMM-NNNNN)' })
+  @ApiOperation({ summary: 'Plan a count of a warehouse or of one location subtree (DRAFT, CNT-YYYY-NNNNNN)' })
   @ApiCreatedResponse({ type: StockCountDetailDto })
   @ApiConflictResponse({ type: ApiErrorDto, description: 'COUNT_SCOPE_BUSY (an open count overlaps) / WAREHOUSE_INACTIVE / LOCATION_INACTIVE' })
   create(@CurrentUser() actor: AuthUser, @Body() dto: CreateStockCountDto): Promise<StockCountDetailDto> {
@@ -271,7 +271,7 @@ export class StockCountsController {
   @HttpCode(200)
   @RequirePermissions('stock.count.post')
   @ApiOperation({
-    summary: 'Post the variances as a COUNT_ADJUSTMENT document (CNA-YYYYMM-NNNNN) -> POSTED',
+    summary: 'Post the variances as a COUNT_ADJUSTMENT document (CNA-YYYY-NNNNNN) -> POSTED',
     description: 'Adjustment per line = counted - book quantity at counting time, applied to the current balance (never below zero).',
   })
   @ApiOkResponse({ type: PostStockCountResultDto })

@@ -24,8 +24,10 @@ import { UuidParam } from '../../common/pipes/uuid-param';
 import { AuditService } from '../../common/audit/audit.service';
 import { DashboardService } from './dashboard.service';
 import {
+  AssetActivityDto,
   AssetStatusCountDto,
   CreateReportJobDto,
+  DistributionQueryDto,
   DashboardQueryDto,
   DashboardSummaryDto,
   ExportQueryDto,
@@ -34,10 +36,14 @@ import {
   MonthlyMovementDto,
   MonthlyQueryDto,
   RecentActivityDto,
+  RecentQueryDto,
+  RepairDashboardDto,
+  RepairDashboardQueryDto,
   ReportCatalogueDto,
   ReportJobDto,
   ReportQueryDto,
   ReportResultDto,
+  StockDistributionDto,
   TopIssuedDto,
   TopQueryDto,
   WarrantyListDto,
@@ -71,7 +77,7 @@ export class DashboardController {
   constructor(private readonly dashboard: DashboardService) {}
 
   @Get('summary')
-  @ApiOperation({ summary: 'KPI cards: products, stock quantity / value (now and at month start), assets, warehouses, low stock' })
+  @ApiOperation({ summary: 'KPI cards: inventory (products, quantity, warehouses, low / out of stock, monthly in / out), assets per status, repairs (with repair.read)' })
   @ApiOkResponse({ type: DashboardSummaryDto })
   summary(@CurrentUser() user: AuthUser, @Query() q: DashboardQueryDto): Promise<DashboardSummaryDto> {
     return this.dashboard.summary(user, q.warehouseId);
@@ -106,10 +112,32 @@ export class DashboardController {
   }
 
   @Get('recent-activities')
-  @ApiOperation({ summary: 'Latest posted stock documents' })
+  @ApiOperation({ summary: 'Latest posted stock documents (optionally of one type: stock in / out / returns / transfers)' })
   @ApiOkResponse({ type: RecentActivityDto, isArray: true })
-  recent(@CurrentUser() user: AuthUser, @Query() q: LimitQueryDto, @AcceptLanguage() lang?: string): Promise<RecentActivityDto[]> {
-    return this.dashboard.recent(user, q.limit, localeOf(user, lang), q.warehouseId);
+  recent(@CurrentUser() user: AuthUser, @Query() q: RecentQueryDto, @AcceptLanguage() lang?: string): Promise<RecentActivityDto[]> {
+    return this.dashboard.recent(user, q.limit, localeOf(user, lang), q.warehouseId, q.type);
+  }
+
+  @Get('stock-distribution')
+  @ApiOperation({ summary: 'On-hand quantity per category or per warehouse, largest first (stock by category / warehouse charts)' })
+  @ApiOkResponse({ type: StockDistributionDto, isArray: true })
+  distribution(@CurrentUser() user: AuthUser, @Query() q: DistributionQueryDto, @AcceptLanguage() lang?: string): Promise<StockDistributionDto[]> {
+    return this.dashboard.distribution(user, q.by, q.limit, localeOf(user, lang), q.warehouseId);
+  }
+
+  @Get('asset-activities')
+  @ApiOperation({ summary: 'Latest asset events of the assets in scope' })
+  @ApiOkResponse({ type: AssetActivityDto, isArray: true })
+  assetActivities(@CurrentUser() user: AuthUser, @Query() q: LimitQueryDto, @AcceptLanguage() lang?: string): Promise<AssetActivityDto[]> {
+    return this.dashboard.assetActivities(user, q.limit, localeOf(user, lang), q.warehouseId);
+  }
+
+  @Get('repairs')
+  @RequirePermissions('dashboard.read', 'repair.read')
+  @ApiOperation({ summary: 'Repair dashboard: KPIs, average repair hours, requests per month / problem type, most repaired assets, latest requests' })
+  @ApiOkResponse({ type: RepairDashboardDto })
+  repairs(@CurrentUser() user: AuthUser, @Query() q: RepairDashboardQueryDto, @AcceptLanguage() lang?: string): Promise<RepairDashboardDto> {
+    return this.dashboard.repairs(user, q.months, q.limit, localeOf(user, lang), q.warehouseId);
   }
 
   @Get('warranty-expiring')

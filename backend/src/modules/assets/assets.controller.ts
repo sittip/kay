@@ -153,7 +153,7 @@ export class AssetsController {
   @Post(':id/dispose')
   @RequirePermissions('asset.dispose')
   @ApiHeader(IDEMPOTENCY_HEADER)
-  @ApiOperation({ summary: 'Dispose: IN_STOCK -> DISPOSED with an ADJUSTMENT OUT document (ADJ-YYYYMM-#####), or RETIRED -> DISPOSED' })
+  @ApiOperation({ summary: 'Dispose: IN_STOCK -> DISPOSED with an ADJUSTMENT OUT document (ADJ-YYYY-######), or RETIRED -> DISPOSED' })
   @ApiCreatedResponse({ type: DisposeResultDto, description: '201 created; 200 + Idempotent-Replay: true when replayed' })
   @ApiConflictResponse({ type: ApiErrorDto, description: 'INVALID_ASSET_TRANSITION / IDEMPOTENCY_KEY_REUSED' })
   async dispose(

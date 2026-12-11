@@ -68,13 +68,13 @@ sequenceDiagram
   ENG->>DB: idempotency lookup
   ENG->>DB: validate product active, slot = SLOT ของคลังนี้ active, capacity
   ENG->>DB: check serial ไม่ซ้ำ (product, serial)
-  ENG->>DB: INSERT header (DRAFT, RCV-YYYYMM-#####) + items
+  ENG->>DB: INSERT header (DRAFT, IN-YYYY-######) + items
   ENG->>DB: INSERT assets (AST-######, status IN_STOCK, warranty)
   ENG->>DB: UPDATE header → POSTED
   ENG->>DB: INSERT ledger IN (trigger: upsert+lock balance, avg cost)
   ENG->>DB: INSERT asset_history (RECEIVED), audit_logs, link attachments
   ENG->>DB: COMMIT
-  API-->>UI: 201 RCV-202612-00012 + asset codes
+  API-->>UI: 201 IN-2026-000012 + asset codes
   UI-->>WS: แสดงผล + ปุ่มพิมพ์ QR label ของ asset
 ```
 

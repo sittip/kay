@@ -28,11 +28,43 @@ export function exportRoute(total: number, format: ExportFormat, limits: ReportC
   return total > limits.syncRows ? 'job' : 'direct';
 }
 
-/** Translation key for coded values of known columns (status, type …); null when the column holds free text. */
-export function codeLabelKey(column: string, value: string): string | null {
+const REPAIR_REPORT = /^(repair-|frequent-repairs|overdue-repairs)/;
+
+/**
+ * Translation key for coded values of known columns (status, type …); null when the column holds free text.
+ * `report` disambiguates columns whose codes differ by report (status of a repair, a count or an asset; state of a slot or an assignment).
+ */
+export function codeLabelKey(column: string, value: string, report = ''): string | null {
   switch (column) {
     case 'status':
+      if (REPAIR_REPORT.test(report)) return `repairStatus.${value}`;
+      if (report === 'stock-counts') return `countStatus.${value}`;
       return `assetStatus.${value}`;
+    case 'asset_status':
+      return `assetStatus.${value}`;
+    case 'from_status':
+    case 'to_status':
+      return `repairStatus.${value}`;
+    case 'priority':
+      return `repairPriority.${value}`;
+    case 'problem_type':
+      return `problemType.${value}`;
+    case 'outcome':
+      return `repairOutcome.${value}`;
+    case 'overdue':
+      return value === 'OVERDUE' ? 'dashboard.kpi.overdue' : null;
+    case 'event_type':
+      return `assetEvent.${value}`;
+    case 'retirement_code':
+      return `retirement.${value}`;
+    case 'disposal_method':
+      return `disposal.${value}`;
+    case 'reason_code':
+      return `adjustReason.${value}`;
+    case 'condition':
+    case 'condition_on_issue':
+    case 'condition_on_return':
+      return `condition.${value}`;
     case 'warranty_state':
       return `warranty.${value}`;
     case 'stock_status':
@@ -40,18 +72,16 @@ export function codeLabelKey(column: string, value: string): string | null {
     case 'transaction_type':
       return `docType.${value}`;
     case 'state':
-      return `reports.slotState.${value}`;
+      return report === 'asset-assignments' ? `reports.assignmentState.${value}` : `reports.slotState.${value}`;
     case 'item_type':
       return `itemType.${value}`;
-    case 'condition':
-      return `condition.${value}`;
     default:
       return null;
   }
 }
 
 /** Display text of a report cell. `label` translates a key and returns null when there is no translation. */
-export function cellText(column: string, type: string, value: unknown, locale: Locale, label: (key: string) => string | null): string {
+export function cellText(column: string, type: string, value: unknown, locale: Locale, label: (key: string) => string | null, report = ''): string {
   if (value === null || value === undefined || value === '') return '';
   switch (type) {
     case 'qty':
@@ -65,13 +95,20 @@ export function cellText(column: string, type: string, value: unknown, locale: L
     case 'datetime':
       return formatDateTime(value as string, locale);
     default: {
-      const key = codeLabelKey(column, String(value));
+      const key = codeLabelKey(column, String(value), report);
       return (key && label(key)) ?? String(value);
     }
   }
 }
 
 export const isNumericType = (type: string): boolean => ['qty', 'int', 'percent'].includes(type);
+
+/** Next `sort` value when a column header is clicked: ascending, then descending, then the report's default order. */
+export function nextSort(current: string | undefined, column: string): string | undefined {
+  if (current === column) return `-${column}`;
+  if (current === `-${column}`) return undefined;
+  return column;
+}
 
 /** Human file size. */
 export function fileSize(bytes: number | null | undefined): string {

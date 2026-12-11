@@ -3,12 +3,19 @@
 // sum of stock_ledger per location, verified by the golden-dataset test) and the ledger itself for history.
 // Every query is limited to the warehouses the user can view, or to one of them (warehouseId).
 import { Injectable } from '@nestjs/common';
-import type { AuthUser } from '../../common/auth/auth-user';
+import { hasPermission, type AuthUser } from '../../common/auth/auth-user';
 import type { Locale } from '../../common/i18n/locale';
-import { DatabaseService } from '../../database/database.service';
+import { DatabaseService, type TxClient } from '../../database/database.service';
+
+type Queryable = Pick<TxClient, 'query'>;
+type QueryResultRow = Record<string, unknown>;
 import { ASSET_STATUSES, loadWarrantyAlertDays } from '../assets/asset-rules';
 import type {
+  AssetActivityDto,
   AssetStatusCountDto,
+  RepairDashboardDto,
+  RepairKpiDto,
+  StockDistributionDto,
   DashboardSummaryDto,
   LowStockListDto,
   MonthlyMovementDto,
@@ -17,9 +24,10 @@ import type {
   WarrantyListDto,
 } from './dto/report.dto';
 import { lowStockQuery } from './report-definitions';
-import { BKK, localName, MONTH_START_SQL, resolveScope, SqlParams, TODAY_BKK_SQL, warehouseCondition } from './report-scope';
+import { BKK, localName, MONTH_START_SQL, resolveScope, SqlParams, TODAY_BKK_SQL, warehouseCondition, type ReportScope } from './report-scope';
 
 const and = (cond: string | null) => (cond ? ` AND ${cond}` : '');
+const REPAIR_OVERDUE = `(rr.status IN ('REPAIR_REQUESTED', 'RECEIVED', 'UNDER_REPAIR', 'WAITING_PARTS') AND rr.due_at < now())`;
 
 @Injectable()
 export class DashboardService {
@@ -35,13 +43,15 @@ export class DashboardService {
         const ast = warehouseCondition(scope, 'a.warehouse_id', p);
         const wh = warehouseCondition(scope, 'w.id', p);
         const tx = warehouseCondition(scope, 't.warehouse_id', p);
+        const led = warehouseCondition(scope, 'l.warehouse_id', p);
         const alert = p.add(alertDays);
         const { rows } = await client.query<Record<string, string | number>>(
           `SELECT
              (SELECT count(*)::int FROM products WHERE is_active) AS active_products,
              (SELECT count(*)::int FROM products WHERE is_active AND created_at >= ${MONTH_START_SQL}) AS new_products,
              s.products_in_stock, s.qty,
-             a.total_assets, a.in_stock, a.assigned, a.in_repair, a.expiring,
+             a.total_assets, a.in_stock, a.assigned, a.in_repair, a.under_repair, a.waiting_parts, a.retired, a.disposed, a.expiring,
+             m.in_qty, m.out_qty,
              (SELECT count(*)::int FROM warehouses w WHERE w.is_active${and(wh)}) AS warehouses,
              (SELECT count(DISTINCT COALESCE(w.branch_code, w.code))::int FROM warehouses w WHERE w.is_active${and(wh)}) AS branches,
              (SELECT count(*)::int FROM stock_transactions t WHERE t.status IN ('POSTED', 'REVERSED') AND t.posted_at >= ${MONTH_START_SQL}${and(tx)}) AS documents,
@@ -53,9 +63,16 @@ export class DashboardService {
                         count(*) FILTER (WHERE a.status = 'IN_STOCK')::int AS in_stock,
                         count(*) FILTER (WHERE a.status = 'ASSIGNED')::int AS assigned,
                         count(*) FILTER (WHERE a.status IN ('REPAIR_REQUESTED', 'UNDER_REPAIR', 'WAITING_PARTS', 'REPAIRED'))::int AS in_repair,
+                        count(*) FILTER (WHERE a.status = 'UNDER_REPAIR')::int AS under_repair,
+                        count(*) FILTER (WHERE a.status = 'WAITING_PARTS')::int AS waiting_parts,
+                        count(*) FILTER (WHERE a.status = 'RETIRED')::int AS retired,
+                        count(*) FILTER (WHERE a.status = 'DISPOSED')::int AS disposed,
                         count(*) FILTER (WHERE a.status NOT IN ('DISPOSED', 'RETIRED')
                                            AND a.warranty_end BETWEEN ${TODAY_BKK_SQL} AND ${TODAY_BKK_SQL} + ${alert}::int)::int AS expiring
-                   FROM assets a WHERE a.voided_at IS NULL${and(ast)}) a`,
+                   FROM assets a WHERE a.voided_at IS NULL${and(ast)}) a,
+                (SELECT trim_scale(COALESCE(sum(l.quantity) FILTER (WHERE l.transaction_type = 'STOCK_IN' AND l.direction = 'IN'), 0))::text AS in_qty,
+                        trim_scale(COALESCE(sum(l.quantity) FILTER (WHERE l.transaction_type = 'STOCK_OUT' AND l.direction = 'OUT'), 0))::text AS out_qty
+                   FROM stock_ledger l WHERE l.posted_at >= ${MONTH_START_SQL}${and(led)}) m`,
           p.values,
         );
         const lowSql = lowStockQuery({ scope, filters: {}, locale: 'en', alertDays: 0 });
@@ -65,6 +82,7 @@ export class DashboardService {
           lowSql.params,
         );
         const r = rows[0];
+        const repairs = hasPermission(user, 'repair.read') ? await this.repairKpis(client, scope) : null;
         return {
           warehouseId: warehouseId ?? null,
           activeProducts: r.active_products as number,
@@ -75,17 +93,143 @@ export class DashboardService {
           assetsInStock: r.in_stock as number,
           assignedAssets: r.assigned as number,
           assetsInRepair: r.in_repair as number,
+          assetsUnderRepair: r.under_repair as number,
+          assetsWaitingParts: r.waiting_parts as number,
+          assetsRetired: r.retired as number,
+          assetsDisposed: r.disposed as number,
           totalWarehouses: r.warehouses as number,
           branchCount: r.branches as number,
           lowStockCount: lowRows[0].low,
           outOfStockCount: lowRows[0].out,
           documentsThisMonth: r.documents as number,
+          monthStockInQty: r.in_qty as string,
+          monthStockOutQty: r.out_qty as string,
+          repairs,
           warrantyExpiring: r.expiring as number,
           asOf: new Date().toISOString(),
         };
       },
       { isolationLevel: 'REPEATABLE READ', maxRetries: 1 },
     );
+  }
+
+  private async repairKpis(client: Queryable, scope: ReportScope): Promise<RepairKpiDto> {
+    const p = new SqlParams();
+    const wh = warehouseCondition(scope, 'rr.warehouse_id', p);
+    const { rows } = await client.query<RepairKpiDto>(
+      `SELECT count(*)::int AS total,
+              count(*) FILTER (WHERE rr.status = 'REPAIR_REQUESTED')::int AS pending,
+              count(*) FILTER (WHERE rr.status = 'RECEIVED')::int AS received,
+              count(*) FILTER (WHERE rr.status = 'UNDER_REPAIR')::int AS "inProgress",
+              count(*) FILTER (WHERE rr.status = 'WAITING_PARTS')::int AS "waitingParts",
+              count(*) FILTER (WHERE rr.status = 'COMPLETED')::int AS completed,
+              count(*) FILTER (WHERE rr.status = 'CLOSED')::int AS closed,
+              count(*) FILTER (WHERE ${REPAIR_OVERDUE})::int AS overdue
+         FROM repair_requests rr WHERE true${and(wh)}`,
+      p.values,
+    );
+    return rows[0];
+  }
+
+  /** On-hand quantity per category or warehouse (largest first) for the stock distribution charts. */
+  async distribution(user: AuthUser, by: 'CATEGORY' | 'WAREHOUSE', limit: number, locale: Locale, warehouseId?: string): Promise<StockDistributionDto[]> {
+    const scope = resolveScope(user, warehouseId);
+    const p = new SqlParams();
+    const lim = p.add(limit);
+    const wh = warehouseCondition(scope, 'sb.warehouse_id', p);
+    const [join, alias] = by === 'CATEGORY' ? ['JOIN products pr ON pr.id = sb.product_id JOIN categories g ON g.id = pr.category_id', 'g'] : ['JOIN warehouses g ON g.id = sb.warehouse_id', 'g'];
+    const { rows } = await this.db.query<StockDistributionDto>(
+      `SELECT ${alias}.id, ${alias}.code::text AS code, ${localName(alias, locale)} AS name, count(DISTINCT sb.product_id)::int AS products,
+              trim_scale(sum(sb.quantity))::text AS quantity
+         FROM stock_balances sb ${join}
+        WHERE sb.quantity > 0${and(wh)}
+        GROUP BY ${alias}.id
+        ORDER BY sum(sb.quantity) DESC, ${alias}.code
+        LIMIT ${lim}`,
+      p.values,
+    );
+    return rows;
+  }
+
+  /** Repair dashboard (V3 §13.7): KPIs, average duration, requests per month and problem type, top assets, latest requests. */
+  async repairs(user: AuthUser, months: number, limit: number, locale: Locale, warehouseId?: string): Promise<RepairDashboardDto> {
+    const scope = resolveScope(user, warehouseId);
+    return this.db.withTransaction(
+      async (client) => {
+        const kpis = await this.repairKpis(client, scope);
+        // Each query collects its own parameters: scope (+ months / limit where it uses them).
+        const run = async <T extends QueryResultRow>(build: (p: SqlParams, wh: string) => string): Promise<T[]> => {
+          const p = new SqlParams();
+          const sql = build(p, and(warehouseCondition(scope, 'rr.warehouse_id', p)));
+          return (await client.query<T>(sql, p.values)).rows as T[];
+        };
+        const first = (p: SqlParams) => `(date_trunc('month', now() AT TIME ZONE ${BKK}) - make_interval(months => ${p.add(months)}::int - 1))`;
+        const month = (col: string) => `date_trunc('month', ${col} AT TIME ZONE ${BKK})::date`;
+        const [avg] = await run<{ hours: string | null }>(
+          (_p, wh) => `SELECT trim_scale(round(avg(extract(epoch FROM (rr.completed_at - rr.reported_at)) / 3600)::numeric, 1))::text AS hours
+                         FROM repair_requests rr WHERE rr.completed_at IS NOT NULL${wh}`,
+        );
+        const byMonth = await run<{ month: string; requested: number; completed: number }>(
+          (p, wh) => `WITH m AS (SELECT gs::date AS month FROM generate_series(${first(p)}, date_trunc('month', now() AT TIME ZONE ${BKK}), interval '1 month') gs)
+                      SELECT to_char(m.month, 'YYYY-MM') AS month,
+                             (SELECT count(*)::int FROM repair_requests rr WHERE ${month('rr.reported_at')} = m.month${wh}) AS requested,
+                             (SELECT count(*)::int FROM repair_requests rr WHERE ${month('rr.completed_at')} = m.month${wh}) AS completed
+                        FROM m ORDER BY m.month`,
+        );
+        const byProblemType = await run<{ problemType: string; count: number }>(
+          (p, wh) => `SELECT rr.problem_type::text AS "problemType", count(*)::int AS count
+                        FROM repair_requests rr
+                       WHERE rr.status <> 'CANCELLED' AND rr.reported_at >= (${first(p)} AT TIME ZONE ${BKK})${wh}
+                       GROUP BY rr.problem_type ORDER BY count(*) DESC, rr.problem_type`,
+        );
+        const topAssets = await run<{ assetId: string; assetCode: string; productName: string; count: number }>(
+          (p, wh) => `SELECT a.id AS "assetId", a.asset_code::text AS "assetCode", ${localName('p', locale)} AS "productName", x.count
+                        FROM (SELECT rr.asset_id, count(*)::int AS count FROM repair_requests rr
+                               WHERE rr.status <> 'CANCELLED'${wh} GROUP BY rr.asset_id) x
+                        JOIN assets a ON a.id = x.asset_id JOIN products p ON p.id = a.product_id
+                       ORDER BY x.count DESC, a.asset_code LIMIT ${p.add(limit)}`,
+        );
+        const recent = await run<{ id: string; repairNo: string; assetCode: string; productName: string; status: string; priority: string; reportedAt: Date; overdue: boolean }>(
+          (p, wh) => `SELECT rr.id, rr.repair_no::text AS "repairNo", a.asset_code::text AS "assetCode", ${localName('p', locale)} AS "productName",
+                             rr.status::text AS status, rr.priority::text AS priority, rr.reported_at AS "reportedAt", ${REPAIR_OVERDUE} AS overdue
+                        FROM repair_requests rr JOIN assets a ON a.id = rr.asset_id JOIN products p ON p.id = a.product_id
+                       WHERE true${wh}
+                       ORDER BY rr.reported_at DESC, rr.repair_no DESC LIMIT ${p.add(limit)}`,
+        );
+        return {
+          kpis,
+          avgRepairHours: avg?.hours ?? null,
+          byMonth,
+          byProblemType,
+          topAssets,
+          recent: recent.map((r) => ({ ...r, reportedAt: r.reportedAt.toISOString() })),
+        };
+      },
+      { isolationLevel: 'REPEATABLE READ', maxRetries: 1 },
+    );
+  }
+
+  /** Latest asset events (issue, return, transfer, repair, retirement, ...) of assets in scope. */
+  async assetActivities(user: AuthUser, limit: number, locale: Locale, warehouseId?: string): Promise<AssetActivityDto[]> {
+    const scope = resolveScope(user, warehouseId);
+    const p = new SqlParams();
+    const lim = p.add(limit);
+    const wh = warehouseCondition(scope, 'a.warehouse_id', p);
+    const { rows } = await this.db.query<AssetActivityDto & { occurredAt: Date }>(
+      `SELECT h.id, a.id AS "assetId", a.asset_code::text AS "assetCode", ${localName('p', locale)} AS "productName",
+              h.event_type::text AS "eventType", h.occurred_at AS "occurredAt", t.transaction_no::text AS "transactionNo",
+              ${localName('pb', locale, 'full_name_th', 'full_name')} AS "performedBy"
+         FROM asset_history h
+         JOIN assets a ON a.id = h.asset_id
+         JOIN products p ON p.id = a.product_id
+         LEFT JOIN stock_transactions t ON t.id = h.transaction_id
+         LEFT JOIN users pb ON pb.id = h.performed_by
+        WHERE a.voided_at IS NULL${and(wh)}
+        ORDER BY h.occurred_at DESC, h.id
+        LIMIT ${lim}`,
+      p.values,
+    );
+    return rows.map((r) => ({ ...r, occurredAt: r.occurredAt.toISOString() }));
   }
 
   /**
@@ -182,10 +326,11 @@ export class DashboardService {
     };
   }
 
-  async recent(user: AuthUser, limit: number, locale: Locale, warehouseId?: string): Promise<RecentActivityDto[]> {
+  async recent(user: AuthUser, limit: number, locale: Locale, warehouseId?: string, type?: string): Promise<RecentActivityDto[]> {
     const scope = resolveScope(user, warehouseId);
     const p = new SqlParams();
     const lim = p.add(limit);
+    const typeCond = type ? ` AND t.transaction_type = ${p.add(type)}::transaction_type` : '';
     let wh = '';
     if (scope.warehouses !== 'ALL') {
       const ids = p.add(scope.warehouses);
@@ -201,7 +346,7 @@ export class DashboardService {
          LEFT JOIN warehouses tw ON tw.id = t.to_warehouse_id
          LEFT JOIN users pb ON pb.id = t.posted_by
          LEFT JOIN users rq ON rq.id = t.requester_id
-        WHERE t.posted_at IS NOT NULL${wh}
+        WHERE t.posted_at IS NOT NULL${wh}${typeCond}
         ORDER BY t.posted_at DESC, t.transaction_no DESC
         LIMIT ${lim}`,
       p.values,

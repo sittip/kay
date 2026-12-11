@@ -142,7 +142,7 @@ describe('HTTP: transfers, returns, adjustments, reversals, stock counts', () =>
         await postDoc('transfers', STAFF_BKK, { fromWarehouseId: hq, toWarehouseId: hq, remarks: 'จัดชั้นใหม่', lines: [{ productId: mouse, fromLocationId: slots[0], toLocationId: slots[1], quantity: '4' }] }).then(status(201))
       ).body;
       expect(doc).toMatchObject({ type: 'TRANSFER', status: 'POSTED', warehouseId: hq, toWarehouseId: hq, totalQuantity: '4' });
-      expect(doc.transactionNo).toMatch(/^TRF-\d{6}-\d{5}$/);
+      expect(doc.transactionNo).toMatch(/^TRF-\d{4}-\d{6}$/);
       expect(doc.items[0]).toMatchObject({ fromLocationId: slots[0], toLocationId: slots[1], quantity: '4' });
       expect(await balance(mouse, slots[0])).toEqual({ q: '16' });
       expect(await balance(mouse, slots[1])).toEqual({ q: '4' });

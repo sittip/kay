@@ -1,6 +1,6 @@
 // File: frontend/src/pages/reports/report-utils.test.ts
 import { describe, expect, it } from 'vitest';
-import { cellText, cleanFilters, codeLabelKey, exportRoute, fileSize, isNumericType } from './report-utils';
+import { cellText, cleanFilters, codeLabelKey, exportRoute, fileSize, isNumericType, nextSort } from './report-utils';
 
 const limits = { syncRows: 5000, pdfRows: 10000, xlsxRows: 200000 };
 const labels: Record<string, string> = { 'assetStatus.ASSIGNED': 'มอบให้พนักงาน', 'docType.STOCK_IN': 'รับเข้า' };
@@ -45,9 +45,30 @@ describe('cellText', () => {
     expect(cellText('sku', 'code', 'SKU-1', 'th', label)).toBe('SKU-1');
   });
 
+  it('reads codes by report where the same column means different things', () => {
+    expect(codeLabelKey('status', 'COMPLETED', 'repair-requests')).toBe('repairStatus.COMPLETED');
+    expect(codeLabelKey('status', 'POSTED', 'stock-counts')).toBe('countStatus.POSTED');
+    expect(codeLabelKey('status', 'RETIRED', 'asset-disposals')).toBe('assetStatus.RETIRED');
+    expect(codeLabelKey('asset_status', 'IN_STOCK', 'frequent-repairs')).toBe('assetStatus.IN_STOCK');
+    expect(codeLabelKey('state', 'OVERDUE', 'asset-assignments')).toBe('reports.assignmentState.OVERDUE');
+    expect(codeLabelKey('state', 'FULL', 'slots')).toBe('reports.slotState.FULL');
+    expect(codeLabelKey('overdue', 'OVERDUE', 'repair-requests')).toBe('dashboard.kpi.overdue');
+    expect(codeLabelKey('priority', 'URGENT')).toBe('repairPriority.URGENT');
+    expect(codeLabelKey('reason_code', 'OTHER')).toBe('adjustReason.OTHER');
+  });
+
   it('shows empty cells as blank', () => {
     expect(cellText('qty', 'qty', null, 'th', label)).toBe('');
     expect(cellText('note', 'text', '', 'th', label)).toBe('');
+  });
+});
+
+describe('nextSort', () => {
+  it('cycles ascending, descending, default', () => {
+    expect(nextSort(undefined, 'qty')).toBe('qty');
+    expect(nextSort('qty', 'qty')).toBe('-qty');
+    expect(nextSort('-qty', 'qty')).toBeUndefined();
+    expect(nextSort('-qty', 'sku')).toBe('sku');
   });
 });
 

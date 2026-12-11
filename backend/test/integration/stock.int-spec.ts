@@ -123,7 +123,7 @@ describe('HTTP: stock engine (stock-in / stock-out)', () => {
         lineCount: 2,
         warnings: [],
       });
-      expect(first.body.transactionNo).toMatch(new RegExp(`^RCV-${today.slice(0, 4)}${today.slice(5, 7)}-\\d{5}$`));
+      expect(first.body.transactionNo).toMatch(new RegExp(`^IN-${today.slice(0, 4)}-\\d{6}$`));
       expect(first.body.items.map((i: Body) => [i.lineNo, i.sku, i.quantity, i.toLocationId])).toEqual([
         [1, 'ACC-MOUSE-USB', '10', slots[0]],
         [2, 'SP-LAN-C6', '12.5', slots[0]],
@@ -261,7 +261,7 @@ describe('HTTP: stock engine (stock-in / stock-out)', () => {
         ],
       }).then(status(201));
       expect(res.body).toMatchObject({ type: 'STOCK_OUT', requesterId: employee.id, departmentId: employee.department_id, purpose: 'New hire kit' });
-      expect(res.body.transactionNo).toMatch(/^ISS-\d{6}-\d{5}$/);
+      expect(res.body.transactionNo).toMatch(/^OUT-\d{4}-\d{6}$/);
       expect(res.body.items[0]).toMatchObject({ quantity: '2', fromLocationId: slots[5] });
       expect(res.body.items[1]).toMatchObject({ assetId: asset.id, assetCode: asset.asset_code, quantity: '1', expectedReturnAt: '2030-01-31' });
       expect(await balance(mouse, slots[5])).toEqual({ q: '2' });

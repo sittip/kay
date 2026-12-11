@@ -43,16 +43,16 @@ describe('Seed data', () => {
   it('seeds master data, opening stock and issues on an empty database', async () => {
     const result = await seed();
     expect(result.postedDocuments).toEqual([
-      'RCV-202610-00001',
-      'RCV-202610-00002',
-      'RCV-202611-00001',
-      'RCV-202611-00002',
-      'RCV-202611-00003',
-      'RCV-202611-00004',
-      'RCV-202611-00005',
-      'ISS-202612-00001',
-      'ISS-202612-00002',
-      'ISS-202612-00003',
+      'IN-2026-000001',
+      'IN-2026-000002',
+      'IN-2026-000003',
+      'IN-2026-000004',
+      'IN-2026-000005',
+      'IN-2026-000006',
+      'IN-2026-000007',
+      'OUT-2026-000001',
+      'OUT-2026-000002',
+      'OUT-2026-000003',
     ]);
     expect(await counts()).toEqual({
       roles: '7',
@@ -139,7 +139,7 @@ describe('Seed data', () => {
     for (const r of rows) {
       expect(r.total_quantity).toBe(r.ledger_quantity);
     }
-    expect(rows[0]).toMatchObject({ transaction_no: 'ISS-202612-00001', total_quantity: '31.5000' });
+    expect(rows[0]).toMatchObject({ transaction_no: 'OUT-2026-000001', total_quantity: '31.5000' });
   });
 
   it('does not overwrite system settings changed by an administrator', async () => {

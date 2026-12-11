@@ -145,7 +145,7 @@ describe('HTTP: asset management', () => {
       });
       expect(detail.body.assetCode).toMatch(/^AST-\d{6}$/);
       expect(detail.body.qrCode).toBe(`AST:${detail.body.assetCode}`);
-      expect(detail.body.receiptTransactionNo).toMatch(/^RCV-/);
+      expect(detail.body.receiptTransactionNo).toMatch(/^IN-/);
       expect(detail.body.warrantyDaysLeft).toBeGreaterThan(1000);
 
       for (const code of [detail.body.qrCode, detail.body.assetCode, detail.body.serialNumber, detail.body.serialNumber.toLowerCase()]) {
@@ -210,7 +210,7 @@ describe('HTTP: asset management', () => {
       const assignments = await http().get(`/api/v1/assets/${held}/assignments`).set(await as(ADMIN)).then(status(200));
       expect(assignments.body).toHaveLength(1);
       expect(assignments.body[0]).toMatchObject({ assigneeId: somchai, conditionOnIssue: 'NEW' });
-      expect(assignments.body[0].issueTransactionNo).toMatch(/^ISS-/);
+      expect(assignments.body[0].issueTransactionNo).toMatch(/^OUT-/);
     });
   });
 
@@ -262,7 +262,7 @@ describe('HTTP: asset management', () => {
       const qtyBefore = await balanceQty();
       const key = randomUUID();
       const res = await retire(a, { code: 'UNREPAIRABLE', reason: 'เมนบอร์ดเสีย ซ่อมไม่คุ้ม', note: 'รอจำหน่าย' }, INV_ADMIN, key).then(status(201));
-      expect(res.body.transactionNo).toMatch(/^ADJ-\d{6}-\d{5}$/);
+      expect(res.body.transactionNo).toMatch(/^ADJ-\d{4}-\d{6}$/);
       expect(res.body.asset).toMatchObject({
         status: 'RETIRED',
         locationId: null,
@@ -316,7 +316,7 @@ describe('HTTP: asset management', () => {
       const key = randomUUID();
 
       const res = await dispose(a, { method: 'SOLD', reason: 'ขายซาก' }, INV_ADMIN, key).then(status(201));
-      expect(res.body.transactionNo).toMatch(/^ADJ-\d{6}-\d{5}$/);
+      expect(res.body.transactionNo).toMatch(/^ADJ-\d{4}-\d{6}$/);
       expect(res.body.asset).toMatchObject({
         id: a,
         status: 'DISPOSED',

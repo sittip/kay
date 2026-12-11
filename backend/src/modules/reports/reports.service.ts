@@ -50,6 +50,12 @@ const FILTER_LABELS: Record<string, { th: string; en: string }> = {
   asOfDate: { th: 'ณ วันที่', en: 'As of' },
   search: { th: 'ค้นหา', en: 'Search' },
   outstandingOnly: { th: 'เฉพาะที่ยังค้างคืน', en: 'Outstanding only' },
+  countStatus: { th: 'สถานะใบนับ', en: 'Count status' },
+  repairStatus: { th: 'สถานะงานซ่อม', en: 'Repair status' },
+  priority: { th: 'ความเร่งด่วน', en: 'Priority' },
+  problemType: { th: 'ประเภทปัญหา', en: 'Problem type' },
+  technicianId: { th: 'ช่าง', en: 'Technician' },
+  activeOnly: { th: 'เฉพาะงานที่ยังไม่ปิด', en: 'Active only' },
 };
 
 /** Lookup of the display text of id filters. */
@@ -58,6 +64,7 @@ const ID_LOOKUPS: Record<string, { table: string; code: string; name: (locale: L
   productId: { table: 'products', code: 'sku::text', name: (l) => (l === 'th' ? 'COALESCE(name_th, name)' : 'name') },
   categoryId: { table: 'categories', code: 'code::text', name: (l) => (l === 'th' ? 'COALESCE(name_th, name)' : 'name') },
   supplierId: { table: 'suppliers', code: 'code::text', name: () => 'name' },
+  technicianId: { table: 'users', code: `COALESCE(employee_code::text, '')`, name: (l) => (l === 'th' ? 'COALESCE(full_name_th, full_name)' : 'full_name') },
   employeeId: { table: 'users', code: `COALESCE(employee_code::text, '')`, name: (l) => (l === 'th' ? 'COALESCE(full_name_th, full_name)' : 'full_name') },
   departmentId: { table: 'departments', code: 'code::text', name: (l) => (l === 'th' ? 'COALESCE(name_th, name)' : 'name') },
 };
@@ -68,9 +75,14 @@ export function bangkokToday(now = new Date()): string {
   return BANGKOK_DAY.format(now);
 }
 
-/** Keeps only the filters the report declares, without empty values. */
+/**
+ * Keeps only the filters the report declares, without empty values, and the sort when it names one of the
+ * report's columns ("key" ascending, "-key" descending).
+ */
 export function pickFilters(definition: ReportDefinition, source: ReportFilters): ReportFilters {
   const out: Record<string, unknown> = {};
+  const sort = typeof source.sort === 'string' ? source.sort.trim() : '';
+  if (sort && definition.columns(source).some((c) => c.key === sort.replace(/^-/, ''))) out.sort = sort;
   for (const key of definition.filters) {
     const value = (source as Record<string, unknown>)[key];
     if (value === undefined || value === null || value === '' || value === false) continue;
@@ -78,6 +90,13 @@ export function pickFilters(definition: ReportDefinition, source: ReportFilters)
   }
   if (out.search === '') delete out.search;
   return out as ReportFilters;
+}
+
+/** The requested column sort first (validated by pickFilters), then the report's deterministic order. */
+export function orderBy(defaultOrder: string, filters: ReportFilters): string {
+  if (!filters.sort || !/^-?[a-z][a-z0-9_]*$/.test(filters.sort)) return defaultOrder;
+  const desc = filters.sort.startsWith('-');
+  return `r.${filters.sort.replace(/^-/, '')} ${desc ? 'DESC NULLS LAST' : 'ASC NULLS FIRST'}, ${defaultOrder}`;
 }
 
 @Injectable()
@@ -96,12 +115,17 @@ export class ReportsService {
   }
 
   catalogue(user: AuthUser, locale: Locale): ReportCatalogueDto {
-    const keys = hasPermission(user, 'report.read') ? REPORT_KEYS : hasPermission(user, 'stock.out.self') ? (['employee-issues'] as const) : [];
+    const keys = hasPermission(user, 'report.read')
+      ? REPORT_KEYS.filter((key) => !REPORTS[key].requires || hasPermission(user, REPORTS[key].requires!))
+      : hasPermission(user, 'stock.out.self')
+        ? (['employee-issues'] as const)
+        : [];
     return {
       reports: keys.map((key) => {
         const def = REPORTS[key];
         return {
           key,
+          group: def.group,
           title: locale === 'th' ? def.th : def.en,
           description: locale === 'th' ? def.descriptionTh : def.descriptionEn,
           filters: [...def.filters],
@@ -116,7 +140,11 @@ export class ReportsService {
   /** Definition + scope of a request; employees without report.read may only see their own issues. */
   access(user: AuthUser, key: string, warehouseId?: string): { def: ReportDefinition; scope: ReportScope } {
     if (!isReportKey(key)) throw new AppException('NOT_FOUND', { details: { report: key } });
-    if (hasPermission(user, 'report.read')) return { def: REPORTS[key], scope: resolveScope(user, warehouseId) };
+    if (hasPermission(user, 'report.read')) {
+      const def = REPORTS[key];
+      if (def.requires && !hasPermission(user, def.requires)) throw new AppException('FORBIDDEN', { details: { required: def.requires } });
+      return { def, scope: resolveScope(user, warehouseId) };
+    }
     if (key === 'employee-issues' && hasPermission(user, 'stock.out.self')) {
       return { def: REPORTS[key], scope: resolveScope(user, warehouseId, true) };
     }
@@ -140,7 +168,7 @@ export class ReportsService {
         const { total, totals } = await this.countAndTotals(client, sql, columns);
         const params = [...sql.params, query.pageSize, (query.page - 1) * query.pageSize];
         const { rows } = await client.query<ReportRow>(
-          `SELECT * FROM (${sql.sql}) r ORDER BY ${sql.orderBy} LIMIT $${params.length - 1} OFFSET $${params.length}`,
+          `SELECT * FROM (${sql.sql}) r ORDER BY ${orderBy(sql.orderBy, filters)} LIMIT $${params.length - 1} OFFSET $${params.length}`,
           params,
         );
         const page = toPage(rows.map((r) => this.project(r, columns)), total, query);
@@ -190,7 +218,7 @@ export class ReportsService {
         const sql = await this.build(client, def, scope, filters, locale);
         const columns = def.columns(filters);
         const params = [...sql.params, maxRows + 1];
-        const { rows } = await client.query<ReportRow>(`SELECT * FROM (${sql.sql}) r ORDER BY ${sql.orderBy} LIMIT $${params.length}`, params);
+        const { rows } = await client.query<ReportRow>(`SELECT * FROM (${sql.sql}) r ORDER BY ${orderBy(sql.orderBy, filters)} LIMIT $${params.length}`, params);
         if (rows.length > maxRows) {
           const { total } = await this.countAndTotals(client, sql, []);
           throw new AppException('REPORT_TOO_LARGE', { params: { count: total, limit: maxRows }, details: { count: total, limit: maxRows, format } });
