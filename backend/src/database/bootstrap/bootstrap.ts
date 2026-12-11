@@ -1,6 +1,6 @@
 // File: backend/src/database/bootstrap/bootstrap.ts
 // System data required in EVERY environment (production included). Idempotent.
-//   * the 5 system roles (inserted once; existing roles keep administrator customisations,
+//   * the 7 system roles (inserted once; existing roles keep administrator customisations,
 //     except SUPER_ADMIN which always holds the full permission catalogue — lock-out protection)
 //   * default system settings (inserted once; never overwritten)
 //   * optionally the first Super Admin (only while no active Super Admin exists)

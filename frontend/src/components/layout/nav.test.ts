@@ -1,6 +1,6 @@
 // File: frontend/src/components/layout/nav.test.ts
 import { describe, expect, it } from 'vitest';
-import { activeNav, COMING_SOON, visibleNav } from './nav';
+import { activeNav, COMING_SOON, NAV, visibleNav } from './nav';
 
 const canWith = (permissions: string[]) => (...required: string[]) => required.length === 0 || required.some((p) => permissions.includes(p));
 const paths = (permissions: string[]) => visibleNav(canWith(permissions)).flatMap((s) => s.items.map((i) => i.to));
@@ -16,6 +16,21 @@ describe('sidebar navigation', () => {
       '/assets',
       '/reports',
     ]);
+  });
+
+  it('has exactly the 6 V3 main menus and no Warehouse & Location main menu', () => {
+    expect(NAV.map((s) => s.key)).toEqual(['dashboard', 'inventory', 'assets', 'repairs', 'reports', 'settings']);
+    expect(NAV.map((s) => s.label)).not.toContain('nav.warehouses');
+    // The warehouse pages still exist, under Users & settings.
+    expect(NAV.find((s) => s.key === 'settings')?.items.map((i) => i.to)).toContain('/warehouses');
+    for (const s of NAV.filter((x) => x.single)) expect(s.items).toHaveLength(1);
+  });
+
+  it('shows asset officers the asset pages and the asset issue / return / transfer documents', () => {
+    const officer = paths(['product.read', 'inventory.read', 'warehouse.read', 'asset.read', 'asset.issue']);
+    expect(officer).toEqual(expect.arrayContaining(['/assets', '/repairs', '/stock-out', '/transfers', '/returns', '/stock-transactions', '/warehouses']));
+    expect(officer).not.toContain('/stock-in');
+    expect(officer).not.toContain('/adjustments');
   });
 
   it('shows reports to report readers and to employees (their own issue history)', () => {
@@ -50,7 +65,7 @@ describe('sidebar navigation', () => {
     const staff = paths(['inventory.read', 'stock.transfer.create', 'stock.return.create', 'stock.count.manage']);
     expect(staff).toEqual(expect.arrayContaining(['/transfers', '/returns', '/stock-counts', '/stock-transactions']));
     expect(staff).not.toContain('/adjustments');
-    expect(paths(['stock.adjust.create'])).toEqual(['/', '/stock-transactions', '/adjustments']);
+    expect(paths(['stock.adjust.create'])).toEqual(['/', '/adjustments', '/stock-transactions']);
     expect(paths(['stock.reverse'])).toEqual(['/', '/stock-transactions']);
   });
 
@@ -67,7 +82,7 @@ describe('activeNav (header breadcrumb)', () => {
   it('matches nested routes to their sidebar entry and section', () => {
     const hit = activeNav('/products/123/edit');
     expect(hit?.item.to).toBe('/products');
-    expect(hit?.section?.label).toBe('nav.section.inventory');
+    expect(hit?.section?.key).toBe('inventory');
   });
   it('matches the dashboard only at the root', () => {
     expect(activeNav('/')?.item.to).toBe('/');

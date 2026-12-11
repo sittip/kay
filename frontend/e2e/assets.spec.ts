@@ -2,6 +2,7 @@
 // document, asset QR labels, and the employee's view of their own assets — real API and database.
 import { expect, type Page, test } from '@playwright/test';
 import { E2E } from './config';
+import { goTo, menuLink } from './nav';
 import { mockSupabaseAuth } from './supabase-mock';
 
 async function login(page: Page, email: string) {
@@ -14,7 +15,7 @@ async function login(page: Page, email: string) {
 }
 
 async function openAsset(page: Page, serial: string) {
-  await page.getByRole('link', { name: 'ทรัพย์สิน', exact: true }).click();
+  await goTo(page, 'จัดการครุภัณฑ์');
   await expect(page.getByRole('heading', { name: 'ทรัพย์สิน', exact: true })).toBeVisible();
   await page.getByRole('textbox', { name: 'ค้นหา' }).fill(serial);
   const table = page.getByRole('table', { name: 'ทรัพย์สิน' });
@@ -87,9 +88,9 @@ test('asset lifecycle: repair, broken, dispose with an adjustment document, QR l
 
 test('employee sees only the assets they hold', async ({ page }) => {
   await login(page, 'somchai@example.com');
-  await page.getByRole('link', { name: 'ทรัพย์สิน', exact: true }).click();
+  await goTo(page, 'จัดการครุภัณฑ์');
   await expect(page.getByText('ทรัพย์สินที่คุณถือครองอยู่')).toBeVisible();
-  await expect(page.getByRole('link', { name: 'งานซ่อม' })).toHaveCount(0);
+  await expect(await menuLink(page, 'งานแจ้งซ่อม')).toHaveCount(0);
   const rows = page.getByRole('table', { name: 'ทรัพย์สิน' }).getByRole('row');
   await expect(rows.filter({ hasText: 'DL5440-0001' })).toHaveCount(1);
   await expect(rows.filter({ hasText: 'P2425H-0001' })).toHaveCount(1);
@@ -103,7 +104,7 @@ test('employee sees only the assets they hold', async ({ page }) => {
 
 test('scanning: an asset QR or serial number opens the asset', async ({ page }) => {
   await login(page, 'staff.bkk@example.com');
-  await page.getByRole('link', { name: 'ทรัพย์สิน', exact: true }).click();
+  await goTo(page, 'จัดการครุภัณฑ์');
   await page.getByRole('button', { name: 'สแกน' }).click();
   const dialog = page.getByRole('dialog');
   await dialog.getByLabel('หรือพิมพ์ / ใช้เครื่องสแกน').fill('LNT14-0002');

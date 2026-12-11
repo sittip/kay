@@ -3,6 +3,7 @@
 // posted count adjustment — against the real API and database.
 import { expect, type Locator, type Page, test } from '@playwright/test';
 import { E2E } from './config';
+import { goTo } from './nav';
 import { mockSupabaseAuth } from './supabase-mock';
 
 async function login(page: Page, email: string) {
@@ -31,7 +32,7 @@ async function pickProduct(page: Page, line: Locator, lineNo: number, sku: strin
 
 test('transfer between warehouses, then reversed once by an administrator', async ({ page, browser }) => {
   await login(page, 'staff.bkk@example.com');
-  await page.getByRole('link', { name: 'โอนย้าย', exact: true }).click();
+  await goTo(page, 'โอนย้าย');
   await expect(page.getByRole('heading', { name: 'โอนย้ายสินค้า' })).toBeVisible();
 
   await choose(page.getByLabel('คลังต้นทาง'), /^WH-BKK-HQ/);
@@ -76,7 +77,7 @@ test('transfer between warehouses, then reversed once by an administrator', asyn
 
 test('return of issued goods: more than is out is refused on the line', async ({ page }) => {
   await login(page, 'staff.bkk@example.com');
-  await page.getByRole('link', { name: 'รับคืน', exact: true }).click();
+  await goTo(page, 'รับคืน');
   await expect(page.getByRole('heading', { name: 'รับคืนสินค้า' })).toBeVisible();
 
   await page.getByLabel(/^ค้นหาเลขที่ใบเบิก/).fill('SP-RJ45-C6');
@@ -100,7 +101,7 @@ test('return of issued goods: more than is out is refused on the line', async ({
   await expect(page.getByText('สภาพ: ดี')).toBeVisible();
 
   // Only one unit is still out now.
-  await page.getByRole('link', { name: 'รับคืน', exact: true }).click();
+  await goTo(page, 'รับคืน');
   await page.getByLabel(/^ค้นหาเลขที่ใบเบิก/).fill('SP-RJ45-C6');
   await expect(page.locator('[data-testid^="returnable-"]').filter({ hasText: 'SP-RJ45-C6' }).getByRole('cell').nth(4)).toHaveText(/^1\s/);
 });
@@ -109,7 +110,7 @@ test('branch staff adjust a slot, then count it blind and post the variance', as
   await login(page, 'staff.cnx@example.com');
 
   // Adjustment: 40 -> 38 reams of paper.
-  await page.getByRole('link', { name: 'ปรับปรุงยอด', exact: true }).click();
+  await goTo(page, 'ปรับปรุงยอด');
   await expect(page.getByRole('heading', { name: 'ปรับปรุงยอดสินค้า' })).toBeVisible();
   const line = page.getByTestId('line-0');
   await pickProduct(page, line, 1, 'OS-PAPER-A4');
@@ -124,7 +125,7 @@ test('branch staff adjust a slot, then count it blind and post the variance', as
   await expect(page.getByRole('table').getByText('สูญหาย · 40 → 38')).toBeVisible();
 
   // Blind count of shelf A-01-01.
-  await page.getByRole('link', { name: 'ตรวจนับ', exact: true }).click();
+  await goTo(page, 'ตรวจนับ');
   await page.getByRole('button', { name: 'สร้างใบตรวจนับ' }).click();
   const dialog = page.getByRole('dialog');
   await choose(dialog.getByLabel('ขอบเขต'), /^\s*A-01-01(?!-)/);

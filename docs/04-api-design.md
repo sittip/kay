@@ -63,7 +63,7 @@ GET /api/v1/products?page=1&pageSize=20&sort=name:asc,createdAt:desc
 | 400 | `MALFORMED_REQUEST`, `EMAIL_REQUIRED` | JSON เสีย / ส่งคำเชิญโดยไม่มีอีเมล |
 | 401 | `UNAUTHENTICATED`, `TOKEN_EXPIRED` | token ไม่มี/ไม่ถูกต้อง/หมดอายุ |
 | 403 | `USER_NOT_PROVISIONED`, `USER_INACTIVE` | ล็อกอิน Supabase ได้แต่ไม่มี/ถูกปิดใน IAMS |
-| 403 | `FORBIDDEN` / `WAREHOUSE_ACCESS_DENIED` | role / คลังไม่มีสิทธิ์ |
+| 403 | `FORBIDDEN` / `WAREHOUSE_ACCESS_DENIED` | role / คลังไม่มีสิทธิ์; `FORBIDDEN` + `details: { reason: 'ASSET_ONLY', lines: [i…] }` = ผู้มีแค่ `asset.issue` ส่งบรรทัดที่ไม่ใช่ครุภัณฑ์รายชิ้น (V3-B) |
 | 404 | `NOT_FOUND`, `ROUTE_NOT_FOUND` | |
 | 409 | `DUPLICATE_EMAIL`, `DUPLICATE_EMPLOYEE_CODE`, `CANNOT_MODIFY_SELF`, `LAST_SUPER_ADMIN`, `EMAIL_LINKED`, `ALREADY_LINKED`, `SUPER_ADMIN_PERMISSIONS_LOCKED`, `SYSTEM_ROLE_NAME_LOCKED` | กฎผู้ใช้/บทบาท (Phase 3) |
 | 409 | `INSUFFICIENT_STOCK`, `ASSET_NOT_AVAILABLE`, `DUPLICATE_SERIAL`, `DUPLICATE_CODE`, `ALREADY_REVERSED`, `COUNT_IN_PROGRESS`, `LOCATION_CAPACITY_EXCEEDED`, `LOCATION_HAS_STOCK` | กฎธุรกิจ / unique |

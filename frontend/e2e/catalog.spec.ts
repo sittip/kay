@@ -2,6 +2,7 @@
 import { expect, type Page, test } from '@playwright/test';
 import { createRequire } from 'node:module';
 import { E2E } from './config';
+import { goTo, menuLink } from './nav';
 import { mockSupabaseAuth } from './supabase-mock';
 
 async function login(page: Page, email: string) {
@@ -29,7 +30,7 @@ function xlsxFile(rows: (string | number | null)[][]) {
 
 test('master data: units, category tree and duplicate codes', async ({ page }) => {
   await login(page, 'inventory.admin@example.com');
-  await page.getByRole('link', { name: 'ข้อมูลหลัก' }).click();
+  await goTo(page, 'ข้อมูลหลัก');
   await expect(page.getByRole('heading', { name: 'ข้อมูลหลัก' })).toBeVisible();
 
   // Category tree: roots expanded, children indented under them.
@@ -91,7 +92,7 @@ test('master data: units, category tree and duplicate codes', async ({ page }) =
 
 test('products: create, validate, view, edit and deactivate', async ({ page }) => {
   await login(page, 'inventory.admin@example.com');
-  await page.getByRole('link', { name: 'สินค้า', exact: true }).click();
+  await goTo(page, 'สินค้า');
   await expect(page.getByRole('heading', { name: 'สินค้า', exact: true })).toBeVisible();
   await page.getByRole('link', { name: 'เพิ่มสินค้า' }).click();
 
@@ -207,8 +208,8 @@ test('products: Excel import validates the whole file, then commits it', async (
 
 test('an employee can browse products but not manage them or see master data', async ({ page }) => {
   await login(page, 'somchai@example.com');
-  await expect(page.getByRole('link', { name: 'ข้อมูลหลัก' })).toHaveCount(0);
-  await page.getByRole('link', { name: 'สินค้า', exact: true }).click();
+  await expect(await menuLink(page, 'ข้อมูลหลัก')).toHaveCount(0);
+  await goTo(page, 'สินค้า');
   await expect(page.getByRole('heading', { name: 'สินค้า', exact: true })).toBeVisible();
   await expect(page.getByRole('link', { name: 'เพิ่มสินค้า' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'นำเข้า Excel' })).toHaveCount(0);

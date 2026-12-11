@@ -9,7 +9,7 @@ import { UuidParam } from '../../common/pipes/uuid-param';
 import { PermissionInfoDto, RoleDto, UpdateRoleDto } from './dto/role.dto';
 import { RolesService } from './roles.service';
 
-/** The 5 roles are system data (bootstrap); they can be edited but not created or deleted. */
+/** The 7 roles are system data (bootstrap); they can be edited but not created or deleted. */
 @ApiTags('Roles')
 @ApiBearerAuth()
 @ApiForbiddenResponse({ type: ApiErrorDto })

@@ -61,7 +61,7 @@ export function App() {
         <Route
           path="stock-transactions/:id/print"
           element={
-            <RequirePermission any={['inventory.read', 'stock.in.create', 'stock.out.create', 'stock.out.self']}>
+            <RequirePermission any={DOCUMENT_READERS}>
               <StockDocumentPrintPage />
             </RequirePermission>
           }
@@ -136,7 +136,7 @@ export function App() {
           <Route
             path="stock-out"
             element={
-              <RequirePermission any={['stock.out.create', 'stock.out.self']}>
+              <RequirePermission any={['stock.out.create', 'stock.out.self', 'asset.issue']}>
                 <StockOutPage />
               </RequirePermission>
             }
@@ -160,7 +160,7 @@ export function App() {
           <Route
             path="transfers"
             element={
-              <RequirePermission any={['stock.transfer.create']}>
+              <RequirePermission any={['stock.transfer.create', 'asset.issue']}>
                 <TransferPage />
               </RequirePermission>
             }
@@ -168,7 +168,7 @@ export function App() {
           <Route
             path="returns"
             element={
-              <RequirePermission any={['stock.return.create']}>
+              <RequirePermission any={['stock.return.create', 'asset.issue']}>
                 <ReturnPage />
               </RequirePermission>
             }

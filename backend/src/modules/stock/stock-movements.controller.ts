@@ -57,7 +57,7 @@ export class TransfersController {
   constructor(private readonly movements: StockMovementsService) {}
 
   @Post()
-  @RequirePermissions('stock.transfer.create')
+  @RequireAnyPermission('stock.transfer.create', 'asset.issue')
   @ApiOperation({
     summary: 'Move stock slot -> slot or warehouse -> warehouse (posted immediately, all or nothing)',
     description:
@@ -87,7 +87,7 @@ export class ReturnsController {
   constructor(private readonly movements: StockMovementsService) {}
 
   @Get('returnable')
-  @RequirePermissions('stock.return.create')
+  @RequireAnyPermission('stock.return.create', 'asset.issue')
   @ApiOperation({ summary: 'Issued lines not fully returned yet (of the issue warehouses I can view; at most 200)' })
   @ApiOkResponse({ type: ReturnableItemDto, isArray: true })
   returnable(@CurrentUser() user: AuthUser, @Query() query: ReturnableQueryDto): Promise<ReturnableItemDto[]> {
@@ -95,7 +95,7 @@ export class ReturnsController {
   }
 
   @Post()
-  @RequirePermissions('stock.return.create')
+  @RequireAnyPermission('stock.return.create', 'asset.issue')
   @ApiOperation({
     summary: 'Receive issued goods back (posted immediately)',
     description:

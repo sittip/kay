@@ -82,7 +82,8 @@ export interface DisposeOutcome {
 
 type Access = 'manage' | 'repair' | 'dispose';
 
-const ACCESS_LEVEL = { manage: 'operate', repair: 'operate', dispose: 'adjust' } as const;
+// Repairs move no stock: view access to the warehouse is enough (technicians work across warehouses).
+const ACCESS_LEVEL = { manage: 'operate', repair: 'view', dispose: 'adjust' } as const;
 
 @Injectable()
 export class AssetLifecycleService {

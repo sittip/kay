@@ -98,7 +98,7 @@ export class StockOutController {
   constructor(private readonly documents: StockDocumentsService) {}
 
   @Post()
-  @RequireAnyPermission('stock.out.create', 'stock.out.self')
+  @RequireAnyPermission('stock.out.create', 'stock.out.self', 'asset.issue')
   @ApiOperation({
     summary: 'Issue goods to an employee (posted immediately)',
     description:
@@ -120,7 +120,7 @@ export class StockOutController {
   }
 
   @Get('requesters')
-  @RequirePermissions('stock.out.create')
+  @RequireAnyPermission('stock.out.create', 'asset.issue')
   @ApiOperation({ summary: 'Active employees to issue to (requester picker; at most 20 matches)' })
   @ApiOkResponse({ type: RequesterDto, isArray: true })
   requesters(@Query() query: RequesterQueryDto): Promise<RequesterDto[]> {
@@ -138,6 +138,7 @@ const DOCUMENT_READERS = [
   'stock.adjust.create',
   'stock.reverse',
   'stock.count.post',
+  'asset.issue',
 ] as const;
 
 @ApiTags('Stock Documents')

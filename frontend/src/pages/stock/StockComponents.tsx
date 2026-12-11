@@ -39,17 +39,28 @@ export const toProductLite = (p: ProductLike): ProductLite => ({
   allowDecimal: p.unit.allowDecimal,
 });
 
-/** Search by SKU / name / barcode, or scan a barcode. */
+/**
+ * V3 Asset Officer: holds asset.issue but not the general stock permission, so the document may
+ * carry serialized assets only (the API refuses quantity lines with FORBIDDEN / ASSET_ONLY).
+ */
+export function useAssetOnly(stockPermission: string): boolean {
+  const { can } = useAuth();
+  return !can(stockPermission) && can('asset.issue');
+}
+
+/** Search by SKU / name / barcode, or scan a barcode. `serializedOnly` hides quantity products. */
 export function ProductPicker({
   value,
   onChange,
   invalid,
   label,
+  serializedOnly = false,
 }: {
   value: ProductLite | null;
   onChange: (p: ProductLite | null) => void;
   invalid?: boolean;
   label: string;
+  serializedOnly?: boolean;
 }) {
   const { t, pick } = useI18n();
   const listId = useId();
@@ -63,7 +74,14 @@ export function ProductPicker({
     const handle = setTimeout(() => setSearch(text.trim()), 250);
     return () => clearTimeout(handle);
   }, [text]);
-  const results = useProducts({ search: search || undefined, isActive: true, page: 1, pageSize: 8, sort: 'sku:asc' });
+  const results = useProducts({
+    search: search || undefined,
+    isActive: true,
+    ...(serializedOnly ? { trackingType: 'SERIALIZED' as const } : {}),
+    page: 1,
+    pageSize: 8,
+    sort: 'sku:asc',
+  });
 
   const onScan = async (raw: string) => {
     const scan = parseScan(raw);
@@ -72,6 +90,7 @@ export function ProductPicker({
     try {
       const product = await lookupProduct(scan.code);
       if (!product.isActive) toast.error(t('stock.productInactive', { sku: product.sku }));
+      else if (serializedOnly && product.trackingType !== 'SERIALIZED') toast.error(t('stock.assetOnlyProduct', { sku: product.sku }));
       else {
         onChange(toProductLite(product));
         setScanning(false);

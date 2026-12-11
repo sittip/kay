@@ -22,10 +22,30 @@ describe('role permission matrix', () => {
     }
   });
 
-  it('restricts reversal, disposal and reading the user directory to administrators', () => {
-    for (const p of ['stock.reverse', 'asset.dispose', 'user.read']) {
+  it('restricts reversal and reading the user directory to administrators', () => {
+    for (const p of ['stock.reverse', 'user.read']) {
       expect(ROLE_CODES.filter((r) => has(r, p))).toEqual(['SUPER_ADMIN', 'INVENTORY_ADMIN']);
     }
+  });
+
+  it('defines the 7 V3 roles', () => {
+    expect([...ROLE_CODES]).toEqual(['SUPER_ADMIN', 'INVENTORY_ADMIN', 'WAREHOUSE_STAFF', 'ASSET_OFFICER', 'TECHNICIAN', 'EMPLOYEE', 'VIEWER']);
+  });
+
+  it('lets asset officers run the asset register, move assets only and dispose them', () => {
+    expect(ROLE_CODES.filter((r) => has(r, 'asset.dispose'))).toEqual(['SUPER_ADMIN', 'INVENTORY_ADMIN', 'ASSET_OFFICER']);
+    expect(ROLE_CODES.filter((r) => has(r, 'asset.issue'))).toEqual(['SUPER_ADMIN', 'INVENTORY_ADMIN', 'ASSET_OFFICER']);
+    for (const p of ['asset.read', 'asset.manage', 'asset.repair', 'report.export']) expect(has('ASSET_OFFICER', p)).toBe(true);
+    for (const p of ['stock.in.create', 'stock.out.create', 'stock.return.create', 'stock.transfer.create', 'stock.adjust.create', 'stock.count.manage']) {
+      expect(has('ASSET_OFFICER', p)).toBe(false);
+    }
+  });
+
+  it('gives technicians repairs and read access only', () => {
+    expect(has('TECHNICIAN', 'asset.repair')).toBe(true);
+    expect(has('TECHNICIAN', 'asset.read')).toBe(true);
+    const writes = ROLE_PERMISSIONS.TECHNICIAN.filter((p) => /\.(create|manage|post|self|reverse|dispose|import|export|issue)$/.test(p));
+    expect(writes).toEqual([]);
   });
 
   it('lets employees only self-issue and read their own assets', () => {
@@ -51,6 +71,8 @@ describe('role permission matrix', () => {
       SUPER_ADMIN: 'ALL',
       INVENTORY_ADMIN: 'ALL',
       WAREHOUSE_STAFF: 'ASSIGNED',
+      ASSET_OFFICER: 'VIEW_ALL',
+      TECHNICIAN: 'VIEW_ALL',
       EMPLOYEE: 'ASSIGNED',
       VIEWER: 'VIEW_ALL',
     });

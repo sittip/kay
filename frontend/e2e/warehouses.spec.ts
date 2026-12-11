@@ -2,6 +2,7 @@
 // against the real API and database.
 import { expect, type Page, test } from '@playwright/test';
 import { E2E } from './config';
+import { goTo } from './nav';
 import { mockSupabaseAuth } from './supabase-mock';
 
 async function login(page: Page, email: string) {
@@ -14,7 +15,7 @@ async function login(page: Page, email: string) {
 }
 
 async function openWarehouse(page: Page, code: string) {
-  await page.getByRole('link', { name: 'คลังและตำแหน่งจัดเก็บ' }).click();
+  await goTo(page, 'คลังและตำแหน่งจัดเก็บ');
   await expect(page.getByRole('heading', { name: 'คลังสินค้า', exact: true })).toBeVisible();
   await page.getByTestId(`warehouse-${code}`).getByRole('link', { name: 'ตำแหน่งจัดเก็บ' }).click();
   await expect(page.getByRole('tree', { name: 'โครงสร้างตำแหน่ง' })).toBeVisible();
@@ -111,7 +112,7 @@ test('layout changes: bulk grid, rename with relabel, deactivation and label she
 
 test('scanning: a location label opens the location, a SKU opens the product', async ({ page }) => {
   await login(page, 'staff.bkk@example.com');
-  await page.getByRole('link', { name: 'คลังและตำแหน่งจัดเก็บ' }).click();
+  await goTo(page, 'คลังและตำแหน่งจัดเก็บ');
   await page.getByRole('button', { name: 'สแกน' }).click();
   const dialog = page.getByRole('dialog');
   await dialog.getByLabel('หรือพิมพ์ / ใช้เครื่องสแกน').fill('loc:wh-bkk-hq:b-02-03-04');
@@ -130,7 +131,7 @@ test('scanning: a location label opens the location, a SKU opens the product', a
 
 test('access: branch staff see only their warehouse and cannot change the layout', async ({ page }) => {
   await login(page, 'staff.cnx@example.com');
-  await page.getByRole('link', { name: 'คลังและตำแหน่งจัดเก็บ' }).click();
+  await goTo(page, 'คลังและตำแหน่งจัดเก็บ');
   await expect(page.getByTestId('warehouse-WH-CNX')).toBeVisible();
   await expect(page.getByTestId('warehouse-WH-BKK-HQ')).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'เพิ่มคลังสินค้า' })).toHaveCount(0);

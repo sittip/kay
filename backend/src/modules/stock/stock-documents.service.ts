@@ -4,7 +4,7 @@
 import { Injectable } from '@nestjs/common';
 import Decimal from 'decimal.js';
 import { AuditService } from '../../common/audit/audit.service';
-import { accessibleWarehouseIds, AuthUser, canAccessWarehouse, hasPermission } from '../../common/auth/auth-user';
+import { accessibleWarehouseIds, AuthUser, canAccessWarehouse, hasPermission, isAssetOnly } from '../../common/auth/auth-user';
 import { Page, toPage } from '../../common/dto/pagination.dto';
 import { AppException } from '../../common/errors/app-exception';
 import { buildOrderBy, likePattern } from '../../common/pagination/sort';
@@ -22,7 +22,7 @@ import {
 } from './dto/stock-document.dto';
 import { StockAttachmentsService } from './stock-attachments.service';
 import { EngineLine, StockEngine, touchedKeys } from './stock-engine.service';
-import { loadStockSettings, requestHash } from './stock-rules';
+import { assertAssetLines, isSerialized, loadStockSettings, requestHash } from './stock-rules';
 import { StockSupport, ValidationIssue } from './stock-support.service';
 
 export interface CreateResult {
@@ -249,7 +249,8 @@ export class StockDocumentsService {
 
   async createStockOut(actor: AuthUser, dto: CreateStockOutDto, idempotencyKey: string): Promise<CreateResult> {
     const requesterId = (dto.requesterId ?? actor.id).toLowerCase();
-    const fullIssuer = hasPermission(actor, 'stock.out.create');
+    const assetOnly = isAssetOnly(actor, 'stock.out.create');
+    const fullIssuer = hasPermission(actor, 'stock.out.create') || assetOnly;
     if (!fullIssuer) {
       if (!hasPermission(actor, 'stock.out.self')) throw new AppException('FORBIDDEN');
       if (requesterId !== actor.id) throw new AppException('SELF_SERVICE_ONLY');
@@ -281,6 +282,7 @@ export class StockDocumentsService {
       }
 
       const products = await this.support.loadProducts(client, dto.lines.map((l) => l.productId));
+      if (assetOnly) assertAssetLines(dto.lines.map((l) => isSerialized(products.get(l.productId.toLowerCase()))));
       const issues: ValidationIssue[] = [];
       dto.lines.forEach((line, i) => {
         const product = this.support.requireProduct(products, line.productId, `lines.${i}.productId`);

@@ -18,6 +18,8 @@ const ADMIN = SEED_ADMIN_EMAIL;
 const STAFF_BKK = 'staff.bkk@example.com'; // operate HQ + IT, no adjust, no stock.reverse
 const STAFF_CNX = 'staff.cnx@example.com'; // operate + adjust CNX
 const EMPLOYEE = 'somchai@example.com';
+const ASSET_OFFICER = 'asset.officer@example.com'; // V3: operate + adjust HQ, operate IT; assets only
+const TECHNICIAN = 'technician@example.com'; // V3: views every warehouse, repairs only
 
 type Body = Record<string, unknown>;
 
@@ -580,6 +582,53 @@ describe('HTTP: transfers, returns, adjustments, reversals, stock counts', () =>
       // A new count of the same scope is possible again
       await http().post(counts()).set(await as(ADMIN)).send({ warehouseId: hq, scopeLocationId: slot }).expect(201);
       expect(await balance(cable, slot)).toEqual({ q: '3' });
+    });
+  });
+
+  // --- V3 roles ------------------------------------------------------------------------------------
+
+  describe('V3 roles: asset officer and technician', () => {
+    it('lets an asset officer issue, move and take back an asset, but no quantity lines', async () => {
+      const from = await freshSlot(hq, []);
+      const { assetId } = await receiveAsset(from, `AO-SN-${randomUUID().slice(0, 8)}`);
+      const moveTo = await freshSlot(hq, [from]);
+      await postDoc('transfers', ASSET_OFFICER, { fromWarehouseId: hq, toWarehouseId: hq, lines: [{ productId: notebook, assetId, toLocationId: moveTo }] }).then(status(201));
+      expect((await asset(assetId)).location_id).toBe(moveTo);
+
+      const issued = (await postDoc('stock-out', ASSET_OFFICER, { warehouseId: hq, requesterId: employeeId, purpose: 'โน้ตบุ๊กพนักงานใหม่', lines: [{ productId: notebook, assetId }] }).then(status(201))).body;
+      expect(await asset(assetId)).toMatchObject({ status: 'ASSIGNED', current_holder_id: employeeId });
+
+      const returnable = (await http().get(`/api/v1/returns/returnable?requesterId=${employeeId}`).set(await as(ASSET_OFFICER)).expect(200)).body as { assetId: string | null }[];
+      expect(returnable.length).toBeGreaterThan(0);
+      expect(returnable.every((r) => r.assetId !== null)).toBe(true);
+      await postDoc('returns', ASSET_OFFICER, { warehouseId: hq, requesterId: employeeId, lines: [{ referenceItemId: issued.items[0].id, toLocationId: moveTo, condition: 'GOOD' }] }).then(status(201));
+      expect((await asset(assetId)).status).toBe('IN_STOCK');
+
+      // Quantity lines need the general stock permissions.
+      const slot = await freshSlot(hq, [from, moveTo]);
+      await receive(mouse, slot, '5');
+      const out = await postDoc('stock-out', ASSET_OFFICER, { warehouseId: hq, requesterId: employeeId, purpose: 'test', lines: [{ productId: mouse, fromLocationId: slot, quantity: '1' }] }).then(status(403));
+      expect(out.body.details).toEqual({ reason: 'ASSET_ONLY', lines: [0] });
+      const move = await postDoc('transfers', ASSET_OFFICER, { fromWarehouseId: hq, toWarehouseId: hq, lines: [{ productId: mouse, fromLocationId: slot, toLocationId: moveTo, quantity: '1' }] }).then(status(403));
+      expect(move.body.details.reason).toBe('ASSET_ONLY');
+      await postDoc('stock-in', ASSET_OFFICER, { warehouseId: hq, lines: [{ productId: mouse, toLocationId: slot, quantity: '1' }] }).then(status(403));
+      expect(await balance(mouse, slot)).toEqual({ q: '5' });
+
+      // Operate access is still per warehouse: CNX is view-only for the asset officer.
+      await postDoc('stock-out', ASSET_OFFICER, { warehouseId: cnx, requesterId: employeeId, purpose: 'test', lines: [{ productId: notebook, assetId }] }).then(status(403));
+    });
+
+    it('lets a technician repair assets in any warehouse but not move stock or change the register', async () => {
+      const { assetId } = await receiveAsset(cnxSlot, `TC-SN-${randomUUID().slice(0, 8)}`, cnx);
+      const repair = (await http().post(`/api/v1/assets/${assetId}/repairs`).set(await as(TECHNICIAN)).send({ problem: 'เปิดไม่ติด' }).expect(201)).body;
+      expect((await asset(assetId)).status).toBe('IN_REPAIR');
+      await http().patch(`/api/v1/repairs/${repair.id}/complete`).set(await as(TECHNICIAN)).send({ result: 'เปลี่ยนอะแดปเตอร์', conditionAfter: 'GOOD' }).expect(200);
+      expect((await asset(assetId)).status).toBe('IN_STOCK');
+
+      await postDoc('stock-out', TECHNICIAN, { warehouseId: cnx, requesterId: employeeId, purpose: 'test', lines: [{ productId: notebook, assetId }] }).then(status(403));
+      await postDoc('transfers', TECHNICIAN, { fromWarehouseId: cnx, toWarehouseId: cnx, lines: [{ productId: notebook, assetId, toLocationId: cnxSlot }] }).then(status(403));
+      await http().patch(`/api/v1/assets/${assetId}`).set(await as(TECHNICIAN)).send({ notes: 'x' }).expect(403);
+      await http().get('/api/v1/repairs').set(await as(TECHNICIAN)).expect(200);
     });
   });
 });

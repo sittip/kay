@@ -1,5 +1,5 @@
 // File: frontend/src/components/layout/AppShell.tsx
-import { ChevronRight, Globe, LogOut, Menu, UserCircle2, X } from 'lucide-react';
+import { ChevronDown, ChevronRight, Globe, LogOut, Menu, UserCircle2, X } from 'lucide-react';
 import { useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router';
 import { useUpdateMe } from '@/api/hooks';
@@ -33,35 +33,65 @@ export function LanguageSwitch({ className }: { className?: string }) {
   );
 }
 
+const LINK =
+  'group relative flex items-center gap-3 rounded-lg px-3 py-2 text-sm text-navy-100/85 transition-colors duration-150 hover:bg-white/[0.06] hover:text-white';
+const LINK_ACTIVE =
+  'bg-white/[0.09] font-medium text-white before:absolute before:inset-y-2 before:-left-3 before:w-[3px] before:rounded-r-full before:bg-navy-300';
+const ICON = 'size-[18px] shrink-0 text-navy-300 transition-colors group-hover:text-navy-100 group-aria-[current=page]:text-white';
+
+/** The 6 main menus (V3): single links, or groups that expand to their pages. */
 function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
   const { can } = useAuth();
   const { t } = useI18n();
+  const { pathname } = useLocation();
+  const current = activeNav(pathname)?.section?.key;
+  // Groups the user opened or closed; the group of the current page is open unless closed by hand.
+  const [toggled, setToggled] = useState<Record<string, boolean>>({});
+  const isOpen = (key: string) => toggled[key] ?? key === current;
+
   return (
-    <nav aria-label="Main" className="scrollbar-dark flex flex-1 flex-col gap-6 overflow-y-auto px-3 py-5">
-      {visibleNav(can).map((section, i) => (
-        <div key={section.label ?? i} className="space-y-0.5">
-          {section.label && <p className="px-3 pb-1.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-navy-300/80">{t(section.label)}</p>}
-          {section.items.map((item) => (
-            <NavLink
-              key={item.to}
-              to={item.to}
-              end={item.to === '/'}
-              onClick={onNavigate}
-              className={({ isActive }) =>
-                cn(
-                  'group relative flex items-center gap-3 rounded-lg px-3 py-2 text-sm text-navy-100/85 transition-colors duration-150 hover:bg-white/[0.06] hover:text-white',
-                  isActive &&
-                    'bg-white/[0.09] font-medium text-white before:absolute before:inset-y-2 before:-left-3 before:w-[3px] before:rounded-r-full before:bg-navy-300',
-                )
-              }
-            >
-              <item.icon className="size-[18px] shrink-0 text-navy-300 transition-colors group-hover:text-navy-100 group-aria-[current=page]:text-white" />
-              <span className="flex-1">{t(item.label)}</span>
-              {item.phase !== undefined && <span className="rounded bg-navy-800 px-1.5 text-[10px] text-navy-300">P{item.phase}</span>}
+    <nav aria-label="Main" className="scrollbar-dark flex flex-1 flex-col gap-1 overflow-y-auto px-3 py-5">
+      {visibleNav(can).map((section) => {
+        if (section.single) {
+          const item = section.items[0];
+          return (
+            <NavLink key={section.key} to={item.to} end={item.to === '/'} onClick={onNavigate} className={({ isActive }) => cn(LINK, isActive && LINK_ACTIVE)}>
+              <section.icon className={ICON} />
+              <span className="flex-1">{t(section.label)}</span>
             </NavLink>
-          ))}
-        </div>
-      ))}
+          );
+        }
+        const open = isOpen(section.key);
+        const panelId = `nav-${section.key}`;
+        return (
+          <div key={section.key}>
+            <button
+              type="button"
+              className={cn(LINK, 'w-full text-left', section.key === current && 'font-medium text-white')}
+              aria-expanded={open}
+              aria-controls={panelId}
+              onClick={() => setToggled((s) => ({ ...s, [section.key]: !open }))}
+            >
+              <section.icon className={ICON} />
+              <span className="flex-1">{t(section.label)}</span>
+              <ChevronDown className={cn('size-4 text-navy-300 transition-transform duration-150', open && 'rotate-180')} aria-hidden />
+            </button>
+            {open && (
+              <ul id={panelId} className="mb-1 ml-[1.15rem] mt-0.5 space-y-0.5 border-l border-white/10 pl-2">
+                {section.items.map((item) => (
+                  <li key={item.to}>
+                    <NavLink to={item.to} onClick={onNavigate} className={({ isActive }) => cn(LINK, 'py-1.5', isActive && LINK_ACTIVE)}>
+                      <item.icon className={cn(ICON, 'size-4')} />
+                      <span className="flex-1">{t(item.label)}</span>
+                      {item.phase !== undefined && <span className="rounded bg-navy-800 px-1.5 text-[10px] text-navy-300">P{item.phase}</span>}
+                    </NavLink>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        );
+      })}
     </nav>
   );
 }
@@ -116,7 +146,7 @@ export function AppShell() {
           <nav aria-label={t('nav.breadcrumb')} className="min-w-0 flex-1">
             {here && (
               <ol className="flex items-center gap-1.5 truncate text-sm">
-                {here.section?.label && (
+                {here.section && !here.section.single && (
                   <li className="hidden items-center gap-1.5 text-muted-foreground sm:flex">
                     {t(here.section.label)}
                     <ChevronRight className="size-3.5 text-navy-200" aria-hidden />

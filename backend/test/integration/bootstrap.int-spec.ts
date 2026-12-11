@@ -21,9 +21,9 @@ describe('Bootstrap', () => {
     await db.drop();
   });
 
-  it('inserts the 5 system roles and default settings once (idempotent)', async () => {
+  it('inserts the 7 system roles and default settings once (idempotent)', async () => {
     const first = await bootstrap();
-    expect(first.rolesInserted).toEqual(['SUPER_ADMIN', 'INVENTORY_ADMIN', 'WAREHOUSE_STAFF', 'EMPLOYEE', 'VIEWER']);
+    expect(first.rolesInserted).toEqual(['SUPER_ADMIN', 'INVENTORY_ADMIN', 'WAREHOUSE_STAFF', 'ASSET_OFFICER', 'TECHNICIAN', 'EMPLOYEE', 'VIEWER']);
     expect(first.settingsInserted.length).toBeGreaterThan(0);
     expect(first.admin).toBe('skipped');
     const second = await bootstrap();

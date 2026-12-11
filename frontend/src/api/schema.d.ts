@@ -1744,7 +1744,7 @@ export interface components {
             locale: "th" | "en";
             role: components["schemas"]["RoleRefDto"];
             department: components["schemas"]["DepartmentRefDto"] | null;
-            permissions: ("user.read" | "user.manage" | "role.manage" | "settings.manage" | "audit.read" | "master.read" | "master.manage" | "product.read" | "product.manage" | "product.import" | "warehouse.read" | "warehouse.manage" | "location.manage" | "inventory.read" | "stock.in.create" | "stock.out.create" | "stock.out.self" | "stock.transfer.create" | "stock.return.create" | "stock.adjust.create" | "stock.reverse" | "stock.count.manage" | "stock.count.post" | "asset.read" | "asset.read.own" | "asset.manage" | "asset.repair" | "asset.dispose" | "dashboard.read" | "report.read" | "report.export")[];
+            permissions: ("user.read" | "user.manage" | "role.manage" | "settings.manage" | "audit.read" | "master.read" | "master.manage" | "product.read" | "product.manage" | "product.import" | "warehouse.read" | "warehouse.manage" | "location.manage" | "inventory.read" | "stock.in.create" | "stock.out.create" | "stock.out.self" | "stock.transfer.create" | "stock.return.create" | "stock.adjust.create" | "stock.reverse" | "stock.count.manage" | "stock.count.post" | "asset.read" | "asset.read.own" | "asset.manage" | "asset.issue" | "asset.repair" | "asset.dispose" | "dashboard.read" | "report.read" | "report.export")[];
             /** @enum {string} */
             warehouseScope: "ALL" | "VIEW_ALL" | "ASSIGNED";
             warehouses: components["schemas"]["MyWarehouseDto"][];
@@ -1931,7 +1931,7 @@ export interface components {
             name: string;
             nameTh: string | null;
             description: string | null;
-            permissions: ("user.read" | "user.manage" | "role.manage" | "settings.manage" | "audit.read" | "master.read" | "master.manage" | "product.read" | "product.manage" | "product.import" | "warehouse.read" | "warehouse.manage" | "location.manage" | "inventory.read" | "stock.in.create" | "stock.out.create" | "stock.out.self" | "stock.transfer.create" | "stock.return.create" | "stock.adjust.create" | "stock.reverse" | "stock.count.manage" | "stock.count.post" | "asset.read" | "asset.read.own" | "asset.manage" | "asset.repair" | "asset.dispose" | "dashboard.read" | "report.read" | "report.export")[];
+            permissions: ("user.read" | "user.manage" | "role.manage" | "settings.manage" | "audit.read" | "master.read" | "master.manage" | "product.read" | "product.manage" | "product.import" | "warehouse.read" | "warehouse.manage" | "location.manage" | "inventory.read" | "stock.in.create" | "stock.out.create" | "stock.out.self" | "stock.transfer.create" | "stock.return.create" | "stock.adjust.create" | "stock.reverse" | "stock.count.manage" | "stock.count.post" | "asset.read" | "asset.read.own" | "asset.manage" | "asset.issue" | "asset.repair" | "asset.dispose" | "dashboard.read" | "report.read" | "report.export")[];
             isSystem: boolean;
             /** @description Number of users (active and inactive) with this role */
             userCount: number;
@@ -1943,7 +1943,7 @@ export interface components {
         };
         PermissionInfoDto: {
             /** @enum {string} */
-            code: "user.read" | "user.manage" | "role.manage" | "settings.manage" | "audit.read" | "master.read" | "master.manage" | "product.read" | "product.manage" | "product.import" | "warehouse.read" | "warehouse.manage" | "location.manage" | "inventory.read" | "stock.in.create" | "stock.out.create" | "stock.out.self" | "stock.transfer.create" | "stock.return.create" | "stock.adjust.create" | "stock.reverse" | "stock.count.manage" | "stock.count.post" | "asset.read" | "asset.read.own" | "asset.manage" | "asset.repair" | "asset.dispose" | "dashboard.read" | "report.read" | "report.export";
+            code: "user.read" | "user.manage" | "role.manage" | "settings.manage" | "audit.read" | "master.read" | "master.manage" | "product.read" | "product.manage" | "product.import" | "warehouse.read" | "warehouse.manage" | "location.manage" | "inventory.read" | "stock.in.create" | "stock.out.create" | "stock.out.self" | "stock.transfer.create" | "stock.return.create" | "stock.adjust.create" | "stock.reverse" | "stock.count.manage" | "stock.count.post" | "asset.read" | "asset.read.own" | "asset.manage" | "asset.issue" | "asset.repair" | "asset.dispose" | "dashboard.read" | "report.read" | "report.export";
             /**
              * @description Grouping for the permission editor
              * @example stock
@@ -1956,7 +1956,7 @@ export interface components {
             nameTh?: string | null;
             description?: string | null;
             /** @description Replaces the whole permission set. Locked for SUPER_ADMIN. */
-            permissions?: ("user.read" | "user.manage" | "role.manage" | "settings.manage" | "audit.read" | "master.read" | "master.manage" | "product.read" | "product.manage" | "product.import" | "warehouse.read" | "warehouse.manage" | "location.manage" | "inventory.read" | "stock.in.create" | "stock.out.create" | "stock.out.self" | "stock.transfer.create" | "stock.return.create" | "stock.adjust.create" | "stock.reverse" | "stock.count.manage" | "stock.count.post" | "asset.read" | "asset.read.own" | "asset.manage" | "asset.repair" | "asset.dispose" | "dashboard.read" | "report.read" | "report.export")[];
+            permissions?: ("user.read" | "user.manage" | "role.manage" | "settings.manage" | "audit.read" | "master.read" | "master.manage" | "product.read" | "product.manage" | "product.import" | "warehouse.read" | "warehouse.manage" | "location.manage" | "inventory.read" | "stock.in.create" | "stock.out.create" | "stock.out.self" | "stock.transfer.create" | "stock.return.create" | "stock.adjust.create" | "stock.reverse" | "stock.count.manage" | "stock.count.post" | "asset.read" | "asset.read.own" | "asset.manage" | "asset.issue" | "asset.repair" | "asset.dispose" | "dashboard.read" | "report.read" | "report.export")[];
         };
         DepartmentDto: {
             /** Format: uuid */

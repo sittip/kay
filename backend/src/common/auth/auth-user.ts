@@ -32,6 +32,14 @@ export function hasPermission(user: AuthUser, permission: string): boolean {
   return user.permissions.has(permission);
 }
 
+/**
+ * True when the user may move only serialized assets for this kind of document: they lack the general
+ * stock permission (e.g. stock.out.create) but hold asset.issue (Asset Officer).
+ */
+export function isAssetOnly(user: AuthUser, stockPermission: string): boolean {
+  return !hasPermission(user, stockPermission) && hasPermission(user, 'asset.issue');
+}
+
 export function hasAllPermissions(user: AuthUser, permissions: readonly string[]): boolean {
   return permissions.every((p) => user.permissions.has(p));
 }

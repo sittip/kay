@@ -2,6 +2,7 @@
 // Pure helpers of the Stock Engine: settings parsing, request fingerprints and document-date rules.
 import { createHash } from 'node:crypto';
 import type { QueryResult, QueryResultRow } from 'pg';
+import { AppException } from '../../common/errors/app-exception';
 
 /** Anything that runs a parameterised query: the pool (DatabaseService) or a transaction client. */
 export interface Queryable {
@@ -72,4 +73,17 @@ export function addDays(date: string, days: number): string {
 /** A document date must be today or at most `allowBackdateDays` in the past (dates in Asia/Bangkok). */
 export function isDocumentDateAllowed(date: string, today: string, allowBackdateDays: number): boolean {
   return date <= today && date >= addDays(today, -allowBackdateDays);
+}
+
+/**
+ * Asset Officers (asset.issue without the general stock permission) may move serialized assets only.
+ * `lines[i]`: true = asset line, false = quantity line, undefined = unknown product (reported by validation).
+ */
+export function assertAssetLines(lines: readonly (boolean | undefined)[]): void {
+  const offending = lines.flatMap((asset, i) => (asset === false ? [i] : []));
+  if (offending.length > 0) throw new AppException('FORBIDDEN', { details: { reason: 'ASSET_ONLY', lines: offending } });
+}
+
+export function isSerialized(product: { tracking_type: string } | undefined): boolean | undefined {
+  return product ? product.tracking_type === 'SERIALIZED' : undefined;
 }

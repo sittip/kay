@@ -17,7 +17,7 @@ import { FormField, Label } from '@/components/ui/label';
 import { useI18n } from '@/i18n/I18nProvider';
 import { formatQty } from '@/lib/number';
 import { cn } from '@/lib/utils';
-import { ProductPicker, useOperableWarehouses, WarehouseSelect } from './StockComponents';
+import { ProductPicker, useAssetOnly, useOperableWarehouses, WarehouseSelect } from './StockComponents';
 import { buildStockOutBody, emptyOutLine, linesFromError, todayBangkok, validateOutLines, type OutLine } from './stock-form';
 
 function RequesterPicker({ value, onChange }: { value: string; onChange: (id: string) => void }) {
@@ -73,6 +73,7 @@ function OutLineRow({
   const availability = useAvailability(line.product?.id, warehouseId || undefined);
   const err = (field: string) => errors[`lines.${index}.${field}`];
   const serialized = line.product?.trackingType === 'SERIALIZED';
+  const assetOnly = useAssetOnly('stock.out.create');
   const data = availability.data;
 
   return (
@@ -84,6 +85,7 @@ function OutLineRow({
         <ProductPicker
           label={t('stock.productOfLine', { n: index + 1 })}
           value={line.product}
+          serializedOnly={assetOnly}
           invalid={!!err('productId')}
           onChange={(product) => onChange({ product, fromLocationId: '', assetId: '', quantity: product?.trackingType === 'SERIALIZED' ? '1' : '' })}
         />
@@ -142,7 +144,8 @@ export function StockOutPage() {
   const qc = useQueryClient();
   const navigate = useNavigate();
   const operable = useOperableWarehouses();
-  const fullIssuer = can('stock.out.create');
+  const fullIssuer = can('stock.out.create', 'asset.issue');
+  const assetOnly = useAssetOnly('stock.out.create');
   const today = todayBangkok();
   const [key, setKey] = useState(newIdempotencyKey);
   const [header, setHeader] = useState({
@@ -201,7 +204,7 @@ export function StockOutPage() {
     <>
       <PageHeader
         title={t('stockOut.title')}
-        description={fullIssuer ? t('stockOut.subtitle') : t('stockOut.subtitleSelf')}
+        description={assetOnly ? t('stock.assetOnlyHint') : fullIssuer ? t('stockOut.subtitle') : t('stockOut.subtitleSelf')}
         actions={
           <Button variant="outline" asChild>
             <Link to="/stock-transactions?type=STOCK_OUT">{t('stock.documents')}</Link>

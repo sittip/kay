@@ -453,9 +453,11 @@ export class AssetsService {
   actions(user: AuthUser, row: Pick<AssetRow, 'status' | 'warehouse_id'>): AssetActionsDto {
     const operate = row.warehouse_id !== null && canAccessWarehouse(user, row.warehouse_id, 'operate');
     const adjust = row.warehouse_id !== null && canAccessWarehouse(user, row.warehouse_id, 'adjust');
+    // Repairs move no stock: view access is enough (same rule as AssetLifecycleService).
+    const view = row.warehouse_id !== null && canAccessWarehouse(user, row.warehouse_id, 'view');
     const byStatus = availableActions(row.status);
     const manage = hasPermission(user, 'asset.manage') && operate;
-    const repair = hasPermission(user, 'asset.repair') && operate;
+    const repair = hasPermission(user, 'asset.repair') && view;
     return {
       edit: manage && row.status !== 'DISPOSED',
       repair: repair && byStatus.repair,

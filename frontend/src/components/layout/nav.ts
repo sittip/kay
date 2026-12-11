@@ -15,6 +15,7 @@ import {
   Package,
   ShieldCheck,
   SlidersHorizontal,
+  Settings,
   Users,
   Warehouse,
   Wrench,
@@ -31,8 +32,15 @@ export interface NavItem {
   phase?: number;
 }
 
+/**
+ * One of the 6 main menus (V3). A `single` menu is one link (its only item); the others expand to
+ * their items. Warehouses and locations are not a main menu: they open from Inventory and Settings.
+ */
 export interface NavSection {
-  label?: MessageKey;
+  key: string;
+  label: MessageKey;
+  icon: LucideIcon;
+  single?: boolean;
   items: NavItem[];
 }
 
@@ -47,35 +55,64 @@ export const DOCUMENT_READERS = [
   'stock.adjust.create',
   'stock.reverse',
   'stock.count.post',
+  'asset.issue',
 ];
 
 export const NAV: NavSection[] = [
-  { items: [{ to: '/', label: 'nav.dashboard', icon: LayoutDashboard, permissions: [] }] },
   {
-    label: 'nav.section.inventory',
+    key: 'dashboard',
+    label: 'nav.dashboard',
+    icon: LayoutDashboard,
+    single: true,
+    items: [{ to: '/', label: 'nav.dashboard', icon: LayoutDashboard, permissions: [] }],
+  },
+  {
+    key: 'inventory',
+    label: 'nav.main.inventory',
+    icon: Boxes,
     items: [
       { to: '/products', label: 'nav.products', icon: Package, permissions: ['product.read'] },
-      { to: '/warehouses', label: 'nav.warehouses', icon: Warehouse, permissions: ['warehouse.read'] },
       { to: '/inventory', label: 'nav.inventory', icon: Boxes, permissions: ['inventory.read'] },
       { to: '/stock-in', label: 'nav.stockIn', icon: ArrowDownToLine, permissions: ['stock.in.create'] },
-      { to: '/stock-out', label: 'nav.stockOut', icon: ArrowUpFromLine, permissions: ['stock.out.create', 'stock.out.self'] },
-      { to: '/stock-transactions', label: 'nav.stockDocuments', icon: FileText, permissions: DOCUMENT_READERS },
-      { to: '/transfers', label: 'nav.transfers', icon: ArrowLeftRight, permissions: ['stock.transfer.create'] },
-      { to: '/returns', label: 'nav.returns', icon: CornerDownLeft, permissions: ['stock.return.create'] },
+      { to: '/stock-out', label: 'nav.stockOut', icon: ArrowUpFromLine, permissions: ['stock.out.create', 'stock.out.self', 'asset.issue'] },
+      { to: '/transfers', label: 'nav.transfers', icon: ArrowLeftRight, permissions: ['stock.transfer.create', 'asset.issue'] },
+      { to: '/returns', label: 'nav.returns', icon: CornerDownLeft, permissions: ['stock.return.create', 'asset.issue'] },
       { to: '/adjustments', label: 'nav.adjustments', icon: SlidersHorizontal, permissions: ['stock.adjust.create'] },
-      { to: '/assets', label: 'nav.assets', icon: Laptop, permissions: ['asset.read', 'asset.read.own'] },
-      { to: '/repairs', label: 'nav.repairs', icon: Wrench, permissions: ['asset.read'] },
       { to: '/stock-counts', label: 'nav.stockCounts', icon: ClipboardCheck, permissions: ['stock.count.manage', 'stock.count.post'] },
-      { to: '/reports', label: 'nav.reports', icon: BarChart3, permissions: ['report.read', 'stock.out.self'] },
+      { to: '/stock-transactions', label: 'nav.stockDocuments', icon: FileText, permissions: DOCUMENT_READERS },
     ],
   },
   {
-    label: 'nav.section.admin',
+    key: 'assets',
+    label: 'nav.main.assets',
+    icon: Laptop,
+    single: true,
+    items: [{ to: '/assets', label: 'nav.main.assets', icon: Laptop, permissions: ['asset.read', 'asset.read.own'] }],
+  },
+  {
+    key: 'repairs',
+    label: 'nav.main.repairs',
+    icon: Wrench,
+    single: true,
+    items: [{ to: '/repairs', label: 'nav.main.repairs', icon: Wrench, permissions: ['asset.read'] }],
+  },
+  {
+    key: 'reports',
+    label: 'nav.reports',
+    icon: BarChart3,
+    single: true,
+    items: [{ to: '/reports', label: 'nav.reports', icon: BarChart3, permissions: ['report.read', 'stock.out.self'] }],
+  },
+  {
+    key: 'settings',
+    label: 'nav.main.settings',
+    icon: Settings,
     items: [
-      // Every role may read master data (forms need it), but the page is for back-office staff.
-      { to: '/master-data', label: 'nav.masterData', icon: Database, permissions: ['master.manage', 'warehouse.read'] },
       { to: '/users', label: 'nav.users', icon: Users, permissions: ['user.read'] },
       { to: '/roles', label: 'nav.roles', icon: ShieldCheck, permissions: ['user.read', 'role.manage'] },
+      // Every role may read master data (forms need it), but the page is for back-office staff.
+      { to: '/master-data', label: 'nav.masterData', icon: Database, permissions: ['master.manage', 'warehouse.read'] },
+      { to: '/warehouses', label: 'nav.warehouses', icon: Warehouse, permissions: ['warehouse.read'] },
     ],
   },
 ];

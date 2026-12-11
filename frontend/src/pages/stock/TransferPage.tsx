@@ -18,7 +18,7 @@ import { FormField, Label } from '@/components/ui/label';
 import { useI18n } from '@/i18n/I18nProvider';
 import { formatQty } from '@/lib/number';
 import { cn } from '@/lib/utils';
-import { ProductPicker, useOperableWarehouses, WarehouseSelect } from './StockComponents';
+import { ProductPicker, useAssetOnly, useOperableWarehouses, WarehouseSelect } from './StockComponents';
 import { buildTransferBody, emptyTransferLine, validateTransferLines, type TransferLine } from './movement-form';
 import { linesFromError, todayBangkok } from './stock-form';
 
@@ -50,6 +50,7 @@ function TransferLineRow({
   const data = availability.data;
   const err = (field: string) => errors[`lines.${index}.${field}`];
   const serialized = line.product?.trackingType === 'SERIALIZED';
+  const assetOnly = useAssetOnly('stock.transfer.create');
   const unit = pick(line.product?.unitName, line.product?.unitNameTh);
 
   return (
@@ -61,6 +62,7 @@ function TransferLineRow({
         <ProductPicker
           label={t('stock.productOfLine', { n: index + 1 })}
           value={line.product}
+          serializedOnly={assetOnly}
           invalid={!!err('productId')}
           onChange={(product) => onChange({ product, fromLocationId: '', assetId: '', quantity: product?.trackingType === 'SERIALIZED' ? '1' : '' })}
         />
@@ -117,6 +119,7 @@ function TransferLineRow({
 
 export function TransferPage() {
   const { t } = useI18n();
+  const assetOnly = useAssetOnly('stock.transfer.create');
   const qc = useQueryClient();
   const navigate = useNavigate();
   const operable = useOperableWarehouses();
@@ -175,7 +178,7 @@ export function TransferPage() {
     <>
       <PageHeader
         title={t('transfer.title')}
-        description={t('transfer.subtitle')}
+        description={assetOnly ? t('stock.assetOnlyHint') : t('transfer.subtitle')}
         actions={
           <Button variant="outline" asChild>
             <Link to="/stock-transactions?type=TRANSFER">{t('stock.documents')}</Link>

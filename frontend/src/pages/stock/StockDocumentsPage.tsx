@@ -115,7 +115,7 @@ export function StockDocumentsPage() {
                 <Link to="/stock-in">{t('stockIn.title')}</Link>
               </Button>
             )}
-            {can('stock.out.create', 'stock.out.self') && (
+            {can('stock.out.create', 'stock.out.self', 'asset.issue') && (
               <Button asChild>
                 <Link to="/stock-out">{t('stockOut.title')}</Link>
               </Button>

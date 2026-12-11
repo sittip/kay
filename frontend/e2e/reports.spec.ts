@@ -4,6 +4,7 @@
 import { readFileSync } from 'node:fs';
 import { expect, type Page, test } from '@playwright/test';
 import { E2E } from './config';
+import { goTo } from './nav';
 import { mockSupabaseAuth } from './supabase-mock';
 
 async function login(page: Page, email: string) {
@@ -43,7 +44,7 @@ test('dashboard shows KPIs, the monthly chart with a table view, and links into 
 
 test('reports: preview with totals, filters, and Excel / PDF downloads', async ({ page }) => {
   await login(page, 'admin@example.com');
-  await page.getByRole('link', { name: 'รายงาน', exact: true }).click();
+  await goTo(page, 'รายงาน');
   await expect(page.getByTestId('report-list').getByRole('button')).toHaveCount(10);
 
   await page.getByTestId('report-list').getByRole('button', { name: 'รายงานสินค้าคงเหลือ' }).click();
@@ -95,7 +96,7 @@ test('viewer reads reports without exporting; an employee sees only their own is
   await login(page, 'somchai@example.com');
   await expect(page.getByTestId('dashboard-kpis')).toHaveCount(0);
   await expect(page.getByTestId('my-warehouses')).toBeVisible();
-  await page.getByRole('link', { name: 'รายงาน', exact: true }).click();
+  await goTo(page, 'รายงาน');
   await expect(page.getByTestId('report-list').getByRole('button')).toHaveCount(1);
   await expect(page.getByRole('heading', { name: 'รายงานการเบิกรายพนักงาน' })).toBeVisible();
   await expect(page.getByTestId('report-table')).toBeVisible();

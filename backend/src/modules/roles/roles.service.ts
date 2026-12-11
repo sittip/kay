@@ -58,7 +58,7 @@ export class RolesService {
   async list(): Promise<RoleDto[]> {
     const { rows } = await this.db.query<RoleRow>(
       `${ROLE_SELECT}
-       ORDER BY array_position(ARRAY['SUPER_ADMIN','INVENTORY_ADMIN','WAREHOUSE_STAFF','EMPLOYEE','VIEWER']::text[], r.code::text) NULLS LAST, r.code`,
+       ORDER BY array_position(ARRAY['SUPER_ADMIN','INVENTORY_ADMIN','WAREHOUSE_STAFF','ASSET_OFFICER','TECHNICIAN','EMPLOYEE','VIEWER']::text[], r.code::text) NULLS LAST, r.code`,
     );
     return rows.map(toRoleDto);
   }

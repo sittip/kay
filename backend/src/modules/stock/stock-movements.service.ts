@@ -5,7 +5,7 @@
 import { Injectable } from '@nestjs/common';
 import Decimal from 'decimal.js';
 import { AuditService } from '../../common/audit/audit.service';
-import { accessibleWarehouseIds, AuthUser, canAccessWarehouse, hasPermission } from '../../common/auth/auth-user';
+import { accessibleWarehouseIds, AuthUser, canAccessWarehouse, hasPermission, isAssetOnly } from '../../common/auth/auth-user';
 import { AppException } from '../../common/errors/app-exception';
 import { likePattern } from '../../common/pagination/sort';
 import { DatabaseService, TxClient } from '../../database/database.service';
@@ -14,7 +14,7 @@ import { CreateAdjustmentDto, CreateReturnDto, CreateTransferDto, ReturnableItem
 import { StockWarningDto } from './dto/stock-document.dto';
 import { CreateResult, StockDocumentsService } from './stock-documents.service';
 import { balanceKey, EngineLine, StockEngine, touchedKeys } from './stock-engine.service';
-import { loadStockSettings, requestHash } from './stock-rules';
+import { assertAssetLines, isSerialized, loadStockSettings, requestHash } from './stock-rules';
 import { AssetHistoryEntry, LockedAsset, StockSupport, ValidationIssue } from './stock-support.service';
 
 /** Statuses in which an asset physically sits in its slot and can be moved or written off. */
@@ -65,6 +65,7 @@ export class StockMovementsService {
       const toWarehouseId = dto.toWarehouseId.toLowerCase();
 
       const products = await this.support.loadProducts(client, dto.lines.map((l) => l.productId));
+      if (isAssetOnly(actor, 'stock.transfer.create')) assertAssetLines(dto.lines.map((l) => isSerialized(products.get(l.productId.toLowerCase()))));
       const issues: ValidationIssue[] = [];
       const assetLines = new Map<string, number>();
       dto.lines.forEach((line, i) => {
@@ -230,6 +231,7 @@ export class StockMovementsService {
         }
       });
       if (issues.length) throw new AppException('VALIDATION_ERROR', { details: issues });
+      if (isAssetOnly(actor, 'stock.return.create')) assertAssetLines(dto.lines.map((l) => Boolean(preview.get(l.referenceItemId.toLowerCase())!.asset_id)));
       const products = await this.support.loadProducts(client, [...preview.values()].map((r) => r.product_id));
 
       const assetIds = [...preview.values()].map((r) => r.asset_id).filter((id): id is string => Boolean(id));
@@ -407,6 +409,7 @@ export class StockMovementsService {
     if (scope !== 'ALL') add((p) => `t.warehouse_id = ANY(${p}::uuid[])`, scope);
     if (query.requesterId) add((p) => `t.requester_id = ${p}`, query.requesterId);
     if (query.assetId) add((p) => `i.asset_id = ${p}`, query.assetId);
+    if (isAssetOnly(user, 'stock.return.create')) where.push('i.asset_id IS NOT NULL');
     if (query.productId) add((p) => `i.product_id = ${p}`, query.productId);
     if (query.search?.trim()) {
       add(

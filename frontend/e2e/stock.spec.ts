@@ -2,6 +2,7 @@
 // on the line, the printable issue note, and employee self-service — against the real API and database.
 import { expect, type Locator, type Page, test } from '@playwright/test';
 import { E2E } from './config';
+import { goTo, menuLink } from './nav';
 import { mockSupabaseAuth } from './supabase-mock';
 
 async function login(page: Page, email: string) {
@@ -30,7 +31,7 @@ async function pickProduct(page: Page, line: Locator, lineNo: number, sku: strin
 
 test('stock in: quantity and serialized lines create a posted receipt', async ({ page }) => {
   await login(page, 'staff.bkk@example.com');
-  await page.getByRole('link', { name: 'รับเข้า', exact: true }).click();
+  await goTo(page, 'รับเข้า');
   await expect(page.getByRole('heading', { name: 'รับสินค้าเข้าคลัง' })).toBeVisible();
 
   await choose(page.getByLabel('คลัง', { exact: true }), /^WH-BKK-HQ/);
@@ -68,7 +69,7 @@ test('stock out: an over-issue is refused on the line, then the issue note is pr
   await login(page, 'staff.bkk@example.com');
 
   const fillIssue = async (quantity: string) => {
-    await page.getByRole('link', { name: 'เบิกจ่าย', exact: true }).click();
+    await goTo(page, 'เบิกจ่าย');
     await expect(page.getByRole('heading', { name: 'เบิกจ่ายสินค้า' })).toBeVisible();
     await choose(page.getByLabel('คลัง', { exact: true }), /^WH-BKK-HQ/);
     await page.getByLabel('ค้นหาพนักงาน').fill('somchai');
@@ -114,8 +115,8 @@ test('stock out: an over-issue is refused on the line, then the issue note is pr
 
 test('employee self-service: issue to myself and see only my documents', async ({ page }) => {
   await login(page, 'somchai@example.com');
-  await expect(page.getByRole('link', { name: 'รับเข้า', exact: true })).toHaveCount(0);
-  await page.getByRole('link', { name: 'เบิกจ่าย', exact: true }).click();
+  await expect(await menuLink(page, 'รับเข้า')).toHaveCount(0);
+  await goTo(page, 'เบิกจ่าย');
   await expect(page.getByText('เบิกสินค้าในนามของคุณเอง')).toBeVisible();
   await expect(page.getByLabel('ผู้เบิก')).toHaveValue('ตัวฉันเอง');
 
@@ -129,7 +130,7 @@ test('employee self-service: issue to myself and see only my documents', async (
   await expect(page.getByRole('heading', { name: /ISS-\d{6}-\d{5}/ })).toBeVisible();
   await expect(page.getByText('ใช้งานส่วนตัว E2E')).toBeVisible();
 
-  await page.getByRole('link', { name: 'เอกสารสต็อก' }).first().click();
+  await goTo(page, 'เอกสารสต็อก');
   await expect(page.getByRole('heading', { name: 'เอกสารสต็อก' })).toBeVisible();
   const rows = page.getByRole('table', { name: 'เอกสารสต็อก' }).locator('tbody tr');
   await expect(rows.filter({ hasText: 'ใช้งานส่วนตัว E2E' })).toHaveCount(1);

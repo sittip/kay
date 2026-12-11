@@ -298,10 +298,11 @@ describe('HTTP: users, roles, departments, warehouses', () => {
   });
 
   describe('roles', () => {
-    it('lists the 5 system roles with scope and user counts; the permission catalogue matches the API', async () => {
+    it('lists the 7 system roles with scope and user counts; the permission catalogue matches the API', async () => {
       const res = await http().get('/api/v1/roles').set(await as(INV_ADMIN)).expect(200);
-      expect(res.body.map((r: { code: string }) => r.code)).toEqual(['SUPER_ADMIN', 'INVENTORY_ADMIN', 'WAREHOUSE_STAFF', 'EMPLOYEE', 'VIEWER']);
+      expect(res.body.map((r: { code: string }) => r.code)).toEqual(['SUPER_ADMIN', 'INVENTORY_ADMIN', 'WAREHOUSE_STAFF', 'ASSET_OFFICER', 'TECHNICIAN', 'EMPLOYEE', 'VIEWER']);
       expect(res.body.find((r: { code: string }) => r.code === 'VIEWER').warehouseScope).toBe('VIEW_ALL');
+      expect(res.body.find((r: { code: string }) => r.code === 'TECHNICIAN').warehouseScope).toBe('VIEW_ALL');
       const catalogue = await http().get('/api/v1/roles/permissions').set(await as(INV_ADMIN)).expect(200);
       expect(catalogue.body).toContainEqual({ code: 'stock.in.create', group: 'stock' });
       await http().get('/api/v1/roles').set(await as(EMPLOYEE)).expect(403);

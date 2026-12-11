@@ -1,6 +1,6 @@
 // File: frontend/src/pages/stock/InventoryPage.tsx
 // /inventory — stock on hand per product per slot, and the stock ledger (every movement).
-import { Search } from 'lucide-react';
+import { Search, Warehouse } from 'lucide-react';
 import { Link } from 'react-router';
 import { ITEM_TYPES, type ItemType } from '@/api/catalog';
 import { useInventoryBalances, useLedger, type InventoryBalance, type LedgerEntry } from '@/api/stock';
@@ -222,12 +222,21 @@ export function InventoryPage() {
         description={t('inventory.subtitle')}
         actions={
           <>
+            {/* V3: warehouses and locations have no main menu; they open from here. */}
+            {can('warehouse.read') && (
+              <Button variant="ghost" asChild>
+                <Link to="/warehouses">
+                  <Warehouse />
+                  {t('inventory.manageWarehouses')}
+                </Link>
+              </Button>
+            )}
             {can('stock.in.create') && (
               <Button variant="outline" asChild>
                 <Link to="/stock-in">{t('stockIn.title')}</Link>
               </Button>
             )}
-            {can('stock.out.create', 'stock.out.self') && (
+            {can('stock.out.create', 'stock.out.self', 'asset.issue') && (
               <Button asChild>
                 <Link to="/stock-out">{t('stockOut.title')}</Link>
               </Button>

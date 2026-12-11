@@ -21,7 +21,7 @@ import { useI18n } from '@/i18n/I18nProvider';
 import { formatDate } from '@/lib/date';
 import { formatQty } from '@/lib/number';
 import { cn } from '@/lib/utils';
-import { useOperableWarehouses, WarehouseSelect } from './StockComponents';
+import { useAssetOnly, useOperableWarehouses, WarehouseSelect } from './StockComponents';
 import { buildReturnBody, newReturnPick, validateReturnPicks, type ReturnPick } from './movement-form';
 import { linesFromError, todayBangkok } from './stock-form';
 
@@ -111,6 +111,7 @@ function ReturnableList({ picked, onPick, requesterId }: { picked: Set<string>; 
 
 export function ReturnPage() {
   const { t, pick, locale } = useI18n();
+  const assetOnly = useAssetOnly('stock.return.create');
   const qc = useQueryClient();
   const navigate = useNavigate();
   const operable = useOperableWarehouses();
@@ -163,7 +164,7 @@ export function ReturnPage() {
     <>
       <PageHeader
         title={t('return.title')}
-        description={t('return.subtitle')}
+        description={assetOnly ? t('stock.assetOnlyHint') : t('return.subtitle')}
         actions={
           <Button variant="outline" asChild>
             <Link to="/stock-transactions?type=RETURN">{t('stock.documents')}</Link>

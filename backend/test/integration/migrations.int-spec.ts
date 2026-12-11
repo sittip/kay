@@ -27,6 +27,7 @@ const EXPECTED_MIGRATIONS = [
   '0017_stock_movements',
   '0018_reports',
   '0019_remove_financial_data',
+  '0020_v3_roles',
 ];
 const EXPECTED_TABLES = [
   'asset_assignments', 'asset_history', 'asset_repairs', 'assets', 'attachments', 'audit_logs', 'categories',

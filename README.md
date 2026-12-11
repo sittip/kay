@@ -108,7 +108,7 @@ npm run dev                   # http://localhost:5173 (proxy /api → :3000)
 
 ### ป้าย QR และการสแกน (Phase 5)
 
-- ป้าย QR สร้างในเบราว์เซอร์ (SVG) จากหน้า **คลังและตำแหน่งจัดเก็บ → พิมพ์ป้าย QR** — เลือกระดับ (โซน/Rack/Shelf/Slot) หรือพิมพ์เฉพาะกลุ่มย่อย แล้วสั่งพิมพ์ (A4, 3 คอลัมน์)
+- ป้าย QR สร้างในเบราว์เซอร์ (SVG) จากหน้า **คลังและตำแหน่งจัดเก็บ** (เมนู **ผู้ใช้และการตั้งค่า** หรือปุ่มบนหน้าสต็อกคงเหลือ) **→ พิมพ์ป้าย QR** — เลือกระดับ (โซน/Rack/Shelf/Slot) หรือพิมพ์เฉพาะกลุ่มย่อย แล้วสั่งพิมพ์ (A4, 3 คอลัมน์)
 - ป้ายเก็บข้อความ `LOC:<รหัสคลัง>:<รหัสตำแหน่ง>` เช่น `LOC:WH-BKK-HQ:A-01-02-03`; **เปลี่ยนรหัสตำแหน่งแล้วต้องพิมพ์ป้ายของตำแหน่งนั้นและตำแหน่งย่อยใหม่**
 - ปุ่ม **สแกน** ใช้กล้อง (ต้องเปิดเว็บผ่าน HTTPS หรือ `localhost` เบราว์เซอร์จึงอนุญาตกล้อง) หรือพิมพ์/ใช้เครื่องสแกนบาร์โค้ดแบบ USB/Bluetooth ในช่องข้อความ; สแกนบาร์โค้ด/SKU สินค้าจะเปิดหน้าสินค้า
 
@@ -183,10 +183,10 @@ npm run dev                   # http://localhost:5173 (proxy /api → :3000)
 
 ### ข้อมูลตัวอย่าง (seed)
 
-- 5 roles พร้อม permissions, 6 แผนก, 10 หน่วยนับ, 19 หมวดหมู่ (5 กลุ่มหลัก), 5 suppliers
+- 7 roles พร้อม permissions (V3), 6 แผนก, 10 หน่วยนับ, 19 หมวดหมู่ (5 กลุ่มหลัก), 5 suppliers
 - 3 คลัง (WH-BKK-HQ, WH-BKK-IT, WH-CNX) · 138 locations (96 slots) พร้อม QR payload `LOC:<คลัง>:<รหัส>`
 - 30 สินค้า (QUANTITY + SERIALIZED ทุกกลุ่ม), 31 assets, ยอดรับเข้า 7 ใบ + เบิก 3 ใบ (มี asset ถูกจ่าย 3 ชิ้น)
-- ผู้ใช้ทดสอบทุก role: `admin@example.com`, `inventory.admin@example.com`, `staff.bkk@example.com`, `staff.cnx@example.com`, `viewer@example.com`, พนักงาน 5 คน
+- ผู้ใช้ทดสอบทุก role: `admin@example.com`, `inventory.admin@example.com`, `staff.bkk@example.com`, `staff.cnx@example.com`, `asset.officer@example.com`, `technician@example.com`, `viewer@example.com`, พนักงาน 5 คน
   (รหัสผ่านอยู่ที่ Supabase: สร้างผู้ใช้อีเมลเดียวกันใน Supabase แล้วล็อกอิน — ระบบผูกบัญชีให้อัตโนมัติ)
 
 ## เอกสาร
