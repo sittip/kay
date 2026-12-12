@@ -40,7 +40,7 @@
     "joi": "^18.3.2",
     "jose": "^5.10.0",
     "node-pg-migrate": "^9.0.1",
-    "pdfkit": "^0.17.2",
+    "pdfkit": "^0.21.0",
     "pg": "^8.23.1",
     "reflect-metadata": "0.2.2",
     "rxjs": "7.8.2"
