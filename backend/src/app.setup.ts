@@ -13,7 +13,7 @@ import { validationExceptionFactory } from './common/errors/validation-exception
 import type { EnvironmentVariables } from './config/env.validation';
 
 export const API_PREFIX = 'api/v1';
-export const API_VERSION = '1.0.0';
+export const API_VERSION = '2.0.0';
 
 export function buildOpenApiDocument(app: INestApplication): OpenAPIObject {
   const swaggerConfig = new DocumentBuilder()

@@ -10461,7 +10461,7 @@
   "info": {
     "title": "IAMS API",
     "description": "Enterprise Inventory & Asset Management System — REST API.\n\nAuthenticate with a Supabase access token: `Authorization: Bearer <token>`. Errors are `{ statusCode, code, message, details?, requestId }`; `message` follows `Accept-Language` (th default, en).",
-    "version": "1.0.0",
+    "version": "2.0.0",
     "contact": {}
   },
   "tags": [],

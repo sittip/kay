@@ -1,0 +1,36 @@
+# Changelog
+
+รูปแบบตาม [Keep a Changelog](https://keepachangelog.com/) และ [Semantic Versioning](https://semver.org/)
+
+## [2.0.0] — 2026-12-12 (V3)
+
+**Breaking change** ของ API และ schema — อ่าน `docs/08-operations-runbook.md` ข้อ 3 ก่อนอัปเกรด
+(migration `0019` ลบข้อมูลการเงินถาวร ต้อง backup ก่อน)
+
+### Removed
+- ราคา ต้นทุน มูลค่า ทั้งระบบ (DB, API, หน้าจอ, รายงาน, dashboard, นำเข้า/ส่งออก Excel) — guard test ป้องกันไม่ให้กลับมา
+- รายงาน `stock-valuation` (แทนด้วย `stock-summary`), `departments.cost_center`, `POST /assets/:id/status`, ตาราง `asset_repairs` (ย้ายไป `repair_requests`)
+- สถานะครุภัณฑ์ `IN_REPAIR`, `DAMAGED`, `LOST` (ย้ายข้อมูลอัตโนมัติใน migration `0021`)
+
+### Added
+- 7 บทบาท: เพิ่ม `ASSET_OFFICER` (`asset.issue` — เบิก/คืน/โอนเฉพาะครุภัณฑ์รายชิ้น) และ `TECHNICIAN`; Sidebar 6 เมนู
+- งานแจ้งซ่อม: ใบ `REP-YYYY-######`, 7 สถานะ, ช่าง, บันทึกซ่อม + อะไหล่, ไฟล์ก่อน/หลังซ่อม, SLA/overdue, พนักงานแจ้งเองได้
+- แจ้งเตือนในระบบ (กระดิ่ง), สถานะครุภัณฑ์ 8 สถานะ, ปลดระวาง (`POST /assets/:id/retire`)
+- Dashboard: KPI คลัง/ครุภัณฑ์/งานซ่อม, คงเหลือตามหมวดหมู่/คลัง, Repair Dashboard, รายการล่าสุดของครุภัณฑ์และงานซ่อม
+- รายงาน 27 รายการ (คลัง 12, ครุภัณฑ์ 7, งานซ่อม 8) เรียงคอลัมน์ได้ (`sort`)
+- ฟิลด์สินค้า Brand, Model, Max Stock
+- Invariant ใหม่: ใบแจ้งซ่อมที่เปิดอยู่ ↔ สถานะครุภัณฑ์ (`run-verify.js`, restore drill)
+- k6 scenario แจ้งซ่อมพร้อมกัน และ endpoint ใหม่ใน browse
+
+### Changed
+- เลขเอกสารสต็อกและใบตรวจนับเป็นรายปี: `IN-/OUT-/TRF-/RTN-/ADJ-/CNA-/REV-/CNT-YYYY-######` (เลขเดิมไม่เปลี่ยน)
+- ledger และ balance เก็บเฉพาะจำนวน
+
+### Security
+- งานซ่อม: การทำงานกับใบ (รับงาน มอบหมาย ซ่อม บันทึก ปิดงาน) ต้องเห็นคลังของใบนั้นเสมอ — แม้เป็นผู้แจ้งเอง (`WAREHOUSE_ACCESS_DENIED`)
+- `ops/backup/integrity.sql` ตรวจตามกติกาสถานะครุภัณฑ์ของ V3
+
+## [1.0.0] — 2026-12-11
+
+ส่งมอบ Phase 1–10: คลังหลายสาขา, ตำแหน่ง 5 ระดับ + QR, รับ/เบิก/โอน/คืน/ปรับยอด/ตรวจนับ/กลับรายการ, ทรัพย์สิน,
+dashboard + 10 รายงาน (Excel/PDF ภาษาไทย), Docker production, CI/CD + release gate, backup/restore drill, runbook และคู่มือผู้ใช้

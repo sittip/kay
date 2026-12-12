@@ -92,7 +92,7 @@ describe('HTTP: stock engine (stock-in / stock-out)', () => {
   });
 
   afterEach(async () => {
-    expect(await service.withTransaction((c) => checkIntegrity(c))).toEqual({ reconciliationMismatches: 0, assetBalanceMismatches: 0, negativeBalances: 0, openAssignmentsWithoutHolder: 0 });
+    expect(await service.withTransaction((c) => checkIntegrity(c))).toEqual({ reconciliationMismatches: 0, assetBalanceMismatches: 0, negativeBalances: 0, openAssignmentsWithoutHolder: 0, repairStatusMismatches: 0 });
   });
 
   afterAll(async () => {

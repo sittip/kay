@@ -70,6 +70,12 @@ Environment: **staging** และ **production** ใช้ image ชุดเ�
 > 2. ถ้าต้องเก็บตัวเลขการเงินเดิมไว้อ้างอิง ให้ export ออกก่อน (เช่น `COPY (SELECT … FROM stock_balances) TO …`)
 > 3. deploy แบบ maintenance window — หยุดการบันทึกเอกสารระหว่าง migrate
 
+> **อัปเกรด 1.x → 2.0.0 (V3)**: migration `0019`–`0021` รันต่อกันใน deploy เดียว — `0020` เพิ่มบทบาท/สิทธิ์,
+> `0021` ย้ายงานซ่อมเดิม (`asset_repairs` → `repair_requests` เลข `REP-YYYY-######`, เลข RPR เดิมเก็บใน `legacy_no`)
+> และสถานะครุภัณฑ์ (`IN_REPAIR` → `UNDER_REPAIR`, `DAMAGED` → `IN_STOCK` + สภาพ DAMAGED, `LOST` → `RETIRED`)
+> เลขเอกสารใหม่เป็นรายปี (`IN-/OUT-YYYY-######`) เลขเดิมไม่เปลี่ยน — หลัง deploy ให้รัน `run-verify.js`
+> (ตรวจ invariant รวมความสอดคล้องสถานะงานซ่อม ↔ ครุภัณฑ์) และ restore drill อีกครั้ง
+
 ## 4. Backup และ Restore
 
 - **อัตโนมัติ**: service `backup` → `iams-<UTC>.dump` (pg_dump custom format) + `.sha256`, ตรวจว่าอ่านได้ (`pg_restore --list`),
@@ -107,6 +113,10 @@ drill จะ backup → restore ลงฐานชั่วคราว → เ�
 → ตรวจประวัติ migration → ลบฐานชั่วคราว; ผ่าน = `DRILL PASSED …` (login ต้องมีสิทธิ์ `CREATEDB`)
 ถ้ามีคนเขียนข้อมูลระหว่าง drill จะหยุดด้วย exit 5 (ข้อมูลเปลี่ยน) — รันใหม่ช่วงเงียบ
 ผล drill ใน Phase 10: ผ่าน (27 ตาราง, ข้อมูล seed + load test 1,732–2,936 แถว, ~1 วินาที) ทั้งบนเครื่องและใน container
+ผล drill 2.0.0 (V3-E, ใน release gate หลัง load test): ผ่าน — 31 ตาราง, 1,750 แถว, dump 316 KB, ~1 วินาที, migration ล่าสุด `0021_repair_management`
+
+invariant ที่ drill / `run-verify.js` ตรวจ (ต้องเป็น 0 ทั้งหมด): ยอด balance ตรงกับ ledger, ครุภัณฑ์ตรงกับยอดใน slot,
+ไม่มียอดติดลบ, การถือครองที่เปิดอยู่มีผู้ถือจริง และ (2.0.0) ใบแจ้งซ่อมที่ยังเปิดอยู่กับสถานะครุภัณฑ์สอดคล้องกัน
 
 ## 5. การเฝ้าระวัง
 
@@ -173,6 +183,10 @@ BASE_URL=https://staging.example.com JWT_SECRET=<staging SUPABASE_JWT_SECRET> op
 (400 คำขอ, มีของ 300) — เกณฑ์: error < 1%, p95 อ่าน < 500 ms, p99 < 1.5 s, preview รายงาน p95 < 2 s,
 เบิกสำเร็จ **เท่ากับ 300 พอดี**, ที่เหลือ 409 `INSUFFICIENT_STOCK`, slot จบที่ 0
 
+2.0.0 เพิ่ม: browse ครอบคลุม dashboard ใหม่ (stock-distribution, asset-status, asset-activities, repairs), รายการงานซ่อม,
+กระดิ่งแจ้งเตือน และรายงานคลัง/ครุภัณฑ์/งานซ่อม; scenario **repair** — 30 คนแจ้งซ่อมครุภัณฑ์ชิ้นเดียวกันพร้อมกัน
+ต้องเปิดใบได้ **1 ใบพอดี** ที่เหลือ 409 (`REPAIR_ALREADY_OPEN`/`INVALID_ASSET_TRANSITION`), p95 < 1.5 s; teardown ยกเลิกใบนั้น
+
 ผล Phase 10 (stack production ทั้งชุดบน Docker, ผ่าน nginx, 1 instance):
 
 | ตัวชี้วัด | ผล |
@@ -181,6 +195,17 @@ BASE_URL=https://staging.example.com JWT_SECRET=<staging SUPABASE_JWT_SECRET> op
 | อ่าน (browse) p95 / p99 | 338 ms / 463 ms |
 | preview รายงาน p95 | 227 ms |
 | เบิกพร้อมกัน 50 คน | สำเร็จ 300, ปฏิเสธ 100 (409), p95 1.02 s, slot = 0, integrity = 0 |
+
+ผล 2.0.0 (V3-E, release gate `ops/ci/smoke.sh` บน stack production ทั้งชุด, HOLD 30s, 1 instance):
+
+| ตัวชี้วัด | ผล |
+|---|---|
+| คำขอทั้งหมด / error | 29,628 / 0.00% (~492 req/s) |
+| อ่าน (browse) p95 / p99 | 245 ms / 346 ms |
+| preview รายงาน p95 | 190 ms |
+| เบิกพร้อมกัน 50 คน | สำเร็จ 300, ปฏิเสธ 100 (409), p95 808 ms, slot = 0 |
+| แจ้งซ่อมพร้อมกัน 30 คน (ชิ้นเดียว) | เปิดได้ 1 ใบ, ปฏิเสธ 29 (409), p95 280 ms |
+| integrity หลัง load / restore drill | 0 / ผ่าน |
 
 load test ครั้งแรกพบ bug จริง: รายการเอกสารสต็อกตอบ 500 สำหรับผู้ที่เห็นทุกคลัง (admin/viewer) เมื่อไม่ใส่ตัวกรอง
 — แก้แล้วพร้อม regression test (`stock.int-spec.ts`)

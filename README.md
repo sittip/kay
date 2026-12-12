@@ -20,6 +20,7 @@
 | 8. Transfer / Return / Adjustment / Count | ✅ โอนย้าย, รับคืน, ปรับปรุงยอด, ตรวจนับ (blind count), กลับรายการ |
 | 9. Dashboard & Reports | ✅ KPI + กราฟจาก ledger, ส่งออก Excel/PDF (ฟอนต์ไทย), งานส่งออกเบื้องหลัง; V3-D: KPI คลัง/ครุภัณฑ์/งานซ่อม, Repair Dashboard, 27 รายงานเรียงคอลัมน์ได้ |
 | 10. Testing & Deployment | ✅ hardening + security review (OWASP), Docker image non-root, CI/CD + release gate, k6 load test, backup/restore drill, runbook, คู่มือผู้ใช้ — **UAT: รอผู้ใช้งานลงนาม** ([แผน UAT](docs/11-uat-plan.md)) |
+| V3 (2.0.0) | ✅ ตัดข้อมูลการเงิน, 7 บทบาท + Sidebar 6 เมนู, งานแจ้งซ่อม + แจ้งเตือน, เลขเอกสารรายปี, Dashboard + 27 รายงาน, hardening (V3-E) — ดู [CHANGELOG](CHANGELOG.md) และ [change spec](docs/12-v3-change-spec.md) |
 
 ## โครงสร้าง Repository
 
@@ -147,11 +148,11 @@ npm run dev                   # http://localhost:5173 (proxy /api → :3000)
 
 ### Production และการปฏิบัติการ (Phase 10)
 
-- **ติดตั้ง/อัปเดต**: `ops/deploy/deploy.sh 1.0.0` บน server (ใช้ `docker-compose.prod.yml` + `.env.production` จาก `.env.production.example`)
-  — backup ก่อนเสมอ, ถ้า health ไม่ผ่านภายใน 180 วินาที rollback เป็นเวอร์ชันเดิมอัตโนมัติ; ปกติสั่งผ่าน GitHub Actions `release.yml` (tag `v1.0.0`)
+- **ติดตั้ง/อัปเดต**: `ops/deploy/deploy.sh 2.0.0` บน server (ใช้ `docker-compose.prod.yml` + `.env.production` จาก `.env.production.example`)
+  — backup ก่อนเสมอ, ถ้า health ไม่ผ่านภายใน 180 วินาที rollback เป็นเวอร์ชันเดิมอัตโนมัติ; ปกติสั่งผ่าน GitHub Actions `release.yml` (tag `v2.0.0`) — อัปเกรดจาก 1.x อ่าน runbook ข้อ 3 ก่อน (migration 0019 ลบข้อมูลการเงินถาวร)
 - **web image ตั้งค่าตอนรัน**: `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `API_UPSTREAM` → `/config.js` (image เดียวใช้ได้ทั้ง staging/prod)
 - **backup** อัตโนมัติทุก `BACKUP_INTERVAL_SECONDS` (service `backup`), กู้คืนด้วย `ops/backup/restore.sh`, ทดสอบกู้คืนด้วย `ops/backup/drill.sh` (เปรียบเทียบทุกตาราง + invariant ของสต็อก)
-- **load test**: `ops/loadtest/run.sh` (k6: ผู้ใช้ 50 คน + เบิกพร้อมกัน 400 คำขอบนสต็อก 300)
+- **load test**: `ops/loadtest/run.sh` (k6: ผู้ใช้ 50 คน + เบิกพร้อมกัน 400 คำขอบนสต็อก 300 + แจ้งซ่อมชิ้นเดียวพร้อมกัน 30 คำขอ)
 - **release gate** ใน CI: `ops/ci/smoke.sh` — สร้าง stack จาก image จริง, ตรวจ header/CSP, k6, ledger verify, drill, graceful shutdown
 - health: `GET /api/v1/health` (ตรวจ DB) และ `GET /api/v1/health/live` (process เท่านั้น); access log เป็น JSON หนึ่งบรรทัดต่อ request พร้อม `requestId`
 - ตัวแปรใหม่: `SWAGGER_ENABLED` (production ค่าเริ่มต้นปิด), `ACCESS_LOG`, `BODY_LIMIT`; production บังคับ `CORS_ORIGINS` เป็น `https://` เท่านั้น
@@ -165,7 +166,7 @@ npm run dev                   # http://localhost:5173 (proxy /api → :3000)
 | `npm run migrate:create -- add_something` | สร้าง migration ใหม่ (แล้วอัปเดต `docs/database/schema.sql` ให้ตรง) |
 | `npm run seed` | upsert master data + โพสต์เอกสารสต็อกตัวอย่าง (ไม่ซ้ำ) |
 | `npm run db:reset` | **DEV เท่านั้น**: drop schema → migrate → seed (ปฏิเสธ host ที่ไม่ใช่ local) |
-| `npm run db:verify` | ตรวจ balance = ledger, asset = balance, ไม่มียอดติดลบ (exit 1 ถ้าผิด) |
+| `npm run db:verify` | ตรวจ balance = ledger, asset = balance, ไม่มียอดติดลบ, ใบแจ้งซ่อม ↔ สถานะครุภัณฑ์ (exit 1 ถ้าผิด) |
 | `npm test` | unit tests |
 | `npm run test:int` | integration tests — ต้องตั้ง `TEST_DATABASE_URL` (แต่ละไฟล์สร้าง/ลบฐานข้อมูลของตัวเอง) |
 | `npm run bootstrap` | ข้อมูลระบบ (roles/settings) + Super Admin คนแรก — ปลอดภัยใน production, รันซ้ำได้ |

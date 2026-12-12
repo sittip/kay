@@ -117,6 +117,7 @@ describe('HTTP: repair management', () => {
       assetBalanceMismatches: 0,
       negativeBalances: 0,
       openAssignmentsWithoutHolder: 0,
+      repairStatusMismatches: 0,
     });
   });
 
@@ -397,6 +398,71 @@ describe('HTTP: repair management', () => {
       expect(moved.body.warehouseId).toBe(cnx);
       await act(created.body.id, 'cancel', ADMIN, { reason: 'ทดสอบเสร็จ' }).then(status(200));
       expect(await assetRow(a)).toMatchObject({ status: 'IN_STOCK', warehouse_id: cnx });
+    });
+  });
+
+  describe('hardening (V3-E)', () => {
+    it('lets nobody work on a request outside their warehouses, even the staff member who reported it', async () => {
+      // A Chiang Mai staff member holds a Bangkok asset and reports it: they may follow and cancel it,
+      // but even with repair.manage they may not work on it, because HQ is outside their warehouses.
+      const [a] = await receive(1);
+      const cnxStaff = await userId(STAFF_CNX);
+      await issue(a, cnxStaff);
+      const created = await report(a, STAFF_CNX).then(status(201));
+      await detail(created.body.id, STAFF_CNX).then(status(200));
+      const before = await one<{ permissions: unknown }>(`SELECT permissions FROM roles WHERE code = 'WAREHOUSE_STAFF'`);
+      await service.query(`UPDATE roles SET permissions = permissions || '["repair.manage", "repair.assign"]'::jsonb WHERE code = 'WAREHOUSE_STAFF'`);
+      try {
+        const view = await detail(created.body.id, STAFF_CNX).then(status(200));
+        expect(view.body.actions).toMatchObject({ receive: false, start: false, assign: false, log: false, cancel: true });
+        for (const action of ['receive', 'start']) {
+          const res = await act(created.body.id, action, STAFF_CNX).then(status(403));
+          expect(res.body.code).toBe('WAREHOUSE_ACCESS_DENIED');
+        }
+        const assign = await act(created.body.id, 'assign', STAFF_CNX, { technicianId: technician }).then(status(403));
+        expect(assign.body.code).toBe('WAREHOUSE_ACCESS_DENIED');
+        const log = await act(created.body.id, 'logs', STAFF_CNX, { findings: 'ลองดูเอง' }).then(status(403));
+        expect(log.body.code).toBe('WAREHOUSE_ACCESS_DENIED');
+      } finally {
+        await service.query(`UPDATE roles SET permissions = $1 WHERE code = 'WAREHOUSE_STAFF'`, [JSON.stringify(before.permissions)]);
+      }
+      const after = await detail(created.body.id).then(status(200));
+      expect(after.body.status).toBe('REPAIR_REQUESTED');
+      await act(created.body.id, 'cancel', STAFF_CNX, { reason: 'ทดสอบเสร็จ' }).then(status(200));
+    });
+
+    it("keeps another employee out of a request's files and notifications", async () => {
+      const [a] = await receive(1);
+      await issue(a, somchai);
+      const created = await report(a, SOMCHAI).then(status(201));
+      await http().get(`/api/v1/repairs/${created.body.id}/attachments`).set(await as(SOMCHAI)).then(status(200));
+      await http().get(`/api/v1/repairs/${created.body.id}/attachments`).set(await as(SUDA)).then(status(404));
+      await http()
+        .post(`/api/v1/repairs/${created.body.id}/attachments/upload-url`)
+        .set(await as(SUDA))
+        .send({ fileName: 'x.jpg', mimeType: 'image/jpeg', sizeBytes: 1000, kind: 'BEFORE' })
+        .then((r) => expect([400, 404]).toContain(r.status));
+      await act(created.body.id, 'cancel', SUDA, { reason: 'ไม่ใช่ของฉัน' }).then(status(404));
+      // Another user's notification can be neither listed nor marked read.
+      const managerNotes = await http().get('/api/v1/notifications').set(await as(INV_ADMIN)).then(status(200));
+      const note = (managerNotes.body.data as Body[]).find((n) => n.entityId === created.body.id);
+      expect(note).toBeDefined();
+      const sudaNotes = await http().get('/api/v1/notifications').query({ pageSize: 100 }).set(await as(SUDA)).then(status(200));
+      expect((sudaNotes.body.data as Body[]).map((n) => n.id)).not.toContain(note!.id);
+      await http().post(`/api/v1/notifications/${note!.id}/read`).set(await as(SUDA)).then(status(404));
+      await http().post('/api/v1/notifications/not-a-uuid/read').set(await as(SUDA)).then(status(400));
+      await act(created.body.id, 'cancel', SOMCHAI, { reason: 'ทดสอบเสร็จ' }).then(status(200));
+    });
+
+    it('numbers concurrent requests uniquely and consecutively within the year', async () => {
+      const assets = await receive(12);
+      const results = await Promise.all(assets.map((a) => report(a, ADMIN)));
+      expect(results.every((r) => r.status === 201)).toBe(true);
+      const numbers = results.map((r) => r.body.repairNo as string).sort();
+      expect(new Set(numbers).size).toBe(12);
+      const seq = numbers.map((n) => Number(n.slice(-6)));
+      expect(seq[seq.length - 1] - seq[0]).toBe(11); // no gaps: one sequence row per (prefix, year)
+      for (const r of results) await act(r.body.id, 'cancel', ADMIN, { reason: 'ทดสอบเสร็จ' }).then(status(200));
     });
   });
 

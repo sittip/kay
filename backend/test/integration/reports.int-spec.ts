@@ -154,6 +154,7 @@ describe('HTTP: dashboard & reports', () => {
       assetBalanceMismatches: 0,
       negativeBalances: 0,
       openAssignmentsWithoutHolder: 0,
+      repairStatusMismatches: 0,
     });
   });
 

@@ -13,7 +13,8 @@
 | Location 5 ระดับ | Warehouse > Zone > Rack > Shelf > Slot | `warehouse_locations` (adjacency list + materialised path), เก็บ stock ได้เฉพาะ `SLOT` |
 | ไม่มี Approval | เบิกได้ทันที แต่ต้องควบคุมสิทธิ์และ audit | เอกสาร `DRAFT → POSTED` ในคำสั่งเดียว (ไม่มีขั้นอนุมัติ), RBAC + warehouse permission + `audit_logs` |
 | ความถูกต้องของสต็อก | ห้ามติดลบ, ledger immutable, reversal, atomic, row lock | **Ledger-first design**: ทุกการเปลี่ยนยอดต้องผ่าน `stock_ledger` ซึ่ง trigger ล็อกและอัปเดต `stock_balances` ในธุรกรรมเดียวกัน |
-| ทรัพย์สิน | Asset code, holder, ประวัติ, ซ่อม, ประกัน, จำหน่าย | `assets`, `asset_assignments` (partial unique: 1 ผู้ถือต่อครั้ง), `asset_repairs`, `asset_history` |
+| ทรัพย์สิน | Asset code, holder, ประวัติ, ประกัน, ปลดระวาง, จำหน่าย; 8 สถานะ (V3) | `assets`, `asset_assignments` (partial unique: 1 ผู้ถือต่อครั้ง), `asset_history` |
+| งานแจ้งซ่อม (V3) | พนักงานแจ้งเอง, ช่าง, 7 สถานะ, SLA/overdue, บันทึกซ่อม + อะไหล่, ไฟล์ก่อน/หลังซ่อม, แจ้งเตือนในระบบ | `repair_requests` (partial unique: ใบ active 1 ใบต่อ asset), `repair_status_history`, `repair_logs`, `repair_log_parts`, `notifications` |
 
 ### สมมติฐาน (Assumptions) — ยืนยันได้ก่อนเริ่ม Phase 2
 
@@ -107,10 +108,12 @@ backend/
 │       ├── returns/
 │       ├── adjustments/
 │       ├── stock-counts/
-│       ├── assets/                  # assets, assignments, repairs, disposal, history
+│       ├── assets/                  # assets, assignments, retire, disposal, history
+│       ├── repairs/                 # V3: repair requests, state machine, technicians, logs, files
+│       ├── notifications/           # V3: in-app notifications (bell)
 │       ├── attachments/             # signed upload URL, verify, link
 │       ├── dashboard/
-│       ├── reports/                 # query + export (exceljs, pdfmake w/ Thai font)
+│       ├── reports/                 # dashboard + 27 reports (inventory/asset/repair), xlsx/pdf (Thai font), jobs
 │       ├── audit/
 │       └── settings/
 └── test/                            # Jest unit + Supertest integration (Testcontainers PG)
@@ -181,21 +184,24 @@ frontend/
 
 ### Role Matrix
 
-| Permission | Super Admin | Inventory Admin | Warehouse Staff | Employee | Viewer |
-|---|:-:|:-:|:-:|:-:|:-:|
-| จัดการผู้ใช้ / roles / settings | ✅ | ❌ | ❌ | ❌ | ❌ |
-| Master data (product, category, unit, supplier) | ✅ | ✅ | อ่าน | อ่าน | อ่าน |
-| Warehouse / Location | ✅ | ✅ | อ่าน (คลังตน) | ❌ | อ่าน |
-| Stock In / Transfer / Return | ✅ | ✅ | ✅ คลังที่ `can_operate` | ❌ | ❌ |
-| Stock Out (จ่ายให้ผู้อื่น) | ✅ | ✅ | ✅ คลังที่ `can_operate` | ❌ | ❌ |
-| Stock Out (เบิกให้ตัวเอง, self-service) | ✅ | ✅ | ✅ | ✅ (คลังที่ได้รับสิทธิ์) | ❌ |
-| Adjustment / Post Stock Count | ✅ | ✅ | ❌ (เว้นแต่ `can_adjust`) | ❌ | ❌ |
-| Stock Count (นับ) | ✅ | ✅ | ✅ | ❌ | ❌ |
-| Reversal | ✅ | ✅ | ❌ | ❌ | ❌ |
-| Asset: assign/return/repair | ✅ | ✅ | ✅ | ดูของตัวเอง | อ่าน |
-| Asset: dispose | ✅ | ✅ | ❌ | ❌ | ❌ |
-| Dashboard / Reports | ✅ | ✅ | ✅ (คลังตน) | ประวัติตัวเอง | ✅ อ่าน |
-| Audit log | ✅ | ✅ อ่าน | ❌ | ❌ | ❌ |
+7 บทบาท (V3-B) — สิทธิ์จริงอยู่ใน `roles.permissions` + ขอบเขตคลัง (`user_warehouse_access`: view / operate / adjust); ตารางเต็มตามเมนูอยู่ใน `docs/09-user-manual.md` ข้อ 2
+
+| Permission | Super Admin | Inventory Admin | Warehouse Staff | Asset Officer | Technician | Employee | Viewer |
+|---|:-:|:-:|:-:|:-:|:-:|:-:|:-:|
+| จัดการผู้ใช้ / roles / settings | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ |
+| Master data (product, category, unit, supplier) | ✅ | ✅ | อ่าน | อ่าน | อ่าน | อ่าน | อ่าน |
+| Warehouse / Location (ไม่มีเมนูหลัก, เข้าจากหน้าสต็อก/ตั้งค่า) | ✅ | ✅ | อ่าน (คลังตน) | อ่าน | อ่าน | ❌ | อ่าน |
+| Stock In / Transfer / Return | ✅ | ✅ | ✅ คลังที่ `can_operate` | ครุภัณฑ์รายชิ้นเท่านั้น (`asset.issue`) | ❌ | ❌ | ❌ |
+| Stock Out (จ่ายให้ผู้อื่น) | ✅ | ✅ | ✅ คลังที่ `can_operate` | ครุภัณฑ์รายชิ้นเท่านั้น | ❌ | ❌ | ❌ |
+| Stock Out (เบิกให้ตัวเอง) | ✅ | ✅ | ✅ | ❌ | ❌ | ✅ (คลังที่ได้รับสิทธิ์) | ❌ |
+| Adjustment / Post Stock Count | ✅ | ✅ | เฉพาะ `can_adjust` | ❌ | ❌ | ❌ | ❌ |
+| Reversal | ✅ | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ |
+| ทะเบียนครุภัณฑ์ / ปลดระวาง / จำหน่าย | ✅ | ✅ | อ่าน | ✅ (จำหน่ายตามสิทธิ์ปรับยอด) | อ่าน | ของตัวเอง | อ่าน |
+| แจ้งซ่อม | ✅ | ✅ | ✅ | ✅ | ✅ | ของที่ถือครอง | ❌ |
+| รับงาน / ซ่อม / บันทึก (`repair.manage`) | ✅ | ✅ | ❌ | ❌ | ✅ ทุกคลัง | ❌ | ❌ |
+| มอบหมายช่าง / ปิดงาน | ✅ | ✅ | ❌ | ✅ | ปิดงานได้ | ❌ | ❌ |
+| Dashboard / Reports | ✅ | ✅ | ✅ (คลังตน) | ✅ | Dashboard | ประวัติตัวเอง | ✅ อ่าน |
+| Audit log | ✅ | ✅ อ่าน | ❌ | ❌ | ❌ | ❌ | ❌ |
 
 ## 6. Deployment Architecture
 

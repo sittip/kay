@@ -103,6 +103,22 @@ describe('HTTP: security', () => {
     expect(rows[0].n).toBe(30);
   });
 
+  it('keeps report sort and filter input out of SQL (V3 reports)', async () => {
+    const admin = await token('admin@example.com');
+    for (const sort of ['sku;DROP TABLE products--', 'sku desc', '-', "sku' OR '1'='1", 'r.sku']) {
+      const bad = await http().get('/api/v1/reports/stock-balance').query({ sort }).set('Authorization', `Bearer ${admin}`);
+      expect(bad.status).toBe(400);
+      expect(bad.body.code).toBe('VALIDATION_ERROR');
+    }
+    // A well-formed name that is not a column of the report falls back to the default order.
+    const unknown = await http().get('/api/v1/reports/stock-balance').query({ sort: 'password_hash' }).set('Authorization', `Bearer ${admin}`);
+    expect(unknown.status).toBe(200);
+    const bad = await http().get('/api/v1/reports/repair-requests').query({ repairStatus: "OPEN' OR 1=1--" }).set('Authorization', `Bearer ${admin}`);
+    expect(bad.status).toBe(400);
+    const { rows } = await service.query<{ n: number }>('SELECT count(*)::int AS n FROM products');
+    expect(rows[0].n).toBe(30);
+  });
+
   it('refuses unknown body fields (no mass assignment)', async () => {
     const admin = await token('admin@example.com');
     const res = await http()

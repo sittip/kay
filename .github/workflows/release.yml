@@ -14,7 +14,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: Existing image version to deploy (e.g. 1.0.0)
+        description: Existing image version to deploy (e.g. 2.0.0)
         required: true
       environment:
         description: Target environment

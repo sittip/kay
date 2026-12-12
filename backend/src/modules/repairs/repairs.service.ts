@@ -433,6 +433,7 @@ export class RepairsService {
     await this.db.withTransaction(async (client) => {
       const { asset, repair } = await this.lock(client, actor, id);
       if (!hasPermission(actor, 'repair.assign')) throw new AppException('FORBIDDEN');
+      this.requireWarehouseView(actor, repair);
       if (!isActiveRepair(repair.status)) throw this.invalid(repair, 'assign');
       const technician = await this.assertTechnician(client, dto.technicianId, repair.warehouse_id);
       if (technician === repair.assigned_technician_id) return;
@@ -476,6 +477,7 @@ export class RepairsService {
     await this.db.withTransaction(async (client) => {
       const { repair } = await this.lock(client, actor, id);
       if (!hasPermission(actor, 'repair.manage')) throw new AppException('FORBIDDEN');
+      this.requireWarehouseView(actor, repair);
       if (repair.status === 'CLOSED' || repair.status === 'CANCELLED') throw this.invalid(repair, 'log');
       const productIds = [...new Set((dto.parts ?? []).map((p) => p.productId).filter((p): p is string => !!p))];
       if (productIds.length) {
@@ -587,6 +589,7 @@ export class RepairsService {
       const allowed = this.actions(actor, { status: repair.status, warehouse_id: repair.warehouse_id, reporter_id: repair.reporter_id });
       const permitted = action === 'cancel' ? allowed.cancel || !canApply('cancel', repair.status) : this.permits(actor, action);
       if (!permitted) throw new AppException('FORBIDDEN');
+      if (action !== 'cancel') this.requireWarehouseView(actor, repair);
       if (!canApply(action, repair.status)) throw this.invalid(repair, action);
 
       const to = REPAIR_ACTIONS[action].to;
@@ -660,6 +663,14 @@ export class RepairsService {
       default:
         return hasPermission(actor, 'repair.manage');
     }
+  }
+
+  /**
+   * Work on a request (receive, assign, repair, log, close) needs view access to its warehouse, the same rule
+   * as `actions()`: being the reporter does not let staff act on a request outside their warehouses.
+   */
+  private requireWarehouseView(actor: AuthUser, repair: Pick<LockedRepair, 'warehouse_id'>): void {
+    if (repair.warehouse_id === null || !canAccessWarehouse(actor, repair.warehouse_id, 'view')) throw new AppException('WAREHOUSE_ACCESS_DENIED');
   }
 
   private invalid(repair: Pick<LockedRepair, 'repair_no' | 'status'>, action: string): AppException {

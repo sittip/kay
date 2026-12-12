@@ -1,6 +1,6 @@
 # File: backend/Dockerfile
 # Multi-stage build: compile TypeScript, then ship only production dependencies, running as a non-root user.
-#   docker build -t iams-api --build-arg APP_VERSION=1.0.0 ./backend
+#   docker build -t iams-api --build-arg APP_VERSION=2.0.0 ./backend
 # The same image runs the API (default), migrations (`npm run migrate:up`), the bootstrap
 # (`node dist/database/bootstrap/run-bootstrap.js`) and the integrity check (`node dist/database/run-verify.js`).
 # Run with an init process (`docker run --init`, compose `init: true`) so SIGTERM reaches Node and

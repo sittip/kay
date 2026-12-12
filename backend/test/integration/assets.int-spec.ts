@@ -114,6 +114,7 @@ describe('HTTP: asset management', () => {
       assetBalanceMismatches: 0,
       negativeBalances: 0,
       openAssignmentsWithoutHolder: 0,
+      repairStatusMismatches: 0,
     });
   });
 

@@ -4,13 +4,15 @@
 //   (or ops/loadtest/run.sh, which runs k6 in Docker next to a compose stack)
 //
 // Needs the demo seed (users admin@/staff.bkk@/viewer@/somchai@example.com, product ACC-MOUSE-USB in
-// WH-BKK-HQ slot B-02-01-01), an HS256 JWT secret to mint tokens like Supabase does, and a rate limit high
+// WH-BKK-HQ slot B-02-01-01, an in-stock notebook asset in WH-BKK-HQ), an HS256 JWT secret to mint tokens like Supabase does, and a rate limit high
 // enough for one source IP (THROTTLE_LIMIT).
 //
 // Scenarios (run at the same time):
 //   browse — ramps to 50 users reading dashboard, inventory, documents, assets and reports
 //   issue  — 50 users race to issue ISSUE_ATTEMPTS single units from a slot holding exactly STOCK units:
 //            exactly STOCK documents must succeed, the rest get 409 INSUFFICIENT_STOCK, the slot ends at 0
+//   repair — REPAIR_ATTEMPTS users report the same asset at once (V3): exactly one request is opened,
+//            the rest get 409 REPAIR_ALREADY_OPEN / INVALID_ASSET_TRANSITION; teardown cancels it
 import { check, fail, group } from 'k6';
 import k6crypto from 'k6/crypto';
 import encoding from 'k6/encoding';
@@ -25,11 +27,15 @@ const STOCK = Number(__ENV.STOCK || 300);
 const ISSUE_ATTEMPTS = Number(__ENV.ISSUE_ATTEMPTS || 400);
 const BROWSE_VUS = Number(__ENV.BROWSE_VUS || 50);
 const HOLD = __ENV.HOLD || '1m';
+const REPAIR_ATTEMPTS = Number(__ENV.REPAIR_ATTEMPTS || 30);
 
 const issued = new Counter('stock_out_posted');
 const refused = new Counter('stock_out_insufficient');
 const unexpected = new Counter('stock_out_unexpected');
 const issueTime = new Trend('stock_out_duration', true);
+const repairOpened = new Counter('repair_opened');
+const repairRefused = new Counter('repair_duplicate_refused');
+const repairUnexpected = new Counter('repair_unexpected');
 
 // Expected statuses: 409 is a correct answer for an over-issue, not a failure.
 http.setResponseCallback(http.expectedStatuses(200, 201, 409));
@@ -54,6 +60,14 @@ export const options = {
       startTime: '20s',
       maxDuration: '3m',
     },
+    repair: {
+      executor: 'shared-iterations',
+      exec: 'repair',
+      vus: Math.min(REPAIR_ATTEMPTS, 30),
+      iterations: REPAIR_ATTEMPTS,
+      startTime: '25s',
+      maxDuration: '1m',
+    },
   },
   thresholds: {
     http_req_failed: ['rate<0.01'],
@@ -63,6 +77,10 @@ export const options = {
     stock_out_posted: [`count==${STOCK}`],
     stock_out_insufficient: [`count==${Math.max(ISSUE_ATTEMPTS - STOCK, 0)}`],
     stock_out_unexpected: ['count==0'],
+    repair_opened: ['count==1'],
+    repair_duplicate_refused: [`count==${REPAIR_ATTEMPTS - 1}`],
+    repair_unexpected: ['count==0'],
+    'http_req_duration{name:repair-request}': ['p(95)<1500'],
     checks: ['rate>0.99'],
   },
 };
@@ -137,7 +155,10 @@ export function setup() {
     });
     if (res.status !== 201) fail(`stock-out (setup) failed: ${res.status} ${res.body}`);
   }
-  return { ...base, requesterId: requester.id };
+  // An in-stock notebook for the repair race (cancel a request left over from an earlier run first).
+  const assets = json(http.get(`${API}/assets?status=IN_STOCK&warehouseId=${base.warehouseId}&pageSize=1&sort=assetCode:asc`, admin)).data;
+  if (!assets || !assets.length) fail('no in-stock asset in WH-BKK-HQ for the repair scenario');
+  return { ...base, requesterId: requester.id, assetId: assets[0].id };
 }
 
 // --- browse: what people do all day ---------------------------------------------------------------
@@ -151,6 +172,10 @@ export function browse() {
       ['GET', `${API}/dashboard/monthly-movement?months=12`, null, { ...h, tags: { name: 'dashboard' } }],
       ['GET', `${API}/dashboard/low-stock?limit=8`, null, { ...h, tags: { name: 'dashboard' } }],
       ['GET', `${API}/dashboard/recent-activities?limit=8`, null, { ...h, tags: { name: 'dashboard' } }],
+      ['GET', `${API}/dashboard/stock-distribution?by=CATEGORY`, null, { ...h, tags: { name: 'dashboard' } }],
+      ['GET', `${API}/dashboard/asset-status`, null, { ...h, tags: { name: 'dashboard' } }],
+      ['GET', `${API}/dashboard/asset-activities?limit=8`, null, { ...h, tags: { name: 'dashboard' } }],
+      ['GET', `${API}/dashboard/repairs?months=12&limit=5`, null, { ...h, tags: { name: 'dashboard' } }],
     ]);
     check(responses, { 'dashboard 200': (rs) => rs.every((r) => r.status === 200) });
   });
@@ -159,10 +184,13 @@ export function browse() {
     const r2 = http.get(`${API}/products?pageSize=25&search=USB`, { ...h, tags: { name: 'products' } });
     const r3 = http.get(`${API}/stock-transactions?pageSize=25`, { ...h, tags: { name: 'documents' } });
     const r4 = http.get(`${API}/assets?pageSize=25`, { ...h, tags: { name: 'assets' } });
-    check(null, { 'lists 200': () => [r1, r2, r3, r4].every((r) => r.status === 200) });
+    const r5 = http.get(`${API}/repairs?pageSize=25`, { ...h, tags: { name: 'repairs' } });
+    const r6 = http.get(`${API}/notifications/unread-count`, { ...h, tags: { name: 'notifications' } });
+    check(null, { 'lists 200': () => [r1, r2, r3, r4, r5, r6].every((r) => r.status === 200) });
   });
   group('reports', () => {
-    const key = ['stock-balance', 'stock-movement', 'low-stock', 'stock-summary'][__ITER % 4];
+    const keys = ['stock-balance', 'stock-movement', 'low-stock', 'stock-summary', 'stock-transfers', 'asset-status', 'repair-requests', 'repair-duration'];
+    const key = keys[__ITER % keys.length];
     const r = http.get(`${API}/reports/${key}?pageSize=50`, { ...h, tags: { name: 'report-preview' } });
     check(r, { 'report 200': (x) => x.status === 200 });
   });
@@ -190,8 +218,28 @@ export function issue(data) {
   }
 }
 
-// --- After the run: the slot is empty and never went negative -------------------------------------
+// --- repair: the same asset reported by many people at once ----------------------------------------
+export function repair(data) {
+  const res = http.post(
+    `${API}/repairs`,
+    JSON.stringify({ assetId: data.assetId, problemType: 'HARDWARE_FAILURE', problemDetail: 'k6 load test: เปิดไม่ติด', priority: 'NORMAL' }),
+    { ...headers('admin@example.com', { 'Content-Type': 'application/json' }), tags: { name: 'repair-request' } },
+  );
+  const code = (json(res) || {}).code;
+  if (res.status === 201) repairOpened.add(1);
+  else if (res.status === 409 && (code === 'REPAIR_ALREADY_OPEN' || code === 'INVALID_ASSET_TRANSITION')) repairRefused.add(1);
+  else {
+    repairUnexpected.add(1);
+    console.error(`repair ${res.status}: ${res.body}`);
+  }
+}
+
+// --- After the run: the slot is empty and never went negative; the repair request is cancelled -----
 export function teardown(data) {
+  const open = json(http.get(`${API}/repairs?assetId=${data.assetId}&active=true&pageSize=5`, headers('admin@example.com')));
+  for (const r of (open && open.data) || []) {
+    http.post(`${API}/repairs/${r.id}/cancel`, JSON.stringify({ reason: 'k6 teardown' }), headers('admin@example.com', { 'Content-Type': 'application/json' }));
+  }
   const rows = json(http.get(`${API}/inventory/balances?productId=${data.productId}&locationId=${data.locationId}&includeZero=true`, headers('admin@example.com'))).data;
   const qty = rows.length ? Number(rows[0].quantity) : 0;
   const expected = Math.max(STOCK - ISSUE_ATTEMPTS, 0);
