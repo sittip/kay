@@ -22,6 +22,17 @@ LABEL org.opencontainers.image.title="iams-web" \
       org.opencontainers.image.description="IAMS web app (React) on nginx" \
       org.opencontainers.image.version="${APP_VERSION}"
 ENV API_UPSTREAM=http://api:3000 SUPABASE_URL="" SUPABASE_ANON_KEY=""
+# Upstream rebuilds of this tag lag behind Alpine/nginx security fixes, so pick them up at build time:
+# drop the dynamic modules we never load (geoip, image-filter, njs, xslt and their libs), upgrade the
+# OS packages, then upgrade nginx from the nginx.org repo only (the @nginx tag keeps apk from swapping
+# in Alpine's differently built nginx package).
+USER root
+RUN apk del --no-cache nginx-module-geoip nginx-module-image-filter nginx-module-njs nginx-module-xslt \
+ && apk upgrade --no-cache \
+ && echo "@nginx https://nginx.org/packages/alpine/v$(cut -d. -f1,2 /etc/alpine-release)/main" >> /etc/apk/repositories \
+ && apk add --no-cache --upgrade nginx@nginx \
+ && nginx -v
+USER 101
 # default.conf.template replaces the image's default.conf when the container starts
 COPY nginx/templates /etc/nginx/templates
 COPY --from=build /app/dist /usr/share/nginx/html

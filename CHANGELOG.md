@@ -30,6 +30,7 @@
 - งานซ่อม: การทำงานกับใบ (รับงาน มอบหมาย ซ่อม บันทึก ปิดงาน) ต้องเห็นคลังของใบนั้นเสมอ — แม้เป็นผู้แจ้งเอง (`WAREHOUSE_ACCESS_DENIED`)
 - `ops/backup/integrity.sql` ตรวจตามกติกาสถานะครุภัณฑ์ของ V3
 - API image ไม่มี npm/npx/corepack/yarn แล้ว (Trivy พบช่องโหว่ใน npm ที่ติดมากับ base image); `migrate` เรียก `node-pg-migrate` ด้วย `node` โดยตรง
+- web image ตัด nginx dynamic module ที่ไม่ได้ใช้ และอัปเกรดแพ็กเกจ Alpine กับ nginx (จาก nginx.org) ตอน build เพราะ base image ของ upstream ค้างแพ็กเกจที่มีช่องโหว่
 
 ## [1.0.0] — 2026-12-11
 
