@@ -27,11 +27,10 @@ x-api: &api
 services:
   migrate:
     <<: *api
-    command: ["npm", "run", "migrate:up"]
+    # = `npm run migrate:up`; the runtime image has no npm CLI (smaller attack surface)
+    command: ["node", "node_modules/node-pg-migrate/bin/node-pg-migrate.js", "-m", "migrations", "--migration-file-language", "sql", "--check-order", "-d", "DATABASE_URL", "up"]
     environment:
       <<: *api-env
-      # npm writes its cache/logs under HOME
-      HOME: /tmp
     restart: "no"
 
   bootstrap:

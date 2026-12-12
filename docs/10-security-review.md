@@ -43,7 +43,7 @@
 | ความถูกต้องพร้อมกัน | แจ้งซ่อมชิ้นเดียวพร้อมกัน, ขั้นตอนเดียวกันพร้อมกัน, เลข REP พร้อมกัน 12 ใบต่อเนื่องไม่ซ้ำไม่ข้าม | `repairs.int-spec.ts`; k6 scenario `repair` (30 พร้อมกัน → 1 ใบ) |
 | Invariant ใหม่ | ใบแจ้งซ่อมที่เปิดอยู่ ↔ สถานะครุภัณฑ์ (`repairStatusMismatches`) ใน `checkIntegrity`, `run-verify.js` และ `ops/backup/integrity.sql` | **พบและแก้**: `integrity.sql` ของ drill ยังใช้กติกาเดิม (นับครุภัณฑ์ที่ถือครองอยู่แล้วส่งซ่อมเป็นความผิดพลาด) → ปรับให้ตรงกับ `integrity.ts` |
 | Dependencies | `npm audit --audit-level=high` | backend 0, frontend 0 (12 ธ.ค. 2026) |
-| Image scan | Trivy HIGH/CRITICAL ที่แก้ได้ | ไม่ได้รันในเครื่องพัฒนา (เครือข่ายของเครื่องดาวน์โหลดฐานข้อมูลช่องโหว่ไม่ได้) — Trivy gate ใน CI ตรวจทุก build ของ 2.0.0 ก่อนออก release |
+| Image scan | Trivy HIGH/CRITICAL ที่แก้ได้ (CI release gate) | **พบและแก้**: API image มี 35 รายการ (CRITICAL 1: `cross-spawn`, HIGH 34: `tar`, `brace-expansion` …) ทั้งหมดอยู่ใน npm CLI ที่ติดมากับ `node:22-alpine` (ระบบปฏิบัติการ 0, dependency ของแอป 0) → runtime image ลบ npm/npx/corepack/yarn หลังติดตั้ง และ service `migrate` เรียก `node-pg-migrate` ด้วย `node` โดยตรง; release gate ในเครื่องผ่านซ้ำ (migrate, k6, drill) |
 
 ## 3. ความเสี่ยงที่ยอมรับ / ข้อแนะนำ
 

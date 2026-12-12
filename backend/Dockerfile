@@ -1,7 +1,8 @@
 # File: backend/Dockerfile
 # Multi-stage build: compile TypeScript, then ship only production dependencies, running as a non-root user.
 #   docker build -t iams-api --build-arg APP_VERSION=2.0.0 ./backend
-# The same image runs the API (default), migrations (`npm run migrate:up`), the bootstrap
+# The same image runs the API (default), migrations (`node node_modules/node-pg-migrate/bin/node-pg-migrate.js … up`,
+# see docker-compose.prod.yml), the bootstrap
 # (`node dist/database/bootstrap/run-bootstrap.js`) and the integrity check (`node dist/database/run-verify.js`).
 # Run with an init process (`docker run --init`, compose `init: true`) so SIGTERM reaches Node and
 # Nest's shutdown hooks finish requests and close the pool.
@@ -21,7 +22,11 @@ LABEL org.opencontainers.image.title="iams-api" \
 ENV NODE_ENV=production APP_VERSION=${APP_VERSION}
 WORKDIR /app
 COPY package.json package-lock.json ./
-RUN npm ci --omit=dev --ignore-scripts && npm cache clean --force
+# The package managers are only needed to install: remove them (and their bundled dependencies, which
+# image scanners flag) from the runtime image.
+RUN npm ci --omit=dev --ignore-scripts && npm cache clean --force \
+ && rm -rf /usr/local/lib/node_modules /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack \
+           /usr/local/bin/yarn /usr/local/bin/yarnpkg /opt/yarn-* /root/.npm
 COPY --from=build /app/dist ./dist
 COPY migrations ./migrations
 # Thai font (Sarabun, SIL OFL) for PDF reports

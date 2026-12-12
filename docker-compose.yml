@@ -22,7 +22,7 @@ services:
 
   migrate:
     build: ./backend
-    command: ["npm", "run", "migrate:up"]
+    command: ["node", "node_modules/node-pg-migrate/bin/node-pg-migrate.js", "-m", "migrations", "--migration-file-language", "sql", "--check-order", "-d", "DATABASE_URL", "up"]
     environment:
       DATABASE_URL: postgres://iams:${POSTGRES_PASSWORD:-iams_dev_password}@postgres:5432/iams
     depends_on:
