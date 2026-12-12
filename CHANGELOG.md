@@ -31,6 +31,7 @@
 - `ops/backup/integrity.sql` ตรวจตามกติกาสถานะครุภัณฑ์ของ V3
 - API image ไม่มี npm/npx/corepack/yarn แล้ว (Trivy พบช่องโหว่ใน npm ที่ติดมากับ base image); `migrate` เรียก `node-pg-migrate` ด้วย `node` โดยตรง
 - web image ตัด nginx dynamic module ที่ไม่ได้ใช้ และอัปเกรดแพ็กเกจ Alpine กับ nginx (จาก nginx.org) ตอน build เพราะ base image ของ upstream ค้างแพ็กเกจที่มีช่องโหว่
+- อัปเดต dependency จาก Dependabot: joi 18, @types/pg 8.23, ts-jest 29.4.15, @playwright/test 1.65.2 และ GitHub Actions (checkout v7, setup-node v7, setup-buildx v4, build-push v7, login v4); ยังคง pdfkit 0.17 และ jose 5 เพราะรุ่นใหม่เป็น ESM ล้วน (fontkit, jose) ซึ่ง Jest แบบ CJS ของโปรเจกต์โหลดไม่ได้ — ส่วน major ที่ใหญ่ (TypeScript 7, NestJS 12, React Router 8, Vite 8, Node 25) รอทำเป็นงานแยก
 
 ## [1.0.0] — 2026-12-11
 
