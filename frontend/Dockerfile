@@ -2,7 +2,7 @@
 # Static build served by unprivileged nginx (uid 101, port 8080); /api is proxied to the API container
 # (same origin, no CORS needed). Runtime settings (nginx/templates): API_UPSTREAM, SUPABASE_URL, SUPABASE_ANON_KEY
 # (served to the SPA as /config.js and used in the CSP) — the same image runs in staging and production.
-FROM node:22-alpine AS build
+FROM node:25-alpine AS build
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --ignore-scripts
