@@ -12,7 +12,7 @@ async function main(): Promise<void> {
   loadDotEnv();
   const url = process.env.DATABASE_URL;
   if (!url) throw new Error('DATABASE_URL is not set');
-  const db = new DatabaseService(createPool({ connectionString: url, max: 1, ssl: process.env.DATABASE_SSL === 'true', applicationName: 'iams-verify' }));
+  const db = new DatabaseService(createPool({ connectionString: url, max: 1, ssl: process.env.DATABASE_SSL === 'true', sslCa: process.env.DATABASE_SSL_CA || undefined, applicationName: 'iams-verify' }));
   const logger = new Logger('DbVerify');
   try {
     const report = await db.withTransaction((client) => checkIntegrity(client), { isolationLevel: 'REPEATABLE READ' });

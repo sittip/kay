@@ -9,6 +9,7 @@ export interface EnvironmentVariables {
   DATABASE_URL: string;
   DATABASE_POOL_MAX: number;
   DATABASE_SSL: boolean;
+  DATABASE_SSL_CA?: string;
   DATABASE_STATEMENT_TIMEOUT_MS: number;
   CORS_ORIGINS: string;
   SUPABASE_URL?: string;
@@ -40,7 +41,9 @@ export const envValidationSchema = Joi.object<EnvironmentVariables>({
     .required(),
   DATABASE_POOL_MAX: Joi.number().integer().min(1).max(100).default(10),
   DATABASE_SSL: Joi.boolean().default(false),
-  DATABASE_STATEMENT_TIMEOUT_MS: Joi.number().integer().min(1000).default(30000),
+  // PEM of an extra CA to trust (Supabase's root CA); \n escapes allowed for one-line env values
+  DATABASE_SSL_CA: Joi.string().allow('').optional(),
+  DATABASE_STATEMENT_TIMEOUT_MS: Joi.alternatives(Joi.number().valid(0), Joi.number().integer().min(1000)).default(30000), // 0 = not sent (transaction poolers)
   CORS_ORIGINS: Joi.string().allow('').default(''),
   SUPABASE_URL: Joi.string()
     .uri({ scheme: ['http', 'https'] })

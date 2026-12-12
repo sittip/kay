@@ -17,7 +17,7 @@ async function main(): Promise<void> {
   const fullName = process.env.BOOTSTRAP_ADMIN_NAME?.trim() || 'System Administrator';
 
   const db = new DatabaseService(
-    createPool({ connectionString: url, max: 1, ssl: process.env.DATABASE_SSL === 'true', applicationName: 'iams-bootstrap' }),
+    createPool({ connectionString: url, max: 1, ssl: process.env.DATABASE_SSL === 'true', sslCa: process.env.DATABASE_SSL_CA || undefined, applicationName: 'iams-bootstrap' }),
   );
   const logger = new Logger('Bootstrap');
   try {

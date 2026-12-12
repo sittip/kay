@@ -148,6 +148,7 @@ npm run dev                   # http://localhost:5173 (proxy /api → :3000)
 
 ### Production และการปฏิบัติการ (Phase 10)
 
+- **Vercel + Supabase** (ไม่ต้องมีเซิร์ฟเวอร์): ดู [docs/13-deploy-vercel.md](docs/13-deploy-vercel.md)
 - **ติดตั้ง/อัปเดต**: `ops/deploy/deploy.sh 2.0.0` บน server (ใช้ `docker-compose.prod.yml` + `.env.production` จาก `.env.production.example`)
   — backup ก่อนเสมอ, ถ้า health ไม่ผ่านภายใน 180 วินาที rollback เป็นเวอร์ชันเดิมอัตโนมัติ; ปกติสั่งผ่าน GitHub Actions `release.yml` (tag `v2.0.0`) — อัปเกรดจาก 1.x อ่าน runbook ข้อ 3 ก่อน (migration 0019 ลบข้อมูลการเงินถาวร)
 - **web image ตั้งค่าตอนรัน**: `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `API_UPSTREAM` → `/config.js` (image เดียวใช้ได้ทั้ง staging/prod)

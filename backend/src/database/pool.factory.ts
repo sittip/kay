@@ -8,6 +8,9 @@ export interface PoolOptions {
   connectionString: string;
   max?: number;
   ssl?: boolean;
+  /** PEM CA bundle to trust for TLS (e.g. Supabase's root CA); the server certificate is still verified. */
+  sslCa?: string;
+  /** 0 = do not send statement_timeout as a startup parameter (some poolers reject it). */
   statementTimeoutMs?: number;
   applicationName?: string;
 }
@@ -26,19 +29,37 @@ export function installTypeParsers(): void {
   typeParsersInstalled = true;
 }
 
+/** Env vars often carry a PEM on one line with literal \\n separators. */
+export function normalizePem(pem: string): string {
+  return pem.includes('\\n') ? pem.replace(/\\n/g, '\n') : pem;
+}
+
+const SSL_URL_PARAMS = ['sslmode', 'ssl', 'sslcert', 'sslkey', 'sslrootcert', 'uselibpqcompat'];
+export function stripSslParams(connectionString: string): string {
+  try {
+    const url = new URL(connectionString);
+    for (const p of SSL_URL_PARAMS) url.searchParams.delete(p);
+    return url.toString();
+  } catch {
+    return connectionString;
+  }
+}
+
 const poolLogger = new Logger('DatabasePool');
 
 export function createPool(options: PoolOptions): Pool {
   installTypeParsers();
   const config: PoolConfig = {
-    connectionString: options.connectionString,
+    // With ssl configured here, drop sslmode & co. from the URL: pg lets URL parameters override `ssl`.
+    connectionString: options.ssl ? stripSslParams(options.connectionString) : options.connectionString,
     max: options.max ?? 10,
     idleTimeoutMillis: 30_000,
     connectionTimeoutMillis: 10_000,
     application_name: options.applicationName ?? 'iams-api',
-    statement_timeout: options.statementTimeoutMs ?? 30_000,
-    ssl: options.ssl ? { rejectUnauthorized: true } : undefined,
+    ssl: options.ssl ? { rejectUnauthorized: true, ...(options.sslCa ? { ca: normalizePem(options.sslCa) } : {}) } : undefined,
   };
+  const timeout = options.statementTimeoutMs ?? 30_000;
+  if (timeout > 0) config.statement_timeout = timeout;
   const pool = new Pool(config);
   // An idle client can be terminated by the server (restart, failover, admin command). Without a
   // listener, pg emits an unhandled 'error' and the whole process exits; the pool replaces the client.

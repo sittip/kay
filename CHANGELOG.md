@@ -2,7 +2,14 @@
 
 รูปแบบตาม [Keep a Changelog](https://keepachangelog.com/) และ [Semantic Versioning](https://semver.org/)
 
-## [2.0.0] — 2026-12-12 (V3)
+## [Unreleased]
+
+### Added
+- Deploy บน Vercel + Supabase ได้ (`docs/13-deploy-vercel.md`): `backend/vercel.json` + `api/index.js` (NestJS เป็น Serverless Function ผ่าน `src/serverless.ts`), `scripts/vercel-build.mjs` รัน migration + bootstrap เฉพาะ production deploy, `frontend/vercel.json` (SPA + security headers)
+- `DATABASE_SSL_CA` (เชื่อถือ CA ของ Supabase โดยยังตรวจใบรับรอง), `DATABASE_STATEMENT_TIMEOUT_MS=0` สำหรับ transaction pooler; ตัด `sslmode` ออกจาก URL เมื่อเปิด `DATABASE_SSL`
+- Export แบบ async บน serverless ใช้ `waitUntil` และเริ่มงานที่ค้าง QUEUED ใหม่เมื่อผู้ใช้เปิดดูสถานะ
+
+ — 2026-12-12 (V3)
 
 **Breaking change** ของ API และ schema — อ่าน `docs/08-operations-runbook.md` ข้อ 3 ก่อนอัปเกรด
 (migration `0019` ลบข้อมูลการเงินถาวร ต้อง backup ก่อน)

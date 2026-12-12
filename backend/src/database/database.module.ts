@@ -17,6 +17,7 @@ import type { EnvironmentVariables } from '../config/env.validation';
           connectionString: config.get('DATABASE_URL', { infer: true }),
           max: config.get('DATABASE_POOL_MAX', { infer: true }),
           ssl: config.get('DATABASE_SSL', { infer: true }),
+          sslCa: config.get('DATABASE_SSL_CA', { infer: true }) || undefined,
           statementTimeoutMs: config.get('DATABASE_STATEMENT_TIMEOUT_MS', { infer: true }),
         }),
     },

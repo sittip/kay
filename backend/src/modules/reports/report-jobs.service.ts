@@ -4,8 +4,11 @@
 // (FOR UPDATE SKIP LOCKED, so several API instances can share the table), renders the file and keeps it
 // in report_jobs.content until expires_at. Jobs left RUNNING by a crashed process are failed after
 // STALE_MINUTES; expired jobs are deleted whenever the worker wakes up.
+// Serverless (Vercel): the worker runs inside the request that kicked it, kept alive with waitUntil until
+// the function's maxDuration; reading a job that is still QUEUED kicks the worker again.
 import { Injectable, Logger, OnApplicationBootstrap, OnModuleDestroy } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { waitUntil } from '@vercel/functions';
 import type { AuthUser } from '../../common/auth/auth-user';
 import { AuditService } from '../../common/audit/audit.service';
 import { AppException } from '../../common/errors/app-exception';
@@ -105,7 +108,9 @@ export class ReportJobsService implements OnApplicationBootstrap, OnModuleDestro
   }
 
   async get(user: AuthUser, id: string): Promise<ReportJobDto> {
-    return this.toDto(await this.find(user, id));
+    const job = await this.find(user, id);
+    if (job.status === 'QUEUED') this.kick();
+    return this.toDto(job);
   }
 
   async download(user: AuthUser, id: string): Promise<{ buffer: Buffer; fileName: string; mimeType: string }> {
@@ -135,6 +140,8 @@ export class ReportJobsService implements OnApplicationBootstrap, OnModuleDestro
           this.kick();
         }
       });
+    // On Vercel, keep the function alive after the response until the worker is done.
+    if (process.env.VERCEL) waitUntil(this.running);
   }
 
   /** Resolves when the worker is idle (tests). */
