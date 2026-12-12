@@ -6,7 +6,7 @@
 # (`node dist/database/bootstrap/run-bootstrap.js`) and the integrity check (`node dist/database/run-verify.js`).
 # Run with an init process (`docker run --init`, compose `init: true`) so SIGTERM reaches Node and
 # Nest's shutdown hooks finish requests and close the pool.
-FROM node:22-alpine AS build
+FROM node:25-alpine AS build
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --ignore-scripts
@@ -14,7 +14,7 @@ COPY tsconfig.json tsconfig.build.json nest-cli.json ./
 COPY src ./src
 RUN npm run build
 
-FROM node:22-alpine AS runtime
+FROM node:25-alpine AS runtime
 ARG APP_VERSION=dev
 LABEL org.opencontainers.image.title="iams-api" \
       org.opencontainers.image.description="IAMS REST API (NestJS)" \
