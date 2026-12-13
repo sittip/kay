@@ -13,7 +13,7 @@ import {
 } from '@nestjs/swagger';
 import type { Response } from 'express';
 import type { AuthUser } from '../../common/auth/auth-user';
-import { CurrentUser, RequirePermissions } from '../../common/decorators/auth.decorators';
+import { CurrentUser, RequireAnyPermission, RequirePermissions } from '../../common/decorators/auth.decorators';
 import { ApiErrorDto } from '../../common/dto/api-error.dto';
 import { ApiPageResponse, Page } from '../../common/dto/pagination.dto';
 import { withEtag } from '../../common/http/etag';
@@ -63,8 +63,8 @@ export class LotsController {
   }
 
   @Get('inventory/lot-balances')
-  @RequirePermissions('inventory.read')
-  @ApiOperation({ summary: 'Lots of a product with stock in a warehouse (or one slot), in FIFO issue order' })
+  @RequireAnyPermission('inventory.read', 'repair.parts.issue') // a technician picks the lot of a spare part
+  @ApiOperation({ summary: 'Lots of a product with stock in a warehouse (or one slot), in FIFO issue order (inventory.read or repair.parts.issue)' })
   @ApiOkResponse({ type: [LotBalanceDto] })
   balances(@CurrentUser() user: AuthUser, @Query() query: LotBalancesQueryDto): Promise<LotBalanceDto[]> {
     return this.lots.balances(user, query);

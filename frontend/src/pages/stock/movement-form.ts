@@ -267,17 +267,44 @@ export function countDraftErrors(drafts: CountDrafts, items: readonly Pick<Stock
   return errors;
 }
 
-/** Only the drafts that differ from what is stored. */
-export function changedCounts(drafts: CountDrafts, items: readonly Pick<StockCountItem, 'id' | 'countedQty'>[]) {
-  const stored = new Map(items.map((i) => [i.id, i.countedQty]));
-  return Object.entries(drafts)
-    .filter(([id, value]) => {
-      const v = value.trim();
-      const before = stored.get(id) ?? null;
-      if (v === '') return before !== null;
-      return before === null || compareDecimal(v, before) !== 0;
-    })
-    .map(([itemId, value]) => ({ itemId, countedQty: value.trim() === '' ? null : value.trim() }));
+/** Condition drafts of asset lines: '' = as in the register (nothing recorded). */
+export type ConditionDrafts = Record<string, AssetCondition | ''>;
+
+type CountLine = Pick<StockCountItem, 'id' | 'countedQty'> & Partial<Pick<StockCountItem, 'assetId' | 'countedCondition'>>;
+
+/** The counted quantity a line will have after saving (draft, else stored; '' clears it). */
+export function effectiveCount(drafts: CountDrafts, item: Pick<StockCountItem, 'id' | 'countedQty'>): string | null {
+  const draft = drafts[item.id];
+  if (draft === undefined) return item.countedQty;
+  return draft.trim() === '' ? null : draft.trim();
+}
+
+/** An asset line can carry a condition only when it is counted as found (1). */
+export function canRecordCondition(drafts: CountDrafts, item: Pick<StockCountItem, 'id' | 'countedQty' | 'assetId'>): boolean {
+  const qty = effectiveCount(drafts, item);
+  return item.assetId !== null && qty !== null && DECIMAL_PATTERN.test(qty) && compareDecimal(qty, '1') === 0;
+}
+
+/**
+ * Only the lines whose quantity or recorded condition differ from what is stored. An asset line always sends
+ * the condition it should keep (the API stores what is sent), and none unless it is counted as found.
+ */
+export function changedCounts(drafts: CountDrafts, items: readonly CountLine[], conditions: ConditionDrafts = {}) {
+  const byId = new Map(items.map((i) => [i.id, i]));
+  const ids = [...new Set([...Object.keys(drafts), ...Object.keys(conditions)])];
+  return ids.flatMap((itemId) => {
+    const item = byId.get(itemId);
+    if (!item) return [];
+    const before = item.countedQty ?? null;
+    const qty = effectiveCount(drafts, item);
+    const qtyChanged = drafts[itemId] !== undefined && (qty === null ? before !== null : before === null || compareDecimal(qty, before) !== 0);
+    const found = canRecordCondition(drafts, { ...item, assetId: item.assetId ?? null });
+    const stored = item.countedCondition ?? null;
+    const draft = conditions[itemId];
+    const condition = found ? (draft === undefined ? stored : draft || null) : null;
+    if (!qtyChanged && condition === stored) return [];
+    return [{ itemId, countedQty: qty, ...(condition ? { condition } : {}) }];
+  });
 }
 
 export type VarianceTone = 'none' | 'over' | 'short' | 'unknown';

@@ -163,3 +163,44 @@ test('branch staff adjust a slot, then count it blind and post the variance', as
   await expect(page.getByRole('heading', { name: /CNA-\d{4}-\d{6}/ })).toBeVisible();
   await expect(page.getByRole('table').getByText('ผลต่างจากการตรวจนับ · 38 → 37')).toBeVisible();
 });
+
+test('a stock count records the condition of an asset; posting turns it DAMAGED without a stock document', async ({ page }) => {
+  await login(page, 'admin@example.com');
+  await goTo(page, 'ตรวจนับ');
+  await page.getByRole('button', { name: 'สร้างใบตรวจนับ' }).click();
+  const dialog = page.getByRole('dialog');
+  await choose(dialog.getByLabel('คลัง'), /^WH-BKK-HQ/);
+  await choose(dialog.getByLabel('ขอบเขต'), /^\s*B-02-02-02/);
+  await dialog.getByRole('button', { name: 'สร้าง', exact: true }).click();
+  await expect(page.getByRole('heading', { name: /CNT-/ })).toBeVisible();
+  await page.getByRole('button', { name: 'เริ่มนับ' }).click();
+  await expect(page.getByText('กำลังนับ', { exact: true })).toBeVisible();
+
+  // The condition can be recorded only once the asset is counted as found.
+  const condition = page.getByLabel(/^สภาพที่พบของ AST-/);
+  await expect(condition).toBeDisabled();
+  await page.getByLabel('จำนวนที่นับได้ TL-MULTIMETER ที่ B-02-02-02').fill('1');
+  await expect(condition).toBeEnabled();
+  await expect(condition.locator('option').first()).toHaveText(/^ตามทะเบียน/);
+  await condition.selectOption('DAMAGED');
+  await page.getByRole('button', { name: 'บันทึก (1)' }).click();
+  await expect(page.getByText('บันทึกผลนับ 1 รายการแล้ว')).toBeVisible();
+  await expect(condition).toHaveValue('DAMAGED');
+
+  await page.getByRole('button', { name: 'ปิดการนับ' }).click();
+  await expect(page.getByTestId('count-line-TL-MULTIMETER-B-02-02-02')).toContainText('ชำรุด');
+  page.once('dialog', (d) => void d.accept());
+  await page.getByRole('button', { name: 'อนุมัติและปรับยอด' }).click();
+  await expect(page.getByText('ไม่มีผลต่าง ไม่ต้องออกเอกสารปรับยอด')).toBeVisible();
+  await expect(page.getByTestId('count-condition-changes')).toHaveText('ปรับสภาพครุภัณฑ์ตามที่พบ 1 รายการ');
+
+  // The asset is now damaged on its shelf: not issuable.
+  await goTo(page, 'จัดการครุภัณฑ์');
+  await expect(page.getByRole('heading', { name: 'ทรัพย์สิน', exact: true })).toBeVisible();
+  await page.getByRole('textbox', { name: 'ค้นหา' }).fill('DMM-0001');
+  const table = page.getByRole('table', { name: 'ทรัพย์สิน' });
+  await expect(table.getByRole('row')).toHaveCount(2);
+  await table.getByRole('link', { name: /^AST-\d{6}$/ }).click();
+  await expect(page.locator('h1')).toContainText('ชำรุด');
+  await expect(page.getByText('ทรัพย์สินชำรุด — เบิกจ่ายไม่ได้')).toBeVisible();
+});

@@ -14,6 +14,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input, Select, Textarea } from '@/components/ui/input';
 import { FormField, Label } from '@/components/ui/label';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { useAuth } from '@/auth/AuthProvider';
 import { useI18n } from '@/i18n/I18nProvider';
 import { formatDateTime } from '@/lib/date';
 import { formatQty } from '@/lib/number';
@@ -312,7 +313,13 @@ function ReturnPartsDialog({ repair, open, onOpenChange }: { repair: RepairDetai
   const back = useReturnRepairParts(repair.id);
   const { error, setError, handle } = useSubmitError();
   const [key] = useState(newIdempotencyKey);
-  const out = useMemo(() => returnableParts(repair.parts).filter((p) => operable.some((w) => w.id === p.warehouseId)), [repair.parts, operable]);
+  const { me, can } = useAuth();
+  // Without stock.return.create a technician (repair.parts.issue) returns only the parts issued to them.
+  const anyHolder = can('stock.return.create');
+  const out = useMemo(
+    () => returnableParts(repair.parts).filter((p) => operable.some((w) => w.id === p.warehouseId) && (anyHolder || p.issuedToId === me?.id)),
+    [repair.parts, operable, anyHolder, me?.id],
+  );
   const warehouses = [...new Map(out.map((p) => [p.warehouseId, p.warehouseCode])).entries()];
   const [warehouseId, setWarehouseId] = useState(warehouses[0]?.[0] ?? '');
   const slots = useWarehouseSlots(warehouseId || undefined);

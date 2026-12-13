@@ -351,10 +351,12 @@ describe('HTTP: repair management', () => {
       const diagnosing = await act(id, 'diagnose', TECHNICIAN, { remark: 'ตรวจพบแรมเสีย' }).then(status(200));
       expect(diagnosing.body).toMatchObject({ status: 'DIAGNOSING', assetStatus: 'UNDER_REPAIR', diagnosedAt: expect.any(String) });
       expect(await assetRow(a)).toMatchObject({ status: 'UNDER_REPAIR' });
-      expect(diagnosing.body.actions).toMatchObject({ start: true, waitParts: true, complete: true, issueParts: false }); // technician has no stock.out.create
+      // the assigned technician may issue parts (repair.parts.issue), but only from a warehouse they operate (WH-BKK-IT)
+      expect(diagnosing.body.actions).toMatchObject({ start: true, waitParts: true, complete: true, issueParts: true });
       expect((await detail(id, ADMIN)).body.actions).toMatchObject({ issueParts: true, returnParts: false });
 
-      await issueParts(id, { warehouseId: hq, lines: [ramLine('1')] }, TECHNICIAN).then(status(403));
+      const noAccess = await issueParts(id, { warehouseId: hq, lines: [ramLine('1')] }, TECHNICIAN).then(status(403));
+      expect(noAccess.body.code).toBe('WAREHOUSE_ACCESS_DENIED');
       const bad = await issueParts(id, { warehouseId: hq, lines: [ramLine('1'), { productId: notebook, fromLocationId: slot, quantity: '1' }] }).then(status(400));
       expect(bad.body.details).toEqual([expect.objectContaining({ field: 'lines.1.productId' })]);
       const tooMany = await issueParts(id, { warehouseId: hq, lines: [ramLine('99')] }).then(status(409));
@@ -433,6 +435,87 @@ describe('HTTP: repair management', () => {
       await issueParts(id, { warehouseId: hq, lines: [ramLine('1')] }).then(status(409));
       // A cancelled request keeps its parts history; the unused module can still come back.
       await returnParts(id, { warehouseId: hq, lines: [{ referenceItemId: byStaff.body.repair.parts[0].itemId, toLocationId: partsSlot, quantity: '1' }] }, STAFF_BKK).then(status(201));
+    });
+    it('lets the assigned technician issue and return their own parts, and nothing more (repair.parts.issue)', async () => {
+      const it_ = (await one<{ id: string }>(`SELECT id FROM warehouses WHERE code = 'WH-BKK-IT'`)).id;
+      const itSlot = (
+        await one<{ id: string }>(
+          `SELECT l.id FROM warehouse_locations l
+            WHERE l.warehouse_id = $1 AND l.level = 'SLOT' AND l.is_active
+              AND NOT EXISTS (SELECT 1 FROM stock_balances b WHERE b.location_id = l.id)
+            ORDER BY l.full_code DESC LIMIT 1`,
+          [it_],
+        )
+      ).id;
+      await http()
+        .post('/api/v1/stock-in')
+        .set(await as(ADMIN))
+        .set('Idempotency-Key', randomUUID())
+        .send({ warehouseId: it_, lines: [{ productId: ram, toLocationId: itSlot, quantity: '5', lotNo: 'RAM-T' }] })
+        .then(status(201));
+      const itLine = (quantity: string) => ({ productId: ram, fromLocationId: itSlot, quantity });
+
+      // Not assigned to the technician: refused, and the button is hidden.
+      const [a, b] = await receive(2);
+      const other = (await report(a).then(status(201))).body.id as string;
+      await act(other, 'receive', OFFICER).then(status(200));
+      expect((await detail(other, TECHNICIAN)).body.actions).toMatchObject({ issueParts: false, returnParts: false });
+      const notMine = await issueParts(other, { warehouseId: it_, lines: [itLine('1')] }, TECHNICIAN).then(status(403));
+      expect(notMine.body.details).toMatchObject({ reason: 'NOT_ASSIGNED_TECHNICIAN' });
+      // Parts issued by the admin (to the admin) on that request cannot be returned by the technician once assigned.
+      const byAdmin = await issueParts(other, { warehouseId: it_, lines: [itLine('1')] }).then(status(201));
+      await act(other, 'assign', OFFICER, { technicianId: technician }).then(status(200));
+      expect((await detail(other, TECHNICIAN)).body.actions).toMatchObject({ issueParts: true, returnParts: false });
+      const notHolder = await returnParts(other, { warehouseId: it_, lines: [{ referenceItemId: byAdmin.body.repair.parts[0].itemId, toLocationId: itSlot, quantity: '1' }] }, TECHNICIAN).then(status(403));
+      expect(notHolder.body.details).toMatchObject({ reason: 'NOT_PARTS_HOLDER' });
+      await returnParts(other, { warehouseId: it_, lines: [{ referenceItemId: byAdmin.body.repair.parts[0].itemId, toLocationId: itSlot, quantity: '1' }] }).then(status(201));
+
+      // Assigned: the technician issues to themselves, even with employee self-service switched off.
+      const mine = (await report(b).then(status(201))).body.id as string;
+      await act(mine, 'receive', OFFICER, { technicianId: technician }).then(status(200));
+      await service.query(`UPDATE system_settings SET value = 'false'::jsonb WHERE key = 'stock.employee_self_service'`);
+      try {
+        const issued = await issueParts(mine, { warehouseId: it_, lines: [itLine('2')] }, TECHNICIAN).then(status(201));
+        const doc = await one<{ requester_id: string; created_by: string; repair_id: string }>(
+          'SELECT requester_id, created_by, repair_id FROM stock_transactions WHERE id = $1',
+          [issued.body.transactionId],
+        );
+        expect(doc).toEqual({ requester_id: technician, created_by: technician, repair_id: mine });
+        expect(issued.body.repair.parts[0]).toMatchObject({ issuedToId: technician, quantity: '2' });
+        expect(issued.body.repair.actions).toMatchObject({ returnParts: true });
+        const back = await returnParts(mine, { warehouseId: it_, lines: [{ referenceItemId: issued.body.repair.parts[0].itemId, toLocationId: itSlot, quantity: '1' }] }, TECHNICIAN).then(status(201));
+        expect(back.body.repair.parts[0]).toMatchObject({ returnedQuantity: '1', usedQuantity: '1' });
+      } finally {
+        await service.query(`UPDATE system_settings SET value = 'true'::jsonb WHERE key = 'stock.employee_self_service'`);
+      }
+      expect(await qtyAt(ram, itSlot)).toBe('4');
+
+      // Reassigned away: the technician can no longer issue for the request.
+      await service.query('UPDATE repair_requests SET assigned_technician_id = NULL WHERE id = $1', [mine]);
+      await issueParts(mine, { warehouseId: it_, lines: [itLine('1')] }, TECHNICIAN).then(status(403));
+
+      // It may look up where a part is (slot / lot) to pick it, but not read the stock otherwise.
+      const avail = await http().get('/api/v1/inventory/availability').query({ productId: ram, warehouseId: it_ }).set(await as(TECHNICIAN)).then(status(200));
+      expect(avail.body.slots.map((x: Body) => x.locationId)).toContain(itSlot);
+      await http().get('/api/v1/inventory/lot-balances').query({ productId: ram, warehouseId: it_ }).set(await as(TECHNICIAN)).then(status(200));
+      await http().get('/api/v1/inventory/balances').set(await as(TECHNICIAN)).then(status(403));
+      await http().get('/api/v1/inventory/ledger').set(await as(TECHNICIAN)).then(status(403));
+
+      // repair.parts.issue opens no other stock document.
+      await http()
+        .post('/api/v1/stock-out')
+        .set(await as(TECHNICIAN))
+        .set('Idempotency-Key', randomUUID())
+        .send({ warehouseId: it_, purpose: 'x', lines: [itLine('1')] })
+        .then(status(403));
+      await http()
+        .post('/api/v1/stock-in')
+        .set(await as(TECHNICIAN))
+        .set('Idempotency-Key', randomUUID())
+        .send({ warehouseId: it_, lines: [{ productId: ram, toLocationId: itSlot, quantity: '1' }] })
+        .then(status(403));
+      await act(other, 'cancel', OFFICER, { reason: 'ทดสอบเสร็จ' }).then(status(200));
+      await act(mine, 'cancel', OFFICER, { reason: 'ทดสอบเสร็จ' }).then(status(200));
     });
   });
 

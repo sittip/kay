@@ -65,7 +65,7 @@ describe('Seed data', () => {
       warehouses: '3',
       locations: '138',
       slots: '96',
-      access: '12',
+      access: '13',
       settings: '11',
       transactions: '10',
       ledger: '64',

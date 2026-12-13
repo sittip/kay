@@ -154,3 +154,68 @@ test('an employee cannot open the audit log or the system settings', async ({ pa
   await page.goto('/settings');
   await expect(page.getByText('ไม่มีสิทธิ์เข้าถึง')).toBeVisible();
 });
+
+test('the assigned technician issues and returns spare parts of their repair (repair.parts.issue)', async ({ page, browser }) => {
+  // An inventory admin reports a repair of an IT-store notebook and hands it to the technician.
+  await login(page, 'inventory.admin@example.com');
+  await goTo(page, 'จัดการครุภัณฑ์');
+  await page.getByRole('textbox', { name: 'ค้นหา' }).fill('DL5440-0007');
+  const assets = page.getByRole('table', { name: 'ทรัพย์สิน' });
+  await expect(assets.getByRole('row')).toHaveCount(2);
+  await assets.getByRole('link', { name: /^AST-\d{6}$/ }).click();
+  await page.getByRole('link', { name: 'แจ้งซ่อม', exact: true }).click();
+  await page.getByLabel(/ประเภทปัญหา/).selectOption('HARDWARE_FAILURE');
+  await page.getByLabel(/อาการเสีย/).fill('เครื่องค้าง แรมเสีย');
+  await page.getByRole('button', { name: 'ส่งใบแจ้งซ่อม' }).click();
+  await expect(page).toHaveURL(/\/repairs\/[0-9a-f-]{36}$/);
+  const repairUrl = page.url();
+  await page.getByRole('button', { name: 'รับเรื่อง', exact: true }).click();
+  const receive = page.getByRole('dialog', { name: /^รับเรื่อง · REP-/ });
+  const technician = receive.getByLabel('ช่างผู้รับผิดชอบ');
+  await technician.selectOption((await technician.locator('option', { hasText: 'Chatchai Fix' }).getAttribute('value'))!);
+  await receive.getByRole('button', { name: 'รับเรื่อง' }).click();
+  await expect(receive).toBeHidden();
+
+  // The technician issues one RAM module from the IT store to themselves, then returns it.
+  const techContext = await browser.newContext();
+  const tech = await techContext.newPage();
+  await login(tech, 'technician@example.com');
+  await tech.goto(repairUrl);
+  await expect(tech.locator('h1')).toContainText('รับเรื่องแล้ว');
+  await tech.getByRole('button', { name: 'เบิกอะไหล่', exact: true }).click();
+  const issue = tech.getByRole('dialog', { name: /^เบิกอะไหล่ · REP-/ });
+  const warehouse = issue.getByLabel('คลัง');
+  // Only the warehouse the technician may operate is offered.
+  await expect(warehouse.locator('option', { hasText: 'WH-BKK-IT' })).toHaveCount(1);
+  await expect(warehouse.locator('option', { hasText: 'WH-BKK-HQ' })).toHaveCount(0);
+  await warehouse.selectOption((await warehouse.locator('option', { hasText: 'WH-BKK-IT' }).getAttribute('value'))!);
+  const line = issue.getByTestId('part-line-0');
+  await line.getByLabel('สินค้ารายการที่ 1').fill('SP-RAM-16G');
+  await tech.getByRole('option').filter({ hasText: 'SP-RAM-16G' }).first().getByRole('button').click();
+  const slot = line.getByLabel('เบิกจากตำแหน่ง');
+  await expect(slot.locator('option', { hasText: /^A-01-02-01/ }).first()).toBeAttached();
+  await slot.selectOption((await slot.locator('option', { hasText: /^A-01-02-01/ }).first().getAttribute('value'))!);
+  await line.getByLabel(/^จำนวน/).fill('1');
+  await issue.getByRole('button', { name: 'เบิกอะไหล่' }).click();
+  await expect(issue).toBeHidden();
+  const parts = tech.getByTestId('repair-part');
+  await expect(parts).toHaveCount(1);
+  await expect(parts.first()).toContainText(/OUT-\d{4}-\d{6}/);
+
+  await tech.getByRole('button', { name: 'คืนอะไหล่ที่ไม่ได้ใช้', exact: true }).click();
+  const back = tech.getByRole('dialog', { name: /^คืนอะไหล่ที่ไม่ได้ใช้ · REP-/ });
+  await back.getByTestId('return-part').first().getByLabel('จำนวนที่คืน').fill('1');
+  await back.getByRole('button', { name: 'คืนอะไหล่ที่ไม่ได้ใช้' }).click();
+  await expect(back).toBeHidden();
+  await expect(parts.first().locator('td').last()).toHaveText('0');
+  await expect(tech.getByRole('button', { name: 'คืนอะไหล่ที่ไม่ได้ใช้', exact: true })).toBeHidden();
+  await techContext.close();
+
+  // Clean up: the request is cancelled, the notebook goes back on the shelf.
+  await page.reload();
+  await page.getByRole('button', { name: 'ยกเลิกใบแจ้งซ่อม' }).click();
+  const cancel = page.getByRole('dialog', { name: /^ยกเลิกใบแจ้งซ่อม · REP-/ });
+  await cancel.getByLabel(/เหตุผลที่ยกเลิก/).fill('ทดสอบเบิกอะไหล่เสร็จ');
+  await cancel.getByRole('button', { name: 'ยกเลิกใบแจ้งซ่อม' }).click();
+  await expect(page.locator('h1')).toContainText('ยกเลิก');
+});

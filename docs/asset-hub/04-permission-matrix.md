@@ -51,15 +51,18 @@ Warehouse scope: `ALL` = ทุกคลังทุกการกระทำ;
 | repair.manage | ✓ | ✓ | | | ✓ | | |
 | repair.assign | ✓ | ✓ | | ✓ | | | |
 | repair.close | ✓ | ✓ | | ✓ | ✓ | | |
+| repair.parts.issue ² | ✓ | ✓ | | | ✓ | | |
 | dashboard.read | ✓ | ✓ | ✓ | ✓ | ✓ | | ✓ |
 | report.read | ✓ | ✓ | ✓ | ✓ | | | ✓ |
 | report.export | ✓ | ✓ | ✓ | ✓ | | | |
 
 ¹ มีผลเฉพาะคลังที่ `user_warehouse_access.can_adjust = true` (หรือ scope ALL)
 
+² เบิก/คืนอะไหล่ของใบซ่อมที่ตนเป็นช่างผู้รับผิดชอบเท่านั้น: เบิกในชื่อตนเอง (ใบเบิกปกติผ่าน stock engine) คืนได้เฉพาะอะไหล่ที่เบิกในชื่อตน ต้องมีสิทธิ์ operate คลังอะไหล่ และไม่เปิดเอกสารสต็อกอื่น (INV มีสิทธิ์นี้ตามกติกา "ทุกสิทธิ์ยกเว้น admin" แต่มี `stock.out.create` / `stock.return.create` อยู่แล้ว จึงไม่มีผลเพิ่ม)
+
 ## 3. ความต่างจาก spec ที่ต้องทราบ
 
-- **Technician "เบิกใช้อะไหล่ตามสิทธิ์"**: Phase 5 เบิก/คืนอะไหล่ผ่าน stock engine (`POST /repairs/{id}/parts`, `/parts/return`) ซึ่งต้องมี `stock.out.create` / `stock.return.create` และสิทธิ์ operate คลัง — ค่าเริ่มต้นของ TECHNICIAN ไม่มีสิทธิ์สต็อก จึงให้เจ้าหน้าที่คลังเบิกให้ หรือสร้าง custom role ที่รวมสิทธิ์ (ไม่ได้เพิ่มสิทธิ์ใหม่ `repair.parts.issue`)
+- **Technician "เบิกใช้อะไหล่ตามสิทธิ์"**: สิทธิ์ `repair.parts.issue` (migration 0030) ให้ช่างที่ได้รับมอบหมายเบิก/คืนอะไหล่ของใบซ่อมนั้นผ่าน stock engine (`POST /repairs/{id}/parts`, `/parts/return`) ภายใต้สิทธิ์ operate คลัง — ผู้มี `stock.out.create` / `stock.return.create` ยังเบิก/คืนให้ใบซ่อมใดก็ได้เช่นเดิม (`repairs.int-spec`)
 - **Asset Admin "จัดการ QR Code"**: ครอบคลุมด้วย `asset.read` (พิมพ์ QR) และ `asset.manage`
 - **Lot (Phase 3)**: ไม่มีสิทธิ์แยก — ดู Lot ใช้ `inventory.read` (เห็นเฉพาะ Lot ของคลังที่มีสิทธิ์ดู หรือที่มีของอยู่ในคลังนั้น); แก้ข้อมูล Lot ใช้ `stock.in.create` + สิทธิ์ operate คลังที่รับ Lot (`lots.int-spec`)
 - **Inventory Admin "ดูรายงานคลัง"** และ **Asset Admin "ดูรายงานครุภัณฑ์"**: ใช้ `report.read` ร่วมกัน ยังไม่แยกตามประเภทรายงาน

@@ -51,7 +51,7 @@ export interface ValidationIssue {
 
 export interface AssetHistoryEntry {
   assetId: string;
-  eventType: 'RECEIVED' | 'ASSIGNED' | 'RETURNED' | 'TRANSFERRED' | 'STATUS_CHANGED' | 'ADJUSTED' | 'DISPOSED' | 'RETIRED';
+  eventType: 'RECEIVED' | 'ASSIGNED' | 'RETURNED' | 'TRANSFERRED' | 'STATUS_CHANGED' | 'UPDATED' | 'ADJUSTED' | 'DISPOSED' | 'RETIRED';
   fromStatus?: string | null;
   toStatus?: string | null;
   fromWarehouseId?: string | null;

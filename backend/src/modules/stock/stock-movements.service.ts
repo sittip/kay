@@ -388,7 +388,8 @@ export class StockMovementsService {
           condition: line.condition,
           transactionId: header.id,
           assignmentId: assignment.id,
-          details: { transactionNo: header.transactionNo, remarks: line.remarks ?? null },
+          // previousCondition: what a reversal of this return restores
+          details: { transactionNo: header.transactionNo, remarks: line.remarks ?? null, previousCondition: asset.condition },
         });
       }
       await this.support.assetHistory(client, actor.id, history);

@@ -2580,4 +2580,43 @@ CREATE TRIGGER trg_auth_sessions_immutable BEFORE UPDATE OR DELETE ON auth_sessi
 CREATE TRIGGER trg_auth_sessions_no_truncate BEFORE TRUNCATE ON auth_sessions
   FOR EACH STATEMENT EXECUTE FUNCTION fn_auth_sessions_immutable();
 
+
+-- =====================================================================
+-- 27. ASSET HUB: PHASE 4-5 LIMITS LIFTED (migration 0030)
+-- repair.parts.issue (technician issues / returns the parts of an assigned repair), the condition seen in a
+-- stock count (applied on posting), and DAMAGED -> ASSIGNED only inside the reversal of a RETURN.
+-- =====================================================================
+INSERT INTO permissions(code, module) VALUES ('repair.parts.issue', 'repair') ON CONFLICT (code) DO NOTHING;
+INSERT INTO role_permissions(role_id, permission_code)
+SELECT r.id, 'repair.parts.issue' FROM roles r WHERE r.code IN ('SUPER_ADMIN', 'INVENTORY_ADMIN', 'TECHNICIAN')
+ON CONFLICT DO NOTHING;
+
+ALTER TABLE stock_count_items ADD COLUMN counted_condition asset_condition;
+ALTER TABLE stock_count_items ADD CONSTRAINT chk_count_item_condition
+  CHECK (counted_condition IS NULL OR (asset_id IS NOT NULL AND counted_qty = 1));
+
+CREATE OR REPLACE FUNCTION fn_asset_status_transition() RETURNS trigger
+LANGUAGE plpgsql AS $$
+BEGIN
+  -- DAMAGED -> ASSIGNED is not a normal move (a damaged asset cannot be issued); only the reversal of a RETURN
+  -- may do it, which sets iams.return_reversal for its own transaction (the return was recorded in error).
+  IF NOT fn_asset_transition_allowed(OLD.status, NEW.status)
+     AND NOT (OLD.status = 'DAMAGED' AND NEW.status = 'ASSIGNED' AND COALESCE(current_setting('iams.return_reversal', true), '') = 'on') THEN
+    RAISE EXCEPTION 'Asset % cannot change from % to %', OLD.asset_code, OLD.status, NEW.status
+      USING ERRCODE = 'check_violation', HINT = 'INVALID_ASSET_TRANSITION';
+  END IF;
+  IF NEW.status IN ('REPAIR_REQUESTED', 'UNDER_REPAIR', 'WAITING_PARTS', 'REPAIRED') AND NOT EXISTS (
+       SELECT 1 FROM repair_requests r WHERE r.asset_id = NEW.id AND r.status NOT IN ('CLOSED', 'CANCELLED')) THEN
+    RAISE EXCEPTION 'Asset % needs an open repair request to be %', OLD.asset_code, NEW.status
+      USING ERRCODE = 'check_violation', HINT = 'INVALID_ASSET_TRANSITION';
+  END IF;
+  IF NEW.status IN ('IN_STOCK', 'ASSIGNED', 'DAMAGED') AND EXISTS (
+       SELECT 1 FROM repair_requests r
+        WHERE r.asset_id = NEW.id AND r.status IN ('REPAIR_REQUESTED', 'RECEIVED', 'DIAGNOSING', 'UNDER_REPAIR', 'WAITING_PARTS')) THEN
+    RAISE EXCEPTION 'Asset % still has an active repair request', OLD.asset_code
+      USING ERRCODE = 'check_violation', HINT = 'INVALID_ASSET_TRANSITION';
+  END IF;
+  RETURN NEW;
+END $$;
+
 COMMIT;

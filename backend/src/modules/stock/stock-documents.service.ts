@@ -122,6 +122,11 @@ const SORTS = {
 export interface RepairLink {
   repairId: string;
   check: (client: TxClient) => Promise<void>;
+  /**
+   * Set by RepairsService when the assigned technician issues parts with repair.parts.issue (no stock.out.create).
+   * The issue is to the technician themselves only; the self-service switch does not apply to it.
+   */
+  partsIssuer?: boolean;
 }
 
 @Injectable()
@@ -271,7 +276,10 @@ export class StockDocumentsService {
     const requesterId = (dto.requesterId ?? actor.id).toLowerCase();
     const assetOnly = isAssetOnly(actor, 'stock.out.create');
     const fullIssuer = hasPermission(actor, 'stock.out.create') || assetOnly;
-    if (!fullIssuer) {
+    const partsIssuer = !fullIssuer && link?.partsIssuer === true && hasPermission(actor, 'repair.parts.issue');
+    if (partsIssuer) {
+      if (requesterId !== actor.id) throw new AppException('SELF_SERVICE_ONLY');
+    } else if (!fullIssuer) {
       if (!hasPermission(actor, 'stock.out.self')) throw new AppException('FORBIDDEN');
       if (requesterId !== actor.id) throw new AppException('SELF_SERVICE_ONLY');
     }
@@ -284,7 +292,7 @@ export class StockDocumentsService {
       if (link) await link.check(client);
 
       const settings = await loadStockSettings(client);
-      if (!fullIssuer && !settings.employeeSelfService) throw new AppException('SELF_SERVICE_DISABLED');
+      if (!fullIssuer && !partsIssuer && !settings.employeeSelfService) throw new AppException('SELF_SERVICE_DISABLED');
       const transactionDate = await this.support.resolveDate(client, dto.transactionDate, settings);
       const warehouseId = await this.support.lockWarehouse(client, dto.warehouseId);
 

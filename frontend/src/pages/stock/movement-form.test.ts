@@ -6,6 +6,7 @@ import {
   buildAdjustmentBody,
   buildReturnBody,
   buildTransferBody,
+  canRecordCondition,
   changedCounts,
   countDraftErrors,
   countScanAction,
@@ -207,6 +208,25 @@ describe('counting', () => {
       { itemId: 'c3', countedQty: null },
     ]);
     expect(changedCounts({ c3: '5.0' }, items)).toEqual([]);
+  });
+
+  it('records a condition only for an asset counted as found, and keeps a stored one', () => {
+    const lines = [
+      { id: 'a', assetId: 'x1', countedQty: '1', countedCondition: null },
+      { id: 'b', assetId: 'x2', countedQty: '1', countedCondition: 'BROKEN' as const },
+      { id: 'c', assetId: null, countedQty: '2', countedCondition: null },
+    ];
+    expect(changedCounts({}, lines, { a: 'DAMAGED' })).toEqual([{ itemId: 'a', countedQty: '1', condition: 'DAMAGED' }]);
+    expect(changedCounts({}, lines, { a: '' })).toEqual([]);
+    // Back to "as in the register" clears it; counting it missing drops the condition.
+    expect(changedCounts({}, lines, { b: '' })).toEqual([{ itemId: 'b', countedQty: '1' }]);
+    expect(changedCounts({ b: '0' }, lines)).toEqual([{ itemId: 'b', countedQty: '0' }]);
+    // Re-typing the same quantity keeps the stored condition.
+    expect(changedCounts({ b: '1.0' }, lines)).toEqual([]);
+    expect(changedCounts({ c: '3' }, lines, { c: 'GOOD' })).toEqual([{ itemId: 'c', countedQty: '3' }]);
+    expect(canRecordCondition({ a: '0' }, lines[0])).toBe(false);
+    expect(canRecordCondition({}, lines[0])).toBe(true);
+    expect(canRecordCondition({}, lines[2])).toBe(false);
   });
 
   it('colours variances', () => {

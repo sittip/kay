@@ -453,6 +453,45 @@ describe('HTTP: transfers, returns, adjustments, reversals, stock counts', () =>
       expect(await balance(mouse, slot)).toEqual({ q: '0' });
     });
 
+    it('reverses the return of an asset returned DAMAGED: back to its holder in its earlier condition', async () => {
+      const slot = await freshSlot(hq, slots);
+      const { assetId } = await receiveAsset(slot, 'REV-DMG-1');
+      const before = (await asset(assetId)).condition;
+      const out = await issue([{ productId: notebook, assetId }]);
+      const ret = (
+        await postDoc('returns', ADMIN, { warehouseId: hq, requesterId: employeeId, lines: [{ referenceItemId: out.items[0].id, toLocationId: slot, condition: 'BROKEN' }] }).then(status(201))
+      ).body;
+      expect(await asset(assetId)).toMatchObject({ status: 'DAMAGED', condition: 'BROKEN' });
+
+      // Without the reversal the database still refuses DAMAGED -> ASSIGNED.
+      await expect(
+        service.query(`UPDATE assets SET status = 'ASSIGNED', location_id = NULL, current_holder_id = $2 WHERE id = $1`, [assetId, employeeId]),
+      ).rejects.toMatchObject({ message: expect.stringMatching(/DAMAGED/) });
+
+      const rev = await reverse(ret.id).then(status(201));
+      expect(rev.body).toMatchObject({ type: 'REVERSAL', reversalOfId: ret.id });
+      expect(await asset(assetId)).toMatchObject({ status: 'ASSIGNED', condition: before, location_id: null, current_holder_id: employeeId });
+      const assignment = await one<{ returned_at: Date | null; condition_on_return: string | null }>(
+        'SELECT returned_at, condition_on_return FROM asset_assignments WHERE asset_id = $1',
+        [assetId],
+      );
+      expect(assignment).toEqual({ returned_at: null, condition_on_return: null });
+      const history = await one<{ to_status: string; condition: string }>(
+        `SELECT to_status, condition FROM asset_history WHERE asset_id = $1 AND transaction_id = $2`,
+        [assetId, rev.body.id],
+      );
+      expect(history).toEqual({ to_status: 'ASSIGNED', condition: before });
+      // The setting does not leak: the same transition outside a reversal is still refused.
+      await expect(
+        service.withTransaction(async (c) => {
+          await c.query(`UPDATE assets SET status = 'IN_STOCK', location_id = $2, current_holder_id = NULL, current_department_id = NULL, condition = 'BROKEN' WHERE id = $1`, [assetId, slot]);
+        }),
+      ).rejects.toBeDefined();
+      // Then the issue itself can be reversed as usual.
+      await reverse(out.id).then(status(201));
+      expect(await asset(assetId)).toMatchObject({ status: 'IN_STOCK', location_id: slot, current_holder_id: null });
+    });
+
     it('reverses asset documents: issue, transfer, receipt (serial reusable) and refuses a disposal', async () => {
       const slot = await freshSlot(hq, slots);
       const { doc: receipt, assetId } = await receiveAsset(slot, 'REV-NB-1');
@@ -572,6 +611,79 @@ describe('HTTP: transfers, returns, adjustments, reversals, stock counts', () =>
       // The count adjustment can be reversed like any document
       await http().post(`/api/v1/stock-transactions/${ok.transactionId}/reverse`).set(await as(ADMIN)).set('Idempotency-Key', randomUUID()).send({ reason: 'นับผิดรอบ' }).then(status(201));
       expect(await asset(assetId)).toMatchObject({ status: 'RETIRED', retirement_code: 'LOST' });
+    });
+
+    it('records the condition of counted assets and applies it when posting (IN_STOCK <-> DAMAGED, found assets)', async () => {
+      const slot = await freshSlot(hq, slots);
+      await receive(cable, slot, '2');
+      const { assetId: onShelf } = await receiveAsset(slot, 'CND-NB-1');
+      const { assetId: lost } = await receiveAsset(slot, 'CND-NB-2'); // written off below, then found in the same slot
+      await postDoc('adjustments', ADMIN, { warehouseId: hq, lines: [{ productId: notebook, assetId: lost, newQuantity: '0', reasonCode: 'LOST', reason: 'หาไม่พบ' }] }).then(status(201));
+      const before = (await asset(onShelf)).condition;
+
+      const id = (await http().post(counts()).set(await as(ADMIN)).send({ warehouseId: hq, scopeLocationId: slot }).expect(201)).body.id;
+      await http().post(counts(`/${id}/start`)).set(await as(ADMIN)).expect(200);
+      const items = (await http().get(counts(`/${id}/items`)).set(await as(STAFF_BKK)).expect(200)).body.data as Body[];
+      const cableLine = items.find((i) => !i.assetId)!;
+      const assetLine = items.find((i) => i.assetId === onShelf)!;
+      expect(assetLine).toMatchObject({ countedCondition: null, assetCondition: before });
+      expect(cableLine).toMatchObject({ countedCondition: null, assetCondition: null });
+
+      // Condition only on an asset counted as found (1).
+      const onQty = await http().patch(counts(`/${id}/items`)).set(await as(STAFF_BKK)).send({ items: [{ itemId: cableLine.id, countedQty: '2', condition: 'GOOD' }] }).expect(400);
+      expect(onQty.body.details).toEqual([expect.objectContaining({ field: 'items.0.condition' })]);
+      await http().patch(counts(`/${id}/items`)).set(await as(STAFF_BKK)).send({ items: [{ itemId: assetLine.id, countedQty: '0', condition: 'BROKEN' }] }).expect(400);
+      await http().patch(counts(`/${id}/items`)).set(await as(STAFF_BKK)).send({ items: [{ itemId: assetLine.id, countedQty: '1', condition: 'WORN' }] }).expect(400);
+      await http().post(counts(`/${id}/items/scan`)).set(await as(STAFF_BKK)).send({ locationId: slot, code: 'SP-LAN-C6', condition: 'GOOD' }).expect(400);
+
+      const recorded = await http()
+        .patch(counts(`/${id}/items`))
+        .set(await as(STAFF_BKK))
+        .send({ items: [{ itemId: cableLine.id, countedQty: '2' }, { itemId: assetLine.id, countedQty: '1', condition: 'BROKEN' }] })
+        .expect(200);
+      expect(recorded.body.find((i: Body) => i.id === assetLine.id)).toMatchObject({ countedQty: '1', countedCondition: 'BROKEN', assetCondition: before });
+      const found = await http().post(counts(`/${id}/items/scan`)).set(await as(STAFF_BKK)).send({ locationId: slot, code: 'CND-NB-2', condition: 'DAMAGED' }).expect(200);
+      expect(found.body).toMatchObject({ assetId: lost, isUnexpected: true, countedCondition: 'DAMAGED' });
+      // Nothing changes before posting.
+      expect(await asset(onShelf)).toMatchObject({ status: 'IN_STOCK', condition: before });
+
+      await http().post(counts(`/${id}/complete`)).set(await as(ADMIN)).expect(200);
+      const posted = await http().post(counts(`/${id}/post`)).set(await as(ADMIN)).expect(200);
+      expect(posted.body).toMatchObject({ adjustedLines: 1, conditionChanges: 1, notes: [] });
+      expect(await asset(onShelf)).toMatchObject({ status: 'DAMAGED', condition: 'BROKEN', location_id: slot });
+      expect(await asset(lost)).toMatchObject({ status: 'DAMAGED', condition: 'DAMAGED', location_id: slot, retirement_code: null });
+      expect(await balance(notebook, slot)).toEqual({ q: '2' });
+      const history = await one<{ event_type: string; from_status: string; to_status: string; condition: string; details: Body }>(
+        `SELECT event_type, from_status, to_status, condition, details FROM asset_history WHERE asset_id = $1 AND details->>'reasonCode' = 'COUNT_CONDITION'`,
+        [onShelf],
+      );
+      expect(history).toMatchObject({ event_type: 'STATUS_CHANGED', from_status: 'IN_STOCK', to_status: 'DAMAGED', condition: 'BROKEN', details: { reasonCode: 'COUNT_CONDITION', changes: { condition: { from: before, to: 'BROKEN' } } } });
+      const audit = await one<{ new_values: Body }>(`SELECT new_values FROM audit_logs WHERE action = 'STOCK_COUNT.POST' AND entity_id = $1`, [id]);
+      expect(audit.new_values).toMatchObject({ conditionChanges: 1, adjustedLines: 1 });
+
+      // Next count: inspected as usable -> back IN_STOCK; an asset moved before posting keeps its condition (note).
+      const id2 = (await http().post(counts()).set(await as(ADMIN)).send({ warehouseId: hq, scopeLocationId: slot }).expect(201)).body.id;
+      await http().post(counts(`/${id2}/start`)).set(await as(ADMIN)).expect(200);
+      const items2 = (await http().get(counts(`/${id2}/items`)).set(await as(ADMIN)).expect(200)).body.data as Body[];
+      const line = (assetId: string) => items2.find((i) => i.assetId === assetId)!.id;
+      await http()
+        .patch(counts(`/${id2}/items`))
+        .set(await as(ADMIN))
+        .send({
+          items: [
+            { itemId: items2.find((i) => !i.assetId)!.id, countedQty: '2' },
+            { itemId: line(onShelf), countedQty: '1', condition: 'GOOD' },
+            { itemId: line(lost), countedQty: '1', condition: 'FAIR' },
+          ],
+        })
+        .expect(200);
+      const elsewhere = itSlots[1];
+      await postDoc('transfers', ADMIN, { fromWarehouseId: hq, toWarehouseId: itWh, lines: [{ productId: notebook, assetId: lost, toLocationId: elsewhere }] }).then(status(201));
+      await http().post(counts(`/${id2}/complete`)).set(await as(ADMIN)).expect(200);
+      const posted2 = await http().post(counts(`/${id2}/post`)).set(await as(ADMIN)).expect(200);
+      expect(posted2.body).toMatchObject({ adjustedLines: 0, conditionChanges: 1, transactionId: null, notes: [{ itemId: line(lost), reason: 'ASSET_MOVED' }] });
+      expect(await asset(onShelf)).toMatchObject({ status: 'IN_STOCK', condition: 'GOOD', location_id: slot });
+      expect(await asset(lost)).toMatchObject({ status: 'DAMAGED', condition: 'DAMAGED', location_id: elsewhere });
     });
 
     it('enforces the life cycle: reopen, cancel, no changes after cancel', async () => {

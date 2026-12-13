@@ -387,6 +387,8 @@ export class IssuedPartDto {
   @ApiProperty({ example: '2' }) quantity!: string;
   @ApiProperty({ example: '1', description: 'Returned unused so far' }) returnedQuantity!: string;
   @ApiProperty({ example: '1', description: 'Used in the repair: quantity - returned (0 when the issue was reversed)' }) usedQuantity!: string;
+  @ApiProperty({ nullable: true, type: String, format: 'uuid', description: 'Requester of the parts document (the person holding the parts)' })
+  issuedToId!: string | null;
 }
 
 export class PartDocumentDto {

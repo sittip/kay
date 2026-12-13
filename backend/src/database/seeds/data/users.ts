@@ -49,7 +49,10 @@ export const USERS: readonly UserSeed[] = [
       { warehouseCode: 'WH-BKK-IT', canOperate: true, canAdjust: false, isCustodian: false },
     ],
   },
-  { employeeCode: 'EMP-0007', email: 'technician@example.com', fullName: 'Chatchai Fix', fullNameTh: 'ชาติชาย ซ่อมเก่ง', position: 'Technician', roleCode: 'TECHNICIAN', departmentCode: 'IT', warehouseAccess: [] },
+  { employeeCode: 'EMP-0007', email: 'technician@example.com', fullName: 'Chatchai Fix', fullNameTh: 'ชาติชาย ซ่อมเก่ง', position: 'Technician', roleCode: 'TECHNICIAN', departmentCode: 'IT',
+    // operate on the IT parts store: issue / return spare parts of the repairs assigned to them (repair.parts.issue)
+    warehouseAccess: [{ warehouseCode: 'WH-BKK-IT', canOperate: true, canAdjust: false, isCustodian: false }],
+  },
   { employeeCode: 'EMP-0101', email: 'somchai@example.com', fullName: 'Somchai Jaidee', fullNameTh: 'สมชาย ใจดี', position: 'IT Support', roleCode: 'EMPLOYEE', departmentCode: 'IT', warehouseAccess: [selfService('WH-BKK-HQ'), selfService('WH-BKK-IT')] },
   { employeeCode: 'EMP-0102', email: 'suda@example.com', fullName: 'Suda Saengdee', fullNameTh: 'สุดา แสงดี', position: 'Accountant', roleCode: 'EMPLOYEE', departmentCode: 'FIN', warehouseAccess: [selfService('WH-BKK-HQ')] },
   { employeeCode: 'EMP-0103', email: 'anon@example.com', fullName: 'Anon Chiangmai', fullNameTh: 'อานนท์ เชียงใหม่', position: 'Technician', roleCode: 'EMPLOYEE', departmentCode: 'MNT', warehouseAccess: [selfService('WH-CNX')] },

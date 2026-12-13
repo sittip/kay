@@ -142,11 +142,12 @@ export class RepairsController {
   }
 
   @Post(':id/parts')
-  @RequirePermissions('stock.out.create')
+  @RequireAnyPermission('stock.out.create', 'repair.parts.issue')
   @ApiOperation({
     summary: 'Issue spare parts (business rule 12): posts a STOCK_OUT linked to the repair (lot FIFO or chosen lot)',
     description:
-      'Quantity-tracked products only, issued to the assigned technician (else the caller). Stock is cut in the same transaction; ' +
+      'Quantity-tracked products only, issued to the assigned technician (else the caller). With repair.parts.issue (no stock.out.create) ' +
+      'only the assigned technician may issue. Stock is cut in the same transaction; ' +
       'it can never go negative. The request must be RECEIVED, DIAGNOSING, UNDER_REPAIR or WAITING_PARTS.',
   })
   @ApiHeader(IDEMPOTENCY_HEADER)
@@ -165,10 +166,12 @@ export class RepairsController {
   }
 
   @Post(':id/parts/return')
-  @RequirePermissions('stock.return.create')
+  @RequireAnyPermission('stock.return.create', 'repair.parts.issue')
   @ApiOperation({
     summary: 'Return unused spare parts: posts a RETURN of lines issued for this repair (condition GOOD)',
-    description: 'Lines reference the issued STOCK_OUT items (referenceItemId); one technician per document. Allowed in any status.',
+    description:
+      'Lines reference the issued STOCK_OUT items (referenceItemId); one technician per document. Allowed in any status. ' +
+      'With repair.parts.issue (no stock.return.create) technicians return only parts issued to themselves.',
   })
   @ApiHeader(IDEMPOTENCY_HEADER)
   @ApiCreatedResponse({ type: RepairPartsResultDto, description: 'Posted (200 with Idempotent-Replay: true when replayed)' })

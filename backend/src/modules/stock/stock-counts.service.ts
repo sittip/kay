@@ -8,7 +8,7 @@
 // The adjustment posted at the end is counted_qty - book_qty, applied to the balance at posting time.
 // Movements before the line was counted are therefore part of the counted figure, movements after it
 // stay on top of the adjustment: nothing is lost and nothing is counted twice.
-import { SHELF_ASSET_STATUSES, shelfStatus } from '../assets/asset-rules';
+import { AssetCondition, SHELF_ASSET_STATUSES, shelfStatus } from '../assets/asset-rules';
 import { Injectable } from '@nestjs/common';
 import Decimal from 'decimal.js';
 import { AuditService } from '../../common/audit/audit.service';
@@ -87,7 +87,7 @@ const ITEM_SELECT = `
   SELECT i.id, i.product_id, p.sku::text AS sku, p.name AS product_name, p.name_th AS product_name_th, u.code::text AS unit_code,
          i.location_id, l.full_code::text AS location_code, i.asset_id, a.asset_code::text AS asset_code, a.serial_number::text AS serial_number,
          trim_scale(i.system_qty)::text AS system_qty, trim_scale(i.book_qty)::text AS book_qty, trim_scale(i.counted_qty)::text AS counted_qty,
-         trim_scale(i.variance_qty)::text AS variance_qty,
+         trim_scale(i.variance_qty)::text AS variance_qty, i.counted_condition, a.condition AS asset_condition,
          i.is_unexpected, cu.full_name AS counted_by_name, i.counted_at, i.remarks
     FROM stock_count_items i
     JOIN products p ON p.id = i.product_id
@@ -112,6 +112,8 @@ interface ItemRow {
   book_qty: string | null;
   counted_qty: string | null;
   variance_qty: string | null;
+  counted_condition: AssetCondition | null;
+  asset_condition: AssetCondition | null;
   is_unexpected: boolean;
   counted_by_name: string | null;
   counted_at: Date | null;
@@ -330,6 +332,8 @@ export class StockCountsService {
       const issues = dto.items.flatMap((u, i) => {
         const line = byId.get(u.itemId.toLowerCase());
         if (!line) return [{ field: `items.${i}.itemId`, messages: ['itemId is not a line of this count'] }];
+        const found = line.asset_id !== null && u.countedQty !== null && new Decimal(u.countedQty).equals(1);
+        if (u.condition && !found) return [{ field: `items.${i}.condition`, messages: ['condition is recorded only for an asset counted as found (1)'] }];
         if (u.countedQty === null) return [];
         const qty = new Decimal(u.countedQty);
         if (line.asset_id && !qty.equals(0) && !qty.equals(1)) return [{ field: `items.${i}.countedQty`, messages: ['an asset is counted as 0 (missing) or 1 (found)'] }];
@@ -343,17 +347,18 @@ export class StockCountsService {
         const line = byId.get(u.itemId.toLowerCase())!;
         if (u.countedQty === null) {
           await client.query(
-            `UPDATE stock_count_items SET counted_qty = NULL, book_qty = NULL, counted_by = NULL, counted_at = NULL, remarks = COALESCE($2, remarks) WHERE id = $1`,
+            `UPDATE stock_count_items SET counted_qty = NULL, book_qty = NULL, counted_condition = NULL, counted_by = NULL, counted_at = NULL,
+                                          remarks = COALESCE($2, remarks) WHERE id = $1`,
             [line.id, u.remarks ?? null],
           );
           continue;
         }
         const b = book.get(line.id)!;
         await client.query(
-          `UPDATE stock_count_items SET counted_qty = $2::numeric, book_qty = $3::numeric,
+          `UPDATE stock_count_items SET counted_qty = $2::numeric, book_qty = $3::numeric, counted_condition = $6,
                                         counted_by = $4, counted_at = now(), remarks = COALESCE($5, remarks)
             WHERE id = $1`,
-          [line.id, new Decimal(u.countedQty).toFixed(4), b.qty, actor.id, u.remarks ?? null],
+          [line.id, new Decimal(u.countedQty).toFixed(4), b.qty, actor.id, u.remarks ?? null, u.condition ?? null],
         );
       }
       return seesBookStatus(count.status, await this.isBlind(client, count.id));
@@ -417,8 +422,9 @@ export class StockCountsService {
         }
         const book = await this.bookQuantities(client, [{ id: itemId, product_id: asset.product_id, location_id: slot.id, asset_id: asset.id }]);
         await client.query(
-          `UPDATE stock_count_items SET counted_qty = 1, book_qty = $2::numeric, counted_by = $3, counted_at = now() WHERE id = $1`,
-          [itemId, book.get(itemId)!.qty, actor.id],
+          `UPDATE stock_count_items SET counted_qty = 1, book_qty = $2::numeric, counted_condition = COALESCE($4, counted_condition),
+                                        counted_by = $3, counted_at = now() WHERE id = $1`,
+          [itemId, book.get(itemId)!.qty, actor.id, dto.condition ?? null],
         );
         return { itemId, blind: await this.isBlind(client, count.id), status: count.status };
       }
@@ -431,6 +437,7 @@ export class StockCountsService {
       const product = products[0];
       if (!product) throw new AppException('NOT_FOUND', { details: { entity: 'code', id: dto.code } });
       if (product.tracking_type === 'SERIALIZED') throw fieldError('code', 'serialized products are counted per asset: scan the asset label');
+      if (dto.condition) throw fieldError('condition', 'condition is recorded only for assets');
       const qty = new Decimal(dto.quantity ?? '1');
       const { rows: lines } = await client.query<{ id: string; counted_qty: string | null }>(
         `SELECT id, counted_qty::text AS counted_qty FROM stock_count_items
@@ -511,18 +518,30 @@ export class StockCountsService {
         counted_qty: string;
         book_qty: string;
         location_active: boolean;
+        counted_condition: AssetCondition | null;
       }>(
         `SELECT i.id, i.product_id, i.location_id, i.asset_id, i.counted_qty::text AS counted_qty, i.book_qty::text AS book_qty,
-                l.is_active AS location_active
+                l.is_active AS location_active, i.counted_condition
            FROM stock_count_items i JOIN warehouse_locations l ON l.id = i.location_id
           WHERE i.stock_count_id = $1 AND i.counted_qty IS DISTINCT FROM i.book_qty
           ORDER BY i.id`,
         [count.id],
       );
+      // Assets found where the book has them, with a condition recorded: only the condition may change.
+      const { rows: conditionLines } = await client.query<{ id: string; asset_id: string; location_id: string; counted_condition: AssetCondition }>(
+        `SELECT i.id, i.asset_id, i.location_id, i.counted_condition FROM stock_count_items i
+          WHERE i.stock_count_id = $1 AND i.asset_id IS NOT NULL AND i.counted_condition IS NOT NULL AND i.counted_qty = i.book_qty
+          ORDER BY i.id`,
+        [count.id],
+      );
+      const foundCondition = new Map(variances.filter((v) => v.asset_id && v.counted_condition).map((v) => [v.asset_id!, v.counted_condition!]));
       const notes: { itemId: string; reason: string }[] = [];
       const wh = count.warehouse_id;
 
-      const assets = await this.support.lockAssets(client, variances.map((v) => v.asset_id).filter((a): a is string => Boolean(a)));
+      const assets = await this.support.lockAssets(client, [
+        ...variances.map((v) => v.asset_id).filter((a): a is string => Boolean(a)),
+        ...conditionLines.map((c) => c.asset_id),
+      ]);
       const balances = await this.engine.lockBalances(
         client,
         variances.map((v) => ({ productId: v.product_id, locationId: v.location_id })),
@@ -603,6 +622,8 @@ export class StockCountsService {
         for (const line of posted.lines) {
           if (!line.assetId) continue;
           const asset = assets.get(line.assetId)!;
+          // A found asset comes back in the condition the counter recorded (else as it was).
+          const found = foundCondition.get(asset.id) ?? asset.condition;
           if (line.from) {
             await client.query(
               `UPDATE assets SET status = 'RETIRED', location_id = NULL, retired_at = now(), retirement_code = 'LOST', retirement_note = $3,
@@ -612,29 +633,67 @@ export class StockCountsService {
             );
           } else {
             await client.query(
-              `UPDATE assets SET status = $5, warehouse_id = $2, location_id = $3, retired_at = NULL, retirement_code = NULL, retirement_note = NULL,
+              `UPDATE assets SET status = $5, condition = $6, warehouse_id = $2, location_id = $3, retired_at = NULL, retirement_code = NULL, retirement_note = NULL,
                                  version = version + 1, updated_by = $4
                 WHERE id = $1`,
-              [asset.id, wh, line.to!.locationId, actor.id, shelfStatus(asset.condition)],
+              [asset.id, wh, line.to!.locationId, actor.id, shelfStatus(found), found],
             );
           }
           history.push({
             assetId: asset.id,
             eventType: 'ADJUSTED',
             fromStatus: asset.status,
-            toStatus: line.from ? 'RETIRED' : shelfStatus(asset.condition),
+            toStatus: line.from ? 'RETIRED' : shelfStatus(found),
             fromWarehouseId: line.from ? wh : null,
             fromLocationId: line.from?.locationId ?? null,
             toWarehouseId: line.to ? wh : null,
             toLocationId: line.to?.locationId ?? null,
-            condition: asset.condition,
+            condition: line.from ? asset.condition : found,
             transactionId: header.id,
-            details: { transactionNo: header.transactionNo, countNo: count.count_no, reasonCode: 'COUNT_VARIANCE' },
+            details: {
+              transactionNo: header.transactionNo,
+              countNo: count.count_no,
+              reasonCode: 'COUNT_VARIANCE',
+              ...(!line.from && found !== asset.condition ? { changes: { condition: { from: asset.condition, to: found } } } : {}),
+            },
           });
         }
         await this.support.assetHistory(client, actor.id, history);
         transaction = { id: header.id, transactionNo: header.transactionNo };
       }
+
+      // Condition seen on the shelf: IN_STOCK <-> DAMAGED follows it (no stock movement, the asset stays in its slot).
+      const conditionHistory: AssetHistoryEntry[] = [];
+      let conditionChanges = 0;
+      for (const c of conditionLines) {
+        const asset = assets.get(c.asset_id)!;
+        if (c.counted_condition === asset.condition) continue;
+        if (!SHELF_STATUSES.includes(asset.status) || asset.location_id !== c.location_id) {
+          notes.push({ itemId: c.id, reason: 'ASSET_MOVED' });
+          continue;
+        }
+        const next = shelfStatus(c.counted_condition);
+        await client.query(`UPDATE assets SET condition = $2, status = $3, version = version + 1, updated_by = $4 WHERE id = $1`, [
+          asset.id,
+          c.counted_condition,
+          next,
+          actor.id,
+        ]);
+        conditionChanges += 1;
+        conditionHistory.push({
+          assetId: asset.id,
+          eventType: next === asset.status ? 'UPDATED' : 'STATUS_CHANGED',
+          fromStatus: asset.status,
+          toStatus: next,
+          fromWarehouseId: wh,
+          fromLocationId: c.location_id,
+          toWarehouseId: wh,
+          toLocationId: c.location_id,
+          condition: c.counted_condition,
+          details: { countNo: count.count_no, reasonCode: 'COUNT_CONDITION', changes: { condition: { from: asset.condition, to: c.counted_condition } } },
+        });
+      }
+      await this.support.assetHistory(client, actor.id, conditionHistory);
 
       await client.query(`UPDATE stock_counts SET status = 'POSTED', posted_at = now(), posted_by = $2, adjustment_transaction_id = $3 WHERE id = $1`, [
         count.id,
@@ -647,18 +706,19 @@ export class StockCountsService {
           entityType: 'stock_counts',
           entityId: count.id,
           warehouseId: wh,
-          newValues: { countNo: count.count_no, transactionNo: transaction?.transactionNo ?? null, adjustedLines: lines.length, notes },
+          newValues: { countNo: count.count_no, transactionNo: transaction?.transactionNo ?? null, adjustedLines: lines.length, conditionChanges, notes },
           actorId: actor.id,
         },
         client,
       );
-      return { transaction, adjustedLines: lines.length, notes };
+      return { transaction, adjustedLines: lines.length, conditionChanges, notes };
     });
     return {
       count: await this.findOne(actor, id),
       transactionId: outcome.transaction?.id ?? null,
       transactionNo: outcome.transaction?.transactionNo ?? null,
       adjustedLines: outcome.adjustedLines,
+      conditionChanges: outcome.conditionChanges,
       notes: outcome.notes,
     };
   }
@@ -792,6 +852,8 @@ function toItemDto(r: ItemRow, visible: boolean): StockCountItemDto {
     systemQty: visible ? r.system_qty : null,
     bookQty: visible ? r.book_qty : null,
     countedQty: r.counted_qty,
+    countedCondition: r.counted_condition,
+    assetCondition: r.asset_condition,
     varianceQty: visible ? r.variance_qty : null,
     isUnexpected: r.is_unexpected,
     countedByName: r.counted_by_name,

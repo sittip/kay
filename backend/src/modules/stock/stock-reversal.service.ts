@@ -11,9 +11,9 @@
 //                     under this issue (ASSET_MOVED). The assignment is closed by the reversal.
 //   TRANSFER          assets still in the destination slot, IN_STOCK, DAMAGED or REPAIRED (ASSET_MOVED; an asset in
 //                     repair is moved back only after its repair).
-//   RETURN            returned assets still IN_STOCK in the return slot (ASSET_MOVED; a DAMAGED one cannot go
-//                     back to its holder: inspect it first). The assignment is
-//                     re-opened.
+//   RETURN            returned assets still IN_STOCK / DAMAGED in the return slot (ASSET_MOVED). The assignment is
+//                     re-opened and the asset gets back the condition it had before the return; DAMAGED -> ASSIGNED
+//                     is allowed by the database only inside this reversal (setting iams.return_reversal).
 //   ADJUSTMENT,       lost / retired assets still RETIRED (DISPOSED: ASSET_DISPOSED — disposals are final),
 //   COUNT_ADJUSTMENT  found assets still IN_STOCK / DAMAGED in the slot they were put into (ASSET_MOVED).
 //   REVERSAL          never (IS_REVERSAL). A REVERSED document: 409 ALREADY_REVERSED.
@@ -62,6 +62,14 @@ interface OriginalItem {
 }
 
 const SHELF_STATUSES: readonly string[] = SHELF_ASSET_STATUSES;
+
+/** An assignment a reversal re-opens (RETURN) or closes (STOCK_OUT); RETURN also carries the pre-return condition. */
+interface ReopenedAssignment {
+  id: string;
+  assignee_id: string;
+  department_id: string | null;
+  previous_condition?: string;
+}
 const TRANSFER_BACK = ['IN_STOCK', 'DAMAGED', 'REPAIRED'];
 
 function refuse(reason: ReversalRefusal, extra: Record<string, unknown> = {}): never {
@@ -217,8 +225,8 @@ export class StockReversalService {
     original: OriginalHeader,
     items: readonly OriginalItem[],
     assets: Map<string, LockedAsset>,
-  ): Promise<Map<string, { id: string; assignee_id: string; department_id: string | null }>> {
-    const assignments = new Map<string, { id: string; assignee_id: string; department_id: string | null }>();
+  ): Promise<Map<string, ReopenedAssignment>> {
+    const assignments = new Map<string, ReopenedAssignment>();
     if (original.transaction_type === 'STOCK_OUT') {
       const returned = items.filter((i) => new Decimal(i.returned_quantity).greaterThan(0));
       if (returned.length) refuse('HAS_RETURNS', { lines: returned.map((i) => i.line_no) });
@@ -245,11 +253,15 @@ export class StockReversalService {
           break;
         }
         case 'RETURN': {
-          const { rows } = await client.query<{ id: string; assignee_id: string; department_id: string | null }>(
-            `SELECT id, assignee_id, department_id FROM asset_assignments WHERE asset_id = $1 AND return_transaction_id = $2 FOR UPDATE`,
+          const { rows } = await client.query<{ id: string; assignee_id: string; department_id: string | null; previous_condition: string }>(
+            `SELECT a.id, a.assignee_id, a.department_id,
+                    COALESCE((SELECT h.details->>'previousCondition' FROM asset_history h
+                               WHERE h.asset_id = a.asset_id AND h.transaction_id = $2 AND h.event_type = 'RETURNED' LIMIT 1),
+                             a.condition_on_issue::text) AS previous_condition
+               FROM asset_assignments a WHERE a.asset_id = $1 AND a.return_transaction_id = $2 FOR UPDATE OF a`,
             [asset.id, original.id],
           );
-          if (asset.status !== 'IN_STOCK' || !at(item.in_warehouse_id, item.to_location_id) || !rows[0]) moved();
+          if (!SHELF_STATUSES.includes(asset.status) || !at(item.in_warehouse_id, item.to_location_id) || !rows[0]) moved();
           assignments.set(asset.id, rows[0]);
           break;
         }
@@ -275,7 +287,7 @@ export class StockReversalService {
     original: OriginalHeader,
     items: readonly OriginalItem[],
     assets: Map<string, LockedAsset>,
-    assignments: Map<string, { id: string; assignee_id: string; department_id: string | null }>,
+    assignments: Map<string, ReopenedAssignment>,
     reversal: { id: string; transactionNo: string },
     reason: string,
   ): Promise<AssetHistoryEntry[]> {
@@ -343,13 +355,18 @@ export class StockReversalService {
             `UPDATE asset_assignments SET returned_at = NULL, return_transaction_id = NULL, received_by = NULL, condition_on_return = NULL WHERE id = $1`,
             [assignment.id],
           );
+          // Returned DAMAGED / BROKEN: the state machine lets DAMAGED -> ASSIGNED through only for this reversal.
+          if (asset.status === 'DAMAGED') await client.query(`SELECT set_config('iams.return_reversal', 'on', true)`);
           await client.query(
-            `UPDATE assets SET status = 'ASSIGNED', location_id = NULL, current_holder_id = $2, current_department_id = $3, version = version + 1, updated_by = $4
+            `UPDATE assets SET status = 'ASSIGNED', condition = $5::asset_condition, location_id = NULL, current_holder_id = $2, current_department_id = $3,
+                               version = version + 1, updated_by = $4
               WHERE id = $1`,
-            [asset.id, assignment.assignee_id, assignment.department_id, actor.id],
+            [asset.id, assignment.assignee_id, assignment.department_id, actor.id, assignment.previous_condition ?? asset.condition],
           );
+          if (asset.status === 'DAMAGED') await client.query(`SELECT set_config('iams.return_reversal', 'off', true)`);
           history.push({
             ...base,
+            condition: assignment.previous_condition ?? asset.condition,
             eventType: 'ASSIGNED',
             fromStatus: asset.status,
             toStatus: 'ASSIGNED',

@@ -37,6 +37,7 @@ const EXPECTED_MIGRATIONS = [
   '0027_repair_spec_and_parts',
   '0028_report_csv_export',
   '0029_auth_sessions',
+  '0030_phase45_limits',
 ];
 const EXPECTED_TABLES = [
   'asset_assignments', 'asset_history', 'assets', 'attachments', 'audit_logs', 'auth_sessions', 'categories',

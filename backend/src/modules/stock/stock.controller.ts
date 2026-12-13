@@ -223,8 +223,8 @@ export class InventoryController {
   }
 
   @Get('availability')
-  @RequirePermissions('inventory.read')
-  @ApiOperation({ summary: 'What can be issued: slots with stock and IN_STOCK assets of a product in a warehouse' })
+  @RequireAnyPermission('inventory.read', 'repair.parts.issue') // a technician picks the slot of a spare part
+  @ApiOperation({ summary: 'What can be issued: slots with stock and IN_STOCK assets of a product in a warehouse (inventory.read or repair.parts.issue)' })
   @ApiOkResponse({ type: AvailabilityDto })
   @ApiNotFoundResponse({ type: ApiErrorDto })
   availability(@CurrentUser() user: AuthUser, @Query() query: AvailabilityQueryDto): Promise<AvailabilityDto> {

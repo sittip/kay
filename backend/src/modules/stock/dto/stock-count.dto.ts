@@ -7,6 +7,7 @@ import { PaginationQueryDto } from '../../../common/dto/pagination.dto';
 import { EmptyToNull, QueryBoolean, Trim } from '../../../common/dto/transforms';
 import { DECIMAL_PATTERN } from '../../products/dto/product.dto';
 import { Quantity, toDecimalString } from './stock-document.dto';
+import { ASSET_CONDITIONS, type AssetCondition } from './stock-movement.dto';
 
 export const STOCK_COUNT_STATUSES = ['DRAFT', 'IN_PROGRESS', 'COMPLETED', 'POSTED', 'CANCELLED'] as const;
 export type StockCountStatus = (typeof STOCK_COUNT_STATUSES)[number];
@@ -82,6 +83,15 @@ export class CountUpdateDto {
   @Matches(DECIMAL_PATTERN, { message: 'countedQty must be a non-negative number with at most 4 decimals' })
   countedQty!: string | null;
 
+  @ApiPropertyOptional({
+    enum: ASSET_CONDITIONS,
+    nullable: true,
+    description: 'Asset lines counted 1 (found): the condition seen; applied when the count is posted. Omitted / null: condition unchanged',
+  })
+  @IsOptional()
+  @IsIn(ASSET_CONDITIONS)
+  condition?: AssetCondition | null;
+
   @ApiPropertyOptional({ type: String, nullable: true, maxLength: 500 })
   @IsOptional()
   @EmptyToNull()
@@ -121,6 +131,11 @@ export class ScanCountDto {
   @IsOptional()
   @IsIn(['ADD', 'SET'])
   mode?: 'ADD' | 'SET';
+
+  @ApiPropertyOptional({ enum: ASSET_CONDITIONS, description: 'Assets only: the condition seen (applied when the count is posted); omitted: unchanged' })
+  @IsOptional()
+  @IsIn(ASSET_CONDITIONS)
+  condition?: AssetCondition;
 }
 
 export class CancelStockCountDto {
@@ -195,6 +210,10 @@ export class StockCountItemDto {
   @ApiProperty({ nullable: true, type: String, description: 'Snapshot quantity at start (null when hidden)' }) systemQty!: string | null;
   @ApiProperty({ nullable: true, type: String, description: 'Book quantity when the line was counted (null when hidden / not counted)' }) bookQty!: string | null;
   @ApiProperty({ nullable: true, type: String }) countedQty!: string | null;
+  @ApiProperty({ enum: ASSET_CONDITIONS, nullable: true, description: 'Asset lines: the condition recorded by the counter (null: unchanged / not an asset)' })
+  countedCondition!: AssetCondition | null;
+  @ApiProperty({ enum: ASSET_CONDITIONS, nullable: true, description: 'Asset lines: the condition in the register now' })
+  assetCondition!: AssetCondition | null;
   @ApiProperty({ nullable: true, type: String, description: 'countedQty - bookQty (null when hidden / not counted)' }) varianceQty!: string | null;
   @ApiProperty({ description: 'Found during the count, not in the snapshot' }) isUnexpected!: boolean;
   @ApiProperty({ nullable: true, type: String }) countedByName!: string | null;
@@ -207,6 +226,7 @@ export class PostStockCountResultDto {
   @ApiProperty({ nullable: true, type: String, format: 'uuid' }) transactionId!: string | null;
   @ApiProperty({ nullable: true, type: String }) transactionNo!: string | null;
   @ApiProperty({ description: 'Lines adjusted' }) adjustedLines!: number;
+  @ApiProperty({ description: 'Assets whose condition was changed to the one recorded in the count' }) conditionChanges!: number;
   @ApiProperty({
     type: 'array',
     items: { type: 'object', properties: { itemId: { type: 'string' }, reason: { type: 'string' } } },

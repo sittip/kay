@@ -8845,7 +8845,7 @@
     },
     "/api/v1/repairs/{id}/parts": {
       "post": {
-        "description": "Quantity-tracked products only, issued to the assigned technician (else the caller). Stock is cut in the same transaction; it can never go negative. The request must be RECEIVED, DIAGNOSING, UNDER_REPAIR or WAITING_PARTS.",
+        "description": "Quantity-tracked products only, issued to the assigned technician (else the caller). With repair.parts.issue (no stock.out.create) only the assigned technician may issue. Stock is cut in the same transaction; it can never go negative. The request must be RECEIVED, DIAGNOSING, UNDER_REPAIR or WAITING_PARTS.",
         "operationId": "RepairsController_issueParts",
         "parameters": [
           {
@@ -8931,7 +8931,7 @@
     },
     "/api/v1/repairs/{id}/parts/return": {
       "post": {
-        "description": "Lines reference the issued STOCK_OUT items (referenceItemId); one technician per document. Allowed in any status.",
+        "description": "Lines reference the issued STOCK_OUT items (referenceItemId); one technician per document. Allowed in any status. With repair.parts.issue (no stock.return.create) technicians return only parts issued to themselves.",
         "operationId": "RepairsController_returnParts",
         "parameters": [
           {
@@ -12068,6 +12068,7 @@
                 "repair.manage",
                 "repair.assign",
                 "repair.close",
+                "repair.parts.issue",
                 "dashboard.read",
                 "report.read",
                 "report.export"
@@ -12658,6 +12659,7 @@
                 "repair.manage",
                 "repair.assign",
                 "repair.close",
+                "repair.parts.issue",
                 "dashboard.read",
                 "report.read",
                 "report.export"
@@ -12742,6 +12744,7 @@
               "repair.manage",
               "repair.assign",
               "repair.close",
+              "repair.parts.issue",
               "dashboard.read",
               "report.read",
               "report.export"
@@ -12824,6 +12827,7 @@
                 "repair.manage",
                 "repair.assign",
                 "repair.close",
+                "repair.parts.issue",
                 "dashboard.read",
                 "report.read",
                 "report.export"
@@ -12893,6 +12897,7 @@
                 "repair.manage",
                 "repair.assign",
                 "repair.close",
+                "repair.parts.issue",
                 "dashboard.read",
                 "report.read",
                 "report.export"
@@ -17467,6 +17472,30 @@
             "type": "string",
             "nullable": true
           },
+          "countedCondition": {
+            "type": "string",
+            "enum": [
+              "NEW",
+              "GOOD",
+              "FAIR",
+              "DAMAGED",
+              "BROKEN"
+            ],
+            "nullable": true,
+            "description": "Asset lines: the condition recorded by the counter (null: unchanged / not an asset)"
+          },
+          "assetCondition": {
+            "type": "string",
+            "enum": [
+              "NEW",
+              "GOOD",
+              "FAIR",
+              "DAMAGED",
+              "BROKEN"
+            ],
+            "nullable": true,
+            "description": "Asset lines: the condition in the register now"
+          },
           "varianceQty": {
             "type": "string",
             "nullable": true,
@@ -17505,6 +17534,8 @@
           "systemQty",
           "bookQty",
           "countedQty",
+          "countedCondition",
+          "assetCondition",
           "varianceQty",
           "isUnexpected",
           "countedByName",
@@ -17524,6 +17555,18 @@
             "nullable": true,
             "example": "12",
             "description": "Counted quantity (decimal string >= 0); null clears the count. Assets: 0 or 1"
+          },
+          "condition": {
+            "type": "string",
+            "enum": [
+              "NEW",
+              "GOOD",
+              "FAIR",
+              "DAMAGED",
+              "BROKEN"
+            ],
+            "nullable": true,
+            "description": "Asset lines counted 1 (found): the condition seen; applied when the count is posted. Omitted / null: condition unchanged"
           },
           "remarks": {
             "type": "string",
@@ -17577,6 +17620,17 @@
             ],
             "default": "ADD",
             "description": "ADD to the counted quantity, or SET it"
+          },
+          "condition": {
+            "type": "string",
+            "enum": [
+              "NEW",
+              "GOOD",
+              "FAIR",
+              "DAMAGED",
+              "BROKEN"
+            ],
+            "description": "Assets only: the condition seen (applied when the count is posted); omitted: unchanged"
           }
         },
         "required": [
@@ -17603,6 +17657,10 @@
             "type": "number",
             "description": "Lines adjusted"
           },
+          "conditionChanges": {
+            "type": "number",
+            "description": "Assets whose condition was changed to the one recorded in the count"
+          },
           "notes": {
             "type": "array",
             "items": {
@@ -17624,6 +17682,7 @@
           "transactionId",
           "transactionNo",
           "adjustedLines",
+          "conditionChanges",
           "notes"
         ]
       },
@@ -20343,6 +20402,12 @@
             "type": "string",
             "example": "1",
             "description": "Used in the repair: quantity - returned (0 when the issue was reversed)"
+          },
+          "issuedToId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid",
+            "description": "Requester of the parts document (the person holding the parts)"
           }
         },
         "required": [
@@ -20363,7 +20428,8 @@
           "lotNo",
           "quantity",
           "returnedQuantity",
-          "usedQuantity"
+          "usedQuantity",
+          "issuedToId"
         ]
       },
       "PartDocumentDto": {

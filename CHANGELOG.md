@@ -45,6 +45,11 @@
   - หน้าจอ: Audit Log แท็บ "ประวัติการเข้าสู่ระบบ" (เวลา, ผู้ใช้, วิธี, IP, อุปกรณ์), ลิงก์ "ประวัติการเข้าสู่ระบบ" ในหน้าผู้ใช้
   - `GET /reports/employees` (`report.read`): ตัวเลือกพนักงานของรายงาน รวมพนักงานที่พ้นสภาพ; หน้ารายงานมีตัวเลือก "สินค้า" (ค้นหา/สแกน) และ "พนักงาน"
   - test: `sign-in-history.int-spec.ts` (5), รายงาน +1, unit `latestAmr`, `describeUserAgent`, E2E 2 รายการ
+- **ASSET HUB: แก้ข้อจำกัด Phase 4–5** (migration `0030`)
+  - สิทธิ์ `repair.parts.issue` (TECHNICIAN, SUPER_ADMIN, INVENTORY_ADMIN): ช่างที่ได้รับมอบหมายเบิกอะไหล่ของงานในชื่อตนเอง (ไม่ขึ้นกับสวิตช์ self-service) และคืนเฉพาะอะไหล่ที่เบิกในชื่อตน; ตรวจการมอบหมายซ้ำใน transaction; `GET /inventory/availability` และ `/inventory/lot-balances` รับสิทธิ์นี้ด้วย; `issuedToId` ในรายการอะไหล่; seed: ช่างมีสิทธิ์ operate คลัง WH-BKK-IT
+  - การนับสต็อกบันทึกสภาพครุภัณฑ์ที่พบ (`stock_count_items.counted_condition`, `condition` ใน `PATCH /stock-counts/{id}/items` และ scan, `countedCondition` / `assetCondition` ในรายการนับ, `conditionChanges` ในผล post); post: ครุภัณฑ์ที่พบกลับด้วยสภาพนั้น, ที่อยู่ที่เดิมเปลี่ยนสภาพ พร้อมใช้งาน ↔ ชำรุด; หน้าจอตรวจนับมีคอลัมน์ "สภาพที่พบ"
+  - ยกเลิกเอกสารรับคืนของครุภัณฑ์ที่คืนมาเป็นชำรุดได้: `DAMAGED → ASSIGNED` เฉพาะใน transaction ของ reversal (`iams.return_reversal`), คืนสภาพก่อนรับคืน (`previousCondition` ใน history ของการรับคืน)
+  - test: repairs +1 (ช่างเบิก/คืน), stock-movements +2 (สภาพจากการนับ, ยกเลิกรับคืนที่ชำรุด), unit การนับ +1, E2E +2
 - **ASSET HUB Phase 8: ซ้อม deploy** ([docs/asset-hub/08-deployment.md](docs/asset-hub/08-deployment.md)) — ยังไม่ได้ deploy ขึ้น cloud
   - `ops/deploy/smoke.mjs`: smoke test หลัง deploy (public + ผู้ใช้ที่ login ด้วย `ACCESS_TOKEN` ของ session จริง ไม่ต้องใช้ JWT secret)
   - ซ้อม `vercel-build` แบบ production: ติดตั้งใหม่ (28 migration + bootstrap) และอัปเกรดฐาน 2.0.0 ที่มีข้อมูล (`0022`–`0028`) ผ่าน, integrity 0
@@ -58,6 +63,7 @@
 - **Breaking (DB)**: คอลัมน์ `roles.permissions` ถูกลบ (ย้ายข้อมูลอัตโนมัติใน `0022`; Down migration คืนค่าได้)
 
 ### Fixed
+- หน้า Audit Log: เปลี่ยนตัวกรอง 2 ช่องติดกัน (เช่น ตั้งแต่/ถึงวันที่) ไม่ทับค่ากันอีก (E2E custom role ล้มเป็นครั้งคราว)
 - หน้าตั้งค่าระบบ: ข้อความ error ค้างอยู่หลังผู้ใช้แก้ค่าแล้ว (พบจาก E2E)
 - Deploy บน Vercel + Supabase ได้ (`docs/13-deploy-vercel.md`): `backend/vercel.json` + `api/index.js` (NestJS เป็น Serverless Function ผ่าน `src/serverless.ts`), `scripts/vercel-build.mjs` รัน migration + bootstrap เฉพาะ production deploy, `frontend/vercel.json` (SPA + security headers)
 - `DATABASE_SSL_CA` (เชื่อถือ CA ของ Supabase โดยยังตรวจใบรับรอง), `DATABASE_STATEMENT_TIMEOUT_MS=0` สำหรับ transaction pooler; ตัด `sslmode` ออกจาก URL เมื่อเปิด `DATABASE_SSL`

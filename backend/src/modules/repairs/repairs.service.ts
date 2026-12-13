@@ -276,11 +276,19 @@ export class RepairsService {
       this.parts(id),
     ]);
     const actions = this.actions(user, row);
+    // A full returner may return any outstanding part; a technician with
+    // repair.parts.issue only the parts issued to them.
+    const fullReturner = hasPermission(user, 'stock.return.create');
     actions.returnParts =
-      hasPermission(user, 'stock.return.create') &&
+      (fullReturner || hasPermission(user, 'repair.parts.issue')) &&
       row.warehouse_id !== null &&
       canAccessWarehouse(user, row.warehouse_id, 'view') &&
-      parts.some((p) => p.documentStatus === 'POSTED' && Number(p.quantity) > Number(p.returnedQuantity));
+      parts.some(
+        (p) =>
+          p.documentStatus === 'POSTED' &&
+          Number(p.quantity) > Number(p.returnedQuantity) &&
+          (fullReturner || p.issuedToId === user.id),
+      );
     return {
       ...toRepairDto(row),
       statusHistory: history.map(
@@ -565,6 +573,11 @@ export class RepairsService {
   async issueParts(actor: AuthUser, id: string, dto: IssuePartsDto, idempotencyKey: string): Promise<{ result: RepairPartsResultDto; replayed: boolean }> {
     const row = await this.requireReadable(actor, id);
     this.requireWarehouseView(actor, row);
+    // Technicians (repair.parts.issue without stock.out.create): only for a repair assigned to them, to themselves.
+    const asTechnician = !hasPermission(actor, 'stock.out.create');
+    if (asTechnician && (!hasPermission(actor, 'repair.parts.issue') || row.assigned_technician_id !== actor.id)) {
+      throw new AppException('FORBIDDEN', { details: { required: ['stock.out.create'], reason: 'NOT_ASSIGNED_TECHNICIAN' } });
+    }
     const productIds = dto.lines.map((l) => l.productId.toLowerCase());
     const out = await this.stockDocuments.createStockOut(
       actor,
@@ -579,9 +592,16 @@ export class RepairsService {
       idempotencyKey,
       {
         repairId: row.id,
+        partsIssuer: asTechnician,
         check: async (client) => {
-          const { rows } = await client.query<{ status: RepairStatus }>('SELECT status FROM repair_requests WHERE id = $1 FOR UPDATE', [row.id]);
+          const { rows } = await client.query<{ status: RepairStatus; assigned_technician_id: string | null }>(
+            'SELECT status, assigned_technician_id FROM repair_requests WHERE id = $1 FOR UPDATE',
+            [row.id],
+          );
           if (!PARTS_ISSUE_STATUSES.includes(rows[0].status)) throw this.invalid({ repair_no: row.repair_no, status: rows[0].status }, 'issueParts');
+          if (asTechnician && rows[0].assigned_technician_id !== actor.id) {
+            throw new AppException('FORBIDDEN', { details: { required: ['stock.out.create'], reason: 'NOT_ASSIGNED_TECHNICIAN' } });
+          }
           const { rows: serialized } = await client.query<{ id: string }>(
             `SELECT id FROM products WHERE id = ANY($1::uuid[]) AND tracking_type = 'SERIALIZED'`,
             [productIds],
@@ -626,6 +646,10 @@ export class RepairsService {
       return holders[0];
     };
     const requesterId = await issuedHere(this.db);
+    // Technicians (repair.parts.issue without stock.return.create): only parts that were issued to them.
+    if (!hasPermission(actor, 'stock.return.create') && (!hasPermission(actor, 'repair.parts.issue') || requesterId !== actor.id)) {
+      throw new AppException('FORBIDDEN', { details: { required: ['stock.return.create'], reason: 'NOT_PARTS_HOLDER' } });
+    }
     const back = await this.stockMovements.createReturn(
       actor,
       {
@@ -659,7 +683,7 @@ export class RepairsService {
   // ----------------------------------------------------------------------------------------- helpers
 
   /** What the user may do with the request now (status + permissions + warehouse access). */
-  actions(user: AuthUser, row: Pick<RepairRow, 'status' | 'warehouse_id' | 'reporter_id'>): RepairActionsDto {
+  actions(user: AuthUser, row: Pick<RepairRow, 'status' | 'warehouse_id' | 'reporter_id' | 'assigned_technician_id'>): RepairActionsDto {
     const view = row.warehouse_id !== null && canAccessWarehouse(user, row.warehouse_id, 'view');
     const manage = view && hasPermission(user, 'repair.manage');
     const assign = view && hasPermission(user, 'repair.assign');
@@ -676,7 +700,10 @@ export class RepairsService {
       cancel: canApply('cancel', row.status) && (manage || assign || (reporter && row.status === 'REPAIR_REQUESTED')),
       log: manage && open,
       issueParts:
-        view && hasPermission(user, 'stock.out.create') && PARTS_ISSUE_STATUSES.includes(row.status) && operatesSomewhere(user),
+        view &&
+        (hasPermission(user, 'stock.out.create') || (hasPermission(user, 'repair.parts.issue') && row.assigned_technician_id === user.id)) &&
+        PARTS_ISSUE_STATUSES.includes(row.status) &&
+        operatesSomewhere(user),
       returnParts: false,
       attach: open && (manage || assign || reporter),
     };
@@ -719,7 +746,7 @@ export class RepairsService {
   ): Promise<RepairDetailDto> {
     await this.db.withTransaction(async (client) => {
       const { asset, repair } = await this.lock(client, actor, id);
-      const allowed = this.actions(actor, { status: repair.status, warehouse_id: repair.warehouse_id, reporter_id: repair.reporter_id });
+      const allowed = this.actions(actor, { status: repair.status, warehouse_id: repair.warehouse_id, reporter_id: repair.reporter_id, assigned_technician_id: repair.assigned_technician_id });
       const permitted = action === 'cancel' ? allowed.cancel || !canApply('cancel', repair.status) : this.permits(actor, action);
       if (!permitted) throw new AppException('FORBIDDEN');
       if (action !== 'cancel') this.requireWarehouseView(actor, repair);
@@ -900,11 +927,13 @@ export class RepairsService {
         quantity: string;
         returned: string;
         used: string;
+        requester_id: string | null;
       }>(
         `SELECT i.id AS item_id, t.id AS transaction_id, t.transaction_no, t.status, t.posted_at, t.warehouse_id, w.code::text AS warehouse_code,
                 l.full_code::text AS location_code, p.id AS product_id, p.sku::text AS sku, p.name, p.name_th, u.code::text AS unit_code,
                 lt.id AS lot_id, lt.lot_no::text AS lot_no, trim_scale(i.quantity)::text AS quantity, trim_scale(i.returned_quantity)::text AS returned,
-                trim_scale(CASE WHEN t.status = 'POSTED' THEN i.quantity - i.returned_quantity ELSE 0 END)::text AS used
+                trim_scale(CASE WHEN t.status = 'POSTED' THEN i.quantity - i.returned_quantity ELSE 0 END)::text AS used,
+                t.requester_id
            FROM stock_transactions t
            JOIN stock_transaction_items i ON i.transaction_id = t.id
            JOIN warehouses w ON w.id = t.warehouse_id
@@ -942,6 +971,7 @@ export class RepairsService {
         quantity: r.quantity,
         returnedQuantity: r.returned,
         usedQuantity: r.used,
+        issuedToId: r.requester_id,
       })),
       documents: documents.map((d) => ({ id: d.id, transactionNo: d.transaction_no, type: d.transaction_type, status: d.status, postedAt: iso(d.posted_at) })),
     };

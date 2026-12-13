@@ -2,7 +2,7 @@
 // Read-only audit trail (audit.read): who did what, when, with the values before and after.
 // Tab "sign-ins" (?view=signins) lists AUTH.SIGN_IN entries: one per Supabase session, with method, IP and device.
 import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Search, X } from 'lucide-react';
-import { Fragment, useEffect, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import { useLocation, useSearchParams } from 'react-router';
 import { type AuditLog, useAuditFacets, useAuditLogs } from '@/api/system';
 import { Button } from '@/components/ui/button';
@@ -51,13 +51,20 @@ export function AuditLogsPage() {
   const [searchInput, setSearchInput] = useState(search);
   const [open, setOpen] = useState<string | null>(null);
 
+  // Two quick changes (e.g. both dates) must build on each other: the router's search params only catch up
+  // after the navigation, so the latest requested params are kept here.
+  const latest = useRef(params);
+  useEffect(() => {
+    latest.current = params;
+  }, [params]);
   const update = (changes: Record<string, string>) => {
-    const next = new URLSearchParams(params);
+    const next = new URLSearchParams(latest.current);
     for (const [k, v] of Object.entries(changes)) {
       if (v) next.set(k, v);
       else next.delete(k);
     }
     if (!('page' in changes)) next.delete('page');
+    latest.current = next;
     setParams(next, { replace: true });
   };
 

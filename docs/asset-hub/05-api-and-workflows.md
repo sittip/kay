@@ -20,8 +20,8 @@
 | master data | `/departments`, `/units`, `/categories` (+ `/tree`), `/suppliers`: list / create / get / update / `PATCH …/status` |
 | products | CRUD + `/lookup`, `/export`, `/import` (+ template), `/{id}/stock`, `/{id}/movements`, รูปภาพ (signed upload) |
 | warehouses / locations | CRUD คลัง, `/warehouses/{id}/locations` (+ `/tree`, `/bulk`), `/locations/{id}` (+ `/contents`, `/status`, `/lookup`) |
-| stock | `POST /stock-in` (บรรทัดละ: `lotNo`, `brand`, `model`, `specification`, `warrantyStart/End`), เบิก/โอน/ปรับยอดรับ `lotId` (ไม่ใส่ = FIFO), รายการในเอกสารมี `lotId`/`lotNo`, `POST /stock-out`, `POST /transfers`, `POST /returns` (+ `/returnable`), `POST /adjustments`, `/stock-counts` (สร้าง → เริ่ม → scan/นับ → complete → post), `GET /stock-transactions` (+ `/{id}/reverse`, ไฟล์แนบ) |
-| inventory | `GET /inventory/balances`, `/availability`, `/ledger` (+ `lotId`), `/lot-balances` (Lot ที่มีของใน slot เรียงตาม FIFO) |
+| stock | `POST /stock-in` (บรรทัดละ: `lotNo`, `brand`, `model`, `specification`, `warrantyStart/End`), เบิก/โอน/ปรับยอดรับ `lotId` (ไม่ใส่ = FIFO), รายการในเอกสารมี `lotId`/`lotNo`, `POST /stock-out`, `POST /transfers`, `POST /returns` (+ `/returnable`), `POST /adjustments`, `/stock-counts` (สร้าง → เริ่ม → scan/นับ → complete → post; ครุภัณฑ์ที่นับว่าพบบันทึก `condition` ได้ ใช้ตอน post, ผล post มี `conditionChanges`), reversal ของ RETURN ครุภัณฑ์ที่ชำรุดได้ (คืนสภาพก่อนรับคืน), `GET /stock-transactions` (+ `/{id}/reverse`, ไฟล์แนบ) |
+| inventory | `GET /inventory/balances`, `/availability`, `/ledger` (+ `lotId`), `/lot-balances` (Lot ที่มีของใน slot เรียงตาม FIFO); `/availability` และ `/lot-balances` เปิดให้ `repair.parts.issue` ด้วย (เลือกตำแหน่ง/Lot ของอะไหล่) |
 | lots **(Phase 3)** | `GET /lots` (ค้นหา, คลัง, สินค้า, มีของ), `GET /lots/{id}` (ที่อยู่ปัจจุบัน, จำนวนครุภัณฑ์/การเคลื่อนไหว), `PATCH /lots/{id}` (ยี่ห้อ รุ่น สเปก ประกัน หมายเหตุ; If-Match; ต้องมี `stock.in.create` + สิทธิ์ operate คลังที่รับ Lot) |
 | assets | `GET /assets` (+ `lotId`, `/stats`, `/lookup` QR/serial), `GET/PATCH /assets/{id}`, `/history`, `/assignments`, `/repairs`, `POST /{id}/retire`, `POST /{id}/dispose` |
 | repairs | `GET/POST /repairs`, `/stats`, `/technicians`, `POST /{id}/receive · assign · start · wait-parts · complete · close · cancel · logs`, ไฟล์แนบ |
@@ -83,8 +83,8 @@ stateDiagram-v2
 
 | Endpoint | สิทธิ์ | ผล |
 |---|---|---|
-| `POST /repairs/{id}/parts` + `Idempotency-Key` | `stock.out.create` + operate คลังที่เบิก + มองเห็นคลังของงานซ่อม | STOCK_OUT (`repair_id`, ผู้เบิก = ช่างที่รับผิดชอบหรือผู้บันทึก, `purpose` = "อะไหล่ซ่อม REP-…") สินค้าแบบนับจำนวนเท่านั้น, Lot FIFO หรือเลือก; งานต้อง RECEIVED / DIAGNOSING / UNDER_REPAIR / WAITING_PARTS (`REPAIR_INVALID_STATUS`) |
-| `POST /repairs/{id}/parts/return` + `Idempotency-Key` | `stock.return.create` + operate | RETURN อ้างรายการเบิกของงานนี้ (`referenceItemId`), สภาพ GOOD, กลับ Lot เดิม; ได้ทุกสถานะ (คืนหลังปิดงานได้) |
+| `POST /repairs/{id}/parts` + `Idempotency-Key` | `stock.out.create` หรือ `repair.parts.issue` (ช่างที่ได้รับมอบหมาย, เบิกในชื่อตนเอง; ไม่ใช่ช่างของงาน → 403 `NOT_ASSIGNED_TECHNICIAN`) + operate คลังที่เบิก + มองเห็นคลังของงานซ่อม | STOCK_OUT (`repair_id`, ผู้เบิก = ช่างที่รับผิดชอบหรือผู้บันทึก, `purpose` = "อะไหล่ซ่อม REP-…") สินค้าแบบนับจำนวนเท่านั้น, Lot FIFO หรือเลือก; งานต้อง RECEIVED / DIAGNOSING / UNDER_REPAIR / WAITING_PARTS (`REPAIR_INVALID_STATUS`) |
+| `POST /repairs/{id}/parts/return` + `Idempotency-Key` | `stock.return.create` หรือ `repair.parts.issue` (เฉพาะอะไหล่ที่เบิกในชื่อตน, else 403 `NOT_PARTS_HOLDER`) + operate | RETURN อ้างรายการเบิกของงานนี้ (`referenceItemId`), สภาพ GOOD, กลับ Lot เดิม; ได้ทุกสถานะ (คืนหลังปิดงานได้) |
 | `GET /repairs/{id}` | อ่านงานซ่อม | `parts[]` (เบิก / คืน / ใช้จริง ต่อบรรทัดและ Lot; เอกสารที่ยกเลิก = ใช้ 0), `partDocuments[]`, `actions.issueParts / returnParts` |
 
 บันทึกการซ่อม (`POST /repairs/{id}/logs`) ไม่รับ `parts` อีกต่อไป (400 `VALIDATION_ERROR` field `parts`); อะไหล่ในบันทึกเดิมยังแสดงเป็น "บันทึกเดิม ไม่ตัดสต็อก"

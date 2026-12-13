@@ -50,6 +50,8 @@ export const PERMISSIONS = [
   'repair.manage',
   'repair.assign',
   'repair.close',
+  /** Issue / return spare parts for repairs assigned to me (warehouse operate access still required). */
+  'repair.parts.issue',
   'dashboard.read',
   'report.read',
   'report.export',
@@ -111,6 +113,7 @@ export const ROLE_PERMISSIONS: Readonly<Record<RoleCode, readonly Permission[]>>
     'repair.read',
     'repair.manage',
     'repair.close',
+    'repair.parts.issue',
     'dashboard.read',
   ],
   EMPLOYEE: ['master.read', 'product.read', 'inventory.read', 'stock.out.self', 'asset.read.own', 'repair.request'],

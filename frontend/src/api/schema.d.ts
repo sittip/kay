@@ -1643,7 +1643,7 @@ export interface paths {
         put?: never;
         /**
          * Issue spare parts (business rule 12): posts a STOCK_OUT linked to the repair (lot FIFO or chosen lot)
-         * @description Quantity-tracked products only, issued to the assigned technician (else the caller). Stock is cut in the same transaction; it can never go negative. The request must be RECEIVED, DIAGNOSING, UNDER_REPAIR or WAITING_PARTS.
+         * @description Quantity-tracked products only, issued to the assigned technician (else the caller). With repair.parts.issue (no stock.out.create) only the assigned technician may issue. Stock is cut in the same transaction; it can never go negative. The request must be RECEIVED, DIAGNOSING, UNDER_REPAIR or WAITING_PARTS.
          */
         post: operations["RepairsController_issueParts"];
         delete?: never;
@@ -1663,7 +1663,7 @@ export interface paths {
         put?: never;
         /**
          * Return unused spare parts: posts a RETURN of lines issued for this repair (condition GOOD)
-         * @description Lines reference the issued STOCK_OUT items (referenceItemId); one technician per document. Allowed in any status.
+         * @description Lines reference the issued STOCK_OUT items (referenceItemId); one technician per document. Allowed in any status. With repair.parts.issue (no stock.return.create) technicians return only parts issued to themselves.
          */
         post: operations["RepairsController_returnParts"];
         delete?: never;
@@ -2298,7 +2298,7 @@ export interface components {
             locale: "th" | "en";
             role: components["schemas"]["RoleRefDto"];
             department: components["schemas"]["DepartmentRefDto"] | null;
-            permissions: ("user.read" | "user.manage" | "role.manage" | "settings.manage" | "audit.read" | "master.read" | "master.manage" | "product.read" | "product.manage" | "product.import" | "warehouse.read" | "warehouse.manage" | "location.manage" | "inventory.read" | "stock.in.create" | "stock.out.create" | "stock.out.self" | "stock.transfer.create" | "stock.return.create" | "stock.adjust.create" | "stock.reverse" | "stock.count.manage" | "stock.count.post" | "asset.read" | "asset.read.own" | "asset.manage" | "asset.issue" | "asset.dispose" | "asset.override" | "repair.request" | "repair.read" | "repair.manage" | "repair.assign" | "repair.close" | "dashboard.read" | "report.read" | "report.export")[];
+            permissions: ("user.read" | "user.manage" | "role.manage" | "settings.manage" | "audit.read" | "master.read" | "master.manage" | "product.read" | "product.manage" | "product.import" | "warehouse.read" | "warehouse.manage" | "location.manage" | "inventory.read" | "stock.in.create" | "stock.out.create" | "stock.out.self" | "stock.transfer.create" | "stock.return.create" | "stock.adjust.create" | "stock.reverse" | "stock.count.manage" | "stock.count.post" | "asset.read" | "asset.read.own" | "asset.manage" | "asset.issue" | "asset.dispose" | "asset.override" | "repair.request" | "repair.read" | "repair.manage" | "repair.assign" | "repair.close" | "repair.parts.issue" | "dashboard.read" | "report.read" | "report.export")[];
             /** @enum {string} */
             warehouseScope: "ALL" | "VIEW_ALL" | "ASSIGNED";
             warehouses: components["schemas"]["MyWarehouseDto"][];
@@ -2485,7 +2485,7 @@ export interface components {
             name: string;
             nameTh: string | null;
             description: string | null;
-            permissions: ("user.read" | "user.manage" | "role.manage" | "settings.manage" | "audit.read" | "master.read" | "master.manage" | "product.read" | "product.manage" | "product.import" | "warehouse.read" | "warehouse.manage" | "location.manage" | "inventory.read" | "stock.in.create" | "stock.out.create" | "stock.out.self" | "stock.transfer.create" | "stock.return.create" | "stock.adjust.create" | "stock.reverse" | "stock.count.manage" | "stock.count.post" | "asset.read" | "asset.read.own" | "asset.manage" | "asset.issue" | "asset.dispose" | "asset.override" | "repair.request" | "repair.read" | "repair.manage" | "repair.assign" | "repair.close" | "dashboard.read" | "report.read" | "report.export")[];
+            permissions: ("user.read" | "user.manage" | "role.manage" | "settings.manage" | "audit.read" | "master.read" | "master.manage" | "product.read" | "product.manage" | "product.import" | "warehouse.read" | "warehouse.manage" | "location.manage" | "inventory.read" | "stock.in.create" | "stock.out.create" | "stock.out.self" | "stock.transfer.create" | "stock.return.create" | "stock.adjust.create" | "stock.reverse" | "stock.count.manage" | "stock.count.post" | "asset.read" | "asset.read.own" | "asset.manage" | "asset.issue" | "asset.dispose" | "asset.override" | "repair.request" | "repair.read" | "repair.manage" | "repair.assign" | "repair.close" | "repair.parts.issue" | "dashboard.read" | "report.read" | "report.export")[];
             isSystem: boolean;
             /** @description Number of users (active and inactive) with this role */
             userCount: number;
@@ -2500,7 +2500,7 @@ export interface components {
         };
         PermissionInfoDto: {
             /** @enum {string} */
-            code: "user.read" | "user.manage" | "role.manage" | "settings.manage" | "audit.read" | "master.read" | "master.manage" | "product.read" | "product.manage" | "product.import" | "warehouse.read" | "warehouse.manage" | "location.manage" | "inventory.read" | "stock.in.create" | "stock.out.create" | "stock.out.self" | "stock.transfer.create" | "stock.return.create" | "stock.adjust.create" | "stock.reverse" | "stock.count.manage" | "stock.count.post" | "asset.read" | "asset.read.own" | "asset.manage" | "asset.issue" | "asset.dispose" | "asset.override" | "repair.request" | "repair.read" | "repair.manage" | "repair.assign" | "repair.close" | "dashboard.read" | "report.read" | "report.export";
+            code: "user.read" | "user.manage" | "role.manage" | "settings.manage" | "audit.read" | "master.read" | "master.manage" | "product.read" | "product.manage" | "product.import" | "warehouse.read" | "warehouse.manage" | "location.manage" | "inventory.read" | "stock.in.create" | "stock.out.create" | "stock.out.self" | "stock.transfer.create" | "stock.return.create" | "stock.adjust.create" | "stock.reverse" | "stock.count.manage" | "stock.count.post" | "asset.read" | "asset.read.own" | "asset.manage" | "asset.issue" | "asset.dispose" | "asset.override" | "repair.request" | "repair.read" | "repair.manage" | "repair.assign" | "repair.close" | "repair.parts.issue" | "dashboard.read" | "report.read" | "report.export";
             /**
              * @description Grouping for the permission editor
              * @example stock
@@ -2518,7 +2518,7 @@ export interface components {
             description?: string | null;
             /** @enum {string} */
             warehouseScope: "ALL" | "VIEW_ALL" | "ASSIGNED";
-            permissions: ("user.read" | "user.manage" | "role.manage" | "settings.manage" | "audit.read" | "master.read" | "master.manage" | "product.read" | "product.manage" | "product.import" | "warehouse.read" | "warehouse.manage" | "location.manage" | "inventory.read" | "stock.in.create" | "stock.out.create" | "stock.out.self" | "stock.transfer.create" | "stock.return.create" | "stock.adjust.create" | "stock.reverse" | "stock.count.manage" | "stock.count.post" | "asset.read" | "asset.read.own" | "asset.manage" | "asset.issue" | "asset.dispose" | "asset.override" | "repair.request" | "repair.read" | "repair.manage" | "repair.assign" | "repair.close" | "dashboard.read" | "report.read" | "report.export")[];
+            permissions: ("user.read" | "user.manage" | "role.manage" | "settings.manage" | "audit.read" | "master.read" | "master.manage" | "product.read" | "product.manage" | "product.import" | "warehouse.read" | "warehouse.manage" | "location.manage" | "inventory.read" | "stock.in.create" | "stock.out.create" | "stock.out.self" | "stock.transfer.create" | "stock.return.create" | "stock.adjust.create" | "stock.reverse" | "stock.count.manage" | "stock.count.post" | "asset.read" | "asset.read.own" | "asset.manage" | "asset.issue" | "asset.dispose" | "asset.override" | "repair.request" | "repair.read" | "repair.manage" | "repair.assign" | "repair.close" | "repair.parts.issue" | "dashboard.read" | "report.read" | "report.export")[];
         };
         UpdateRoleDto: {
             /** @description Locked for system roles */
@@ -2526,7 +2526,7 @@ export interface components {
             nameTh?: string | null;
             description?: string | null;
             /** @description Replaces the whole permission set. Locked for SUPER_ADMIN. */
-            permissions?: ("user.read" | "user.manage" | "role.manage" | "settings.manage" | "audit.read" | "master.read" | "master.manage" | "product.read" | "product.manage" | "product.import" | "warehouse.read" | "warehouse.manage" | "location.manage" | "inventory.read" | "stock.in.create" | "stock.out.create" | "stock.out.self" | "stock.transfer.create" | "stock.return.create" | "stock.adjust.create" | "stock.reverse" | "stock.count.manage" | "stock.count.post" | "asset.read" | "asset.read.own" | "asset.manage" | "asset.issue" | "asset.dispose" | "asset.override" | "repair.request" | "repair.read" | "repair.manage" | "repair.assign" | "repair.close" | "dashboard.read" | "report.read" | "report.export")[];
+            permissions?: ("user.read" | "user.manage" | "role.manage" | "settings.manage" | "audit.read" | "master.read" | "master.manage" | "product.read" | "product.manage" | "product.import" | "warehouse.read" | "warehouse.manage" | "location.manage" | "inventory.read" | "stock.in.create" | "stock.out.create" | "stock.out.self" | "stock.transfer.create" | "stock.return.create" | "stock.adjust.create" | "stock.reverse" | "stock.count.manage" | "stock.count.post" | "asset.read" | "asset.read.own" | "asset.manage" | "asset.issue" | "asset.dispose" | "asset.override" | "repair.request" | "repair.read" | "repair.manage" | "repair.assign" | "repair.close" | "repair.parts.issue" | "dashboard.read" | "report.read" | "report.export")[];
             /**
              * @description Custom roles only
              * @enum {string}
@@ -4126,6 +4126,16 @@ export interface components {
             /** @description Book quantity when the line was counted (null when hidden / not counted) */
             bookQty: string | null;
             countedQty: string | null;
+            /**
+             * @description Asset lines: the condition recorded by the counter (null: unchanged / not an asset)
+             * @enum {string|null}
+             */
+            countedCondition: "NEW" | "GOOD" | "FAIR" | "DAMAGED" | "BROKEN" | null;
+            /**
+             * @description Asset lines: the condition in the register now
+             * @enum {string|null}
+             */
+            assetCondition: "NEW" | "GOOD" | "FAIR" | "DAMAGED" | "BROKEN" | null;
             /** @description countedQty - bookQty (null when hidden / not counted) */
             varianceQty: string | null;
             /** @description Found during the count, not in the snapshot */
@@ -4143,6 +4153,11 @@ export interface components {
              * @example 12
              */
             countedQty: string | null;
+            /**
+             * @description Asset lines counted 1 (found): the condition seen; applied when the count is posted. Omitted / null: condition unchanged
+             * @enum {string|null}
+             */
+            condition?: "NEW" | "GOOD" | "FAIR" | "DAMAGED" | "BROKEN" | null;
             remarks?: string | null;
         };
         UpdateCountItemsDto: {
@@ -4170,6 +4185,11 @@ export interface components {
              * @enum {string}
              */
             mode: "ADD" | "SET";
+            /**
+             * @description Assets only: the condition seen (applied when the count is posted); omitted: unchanged
+             * @enum {string}
+             */
+            condition?: "NEW" | "GOOD" | "FAIR" | "DAMAGED" | "BROKEN";
         };
         PostStockCountResultDto: {
             count: components["schemas"]["StockCountDetailDto"];
@@ -4178,6 +4198,8 @@ export interface components {
             transactionNo: string | null;
             /** @description Lines adjusted */
             adjustedLines: number;
+            /** @description Assets whose condition was changed to the one recorded in the count */
+            conditionChanges: number;
             /** @description Lines not adjusted because the stock / asset changed after it was counted (ASSET_MOVED, CLAMPED_TO_ZERO) */
             notes: {
                 itemId?: string;
@@ -4963,6 +4985,11 @@ export interface components {
              * @example 1
              */
             usedQuantity: string;
+            /**
+             * Format: uuid
+             * @description Requester of the parts document (the person holding the parts)
+             */
+            issuedToId: string | null;
         };
         PartDocumentDto: {
             /** Format: uuid */

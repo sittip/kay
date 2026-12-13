@@ -21,6 +21,7 @@ import {
   type StockCountDetail,
   type StockCountItem,
 } from '@/api/movements';
+import { ASSET_CONDITIONS, type AssetCondition } from '@/api/assets';
 import { useWarehouseSlots } from '@/api/stock';
 import { QrScannerDialog } from '@/components/qr/QrScanner';
 import { Badge } from '@/components/ui/badge';
@@ -38,7 +39,7 @@ import { formatQty } from '@/lib/number';
 import { parseScan } from '@/lib/qr';
 import { cn } from '@/lib/utils';
 import { CountStatusBadge } from './StockCountsPage';
-import { changedCounts, countDraftErrors, countScanAction, inCountScope, varianceTone, type CountDrafts } from './movement-form';
+import { canRecordCondition, changedCounts, countDraftErrors, countScanAction, inCountScope, varianceTone, type ConditionDrafts, type CountDrafts } from './movement-form';
 
 const PAGE_SIZE = 50;
 
@@ -173,17 +174,65 @@ function ScanPanel({ count }: { count: StockCountDetail }) {
 
 // ------------------------------------------------------------------------------------------------ lines
 
+/**
+ * Asset lines: the condition seen by the counter (applied when the count is posted; damaged / broken moves the
+ * asset to DAMAGED, a usable one back to IN_STOCK). Only for an asset counted as found (1).
+ */
+function ConditionCell({
+  item,
+  editable,
+  enabled,
+  draft,
+  onChange,
+}: {
+  item: StockCountItem;
+  editable: boolean;
+  enabled: boolean;
+  draft: AssetCondition | '' | undefined;
+  onChange: (value: AssetCondition | '') => void;
+}) {
+  const { t } = useI18n();
+  if (!item.assetId) return <span className="text-xs text-muted-foreground">—</span>;
+  const register = item.assetCondition ? t(`condition.${item.assetCondition}`) : '—';
+  if (!editable) {
+    return (
+      <span className="text-xs">
+        {item.countedCondition ? t(`condition.${item.countedCondition}`) : t('count.conditionAsRegister', { condition: register })}
+      </span>
+    );
+  }
+  const value = enabled ? (draft ?? item.countedCondition ?? '') : '';
+  return (
+    <Select
+      aria-label={t('count.conditionOf', { code: item.assetCode ?? item.sku })}
+      className={cn('h-8 text-xs', draft !== undefined && 'bg-amber-50')}
+      value={value}
+      disabled={!enabled}
+      title={enabled ? undefined : t('count.conditionNeedsFound')}
+      onChange={(e) => onChange(e.target.value as AssetCondition | '')}
+    >
+      <option value="">{t('count.conditionAsRegister', { condition: register })}</option>
+      {ASSET_CONDITIONS.map((c) => (
+        <option key={c} value={c}>
+          {t(`condition.${c}`)}
+        </option>
+      ))}
+    </Select>
+  );
+}
+
 function CountLines({ count }: { count: StockCountDetail }) {
   const { t, pick, locale } = useI18n();
   const [search, setSearch] = useState('');
   const [query, setQuery] = useState<CountItemsParams>({ page: 1, pageSize: PAGE_SIZE });
   const [drafts, setDrafts] = useState<CountDrafts>({});
+  const [conditions, setConditions] = useState<ConditionDrafts>({});
   const items = useStockCountItems(count.id, query, count.status !== 'DRAFT');
   const record = useRecordCounts(count.id);
   const onError = useActionError();
   const rows = items.data?.data ?? [];
   const errors = countDraftErrors(drafts, rows);
-  const changes = changedCounts(drafts, rows);
+  const changes = changedCounts(drafts, rows, conditions);
   const editable = count.actions.count;
   const showBook = count.actions.seeBook;
 
@@ -197,6 +246,7 @@ function CountLines({ count }: { count: StockCountDetail }) {
     try {
       await record.mutateAsync(changes);
       setDrafts({});
+      setConditions({});
       toast.success(t('count.saved', { count: changes.length }));
     } catch (err) {
       onError(err);
@@ -249,6 +299,7 @@ function CountLines({ count }: { count: StockCountDetail }) {
               {showBook && <TableHead className="text-right">{t('count.snapshotQty')}</TableHead>}
               {showBook && <TableHead className="text-right">{t('count.bookQty')}</TableHead>}
               <TableHead className="w-36 text-right">{t('count.countedQty')}</TableHead>
+              <TableHead className="w-40">{t('count.condition')}</TableHead>
               {showBook && <TableHead className="text-right">{t('count.variance')}</TableHead>}
               <TableHead>{t('count.countedBy')}</TableHead>
             </TableRow>
@@ -256,14 +307,14 @@ function CountLines({ count }: { count: StockCountDetail }) {
           <TableBody>
             {items.isPending && (
               <TableRow>
-                <TableCell colSpan={8} className="text-sm text-muted-foreground">
+                <TableCell colSpan={9} className="text-sm text-muted-foreground">
                   {t('common.loading')}
                 </TableCell>
               </TableRow>
             )}
             {!items.isPending && rows.length === 0 && (
               <TableRow>
-                <TableCell colSpan={8} className="text-sm text-muted-foreground">
+                <TableCell colSpan={9} className="text-sm text-muted-foreground">
                   {t('count.noLines')}
                 </TableCell>
               </TableRow>
@@ -307,6 +358,15 @@ function CountLines({ count }: { count: StockCountDetail }) {
                     ) : (
                       <span className="tabular-nums">{formatQty(i.countedQty, locale)}</span>
                     )}
+                  </TableCell>
+                  <TableCell>
+                    <ConditionCell
+                      item={i}
+                      editable={editable}
+                      enabled={canRecordCondition(drafts, i)}
+                      draft={conditions[i.id]}
+                      onChange={(value) => setConditions((c) => ({ ...c, [i.id]: value }))}
+                    />
                   </TableCell>
                   {showBook && (
                     <TableCell className={cn('text-right tabular-nums', tone === 'short' && 'text-destructive', tone === 'over' && 'text-success')}>
@@ -397,6 +457,7 @@ function PostResult({ result }: { result: PostCountResult }) {
           t('count.postedNoVariance')
         )}
       </p>
+      {result.conditionChanges > 0 && <p data-testid="count-condition-changes">{t('count.postedConditions', { count: result.conditionChanges })}</p>}
       {result.notes.length > 0 && (
         <ul className="mt-2 list-disc pl-5 text-xs">
           {result.notes.map((n, i) => (
