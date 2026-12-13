@@ -1,8 +1,11 @@
-# IAMS — Enterprise Inventory & Asset Management System
+# ASSET HUB — Enterprise Asset, Inventory & Repair Management System
 
-ระบบบริหารจัดการวัสดุ อุปกรณ์ IT อะไหล่ เครื่องมือ และทรัพย์สินของบริษัท แบบหลายคลัง หลายสาขา
-รองรับสินค้า 5 ประเภท (IT Equipment, Spare Parts, Office Supplies, Consumables, Tools & Equipment)
-และการติดตาม 2 แบบ (QUANTITY / SERIALIZED)
+ระบบบริหารจัดการวัสดุ อุปกรณ์ IT อะไหล่ เครื่องมือ ครุภัณฑ์ และงานซ่อมของบริษัท แบบหลายคลัง หลายสาขา
+รองรับสินค้า 7 ประเภท (IT Equipment, Electronic Equipment, Spare Parts, Office Supplies, Consumables,
+Tools & Equipment, General Asset) และการติดตาม 2 แบบ (QUANTITY / SERIALIZED)
+
+> ต่อยอดจาก IAMS 2.0.0 — เอกสาร Phase 1/2 ของ ASSET HUB อยู่ที่ [`docs/asset-hub/`](docs/asset-hub/README.md)
+> (ชื่อ package `@iams/*` และฐานข้อมูล `iams*` ยังคงเดิม)
 
 **Stack**: React + TypeScript · Tailwind + shadcn/ui · NestJS 11 · PostgreSQL 16 · Supabase Auth/Storage · Docker · Swagger
 
@@ -20,6 +23,7 @@
 | 8. Transfer / Return / Adjustment / Count | ✅ โอนย้าย, รับคืน, ปรับปรุงยอด, ตรวจนับ (blind count), กลับรายการ |
 | 9. Dashboard & Reports | ✅ KPI + กราฟจาก ledger, ส่งออก Excel/PDF (ฟอนต์ไทย), งานส่งออกเบื้องหลัง; V3-D: KPI คลัง/ครุภัณฑ์/งานซ่อม, Repair Dashboard, 27 รายงานเรียงคอลัมน์ได้ |
 | 10. Testing & Deployment | ✅ hardening + security review (OWASP), Docker image non-root, CI/CD + release gate, k6 load test, backup/restore drill, runbook, คู่มือผู้ใช้ — **UAT: รอผู้ใช้งานลงนาม** ([แผน UAT](docs/11-uat-plan.md)) |
+| ASSET HUB Phase 1–2 | ✅ เอกสาร requirement/architecture/ERD/permission ([docs/asset-hub](docs/asset-hub/README.md)); permission catalogue + custom role, สินค้าเปิดแจ้งซ่อม (`repair_enabled`), Audit Log, ตั้งค่าระบบ, ห้ามลบประวัติงานซ่อม/การมอบหมาย/ปรับยอด — Lot, สถานะตาม spec และ Phase 3–8 ยังไม่ทำ ([roadmap](docs/asset-hub/06-roadmap.md)) |
 | V3 (2.0.0) | ✅ ตัดข้อมูลการเงิน, 7 บทบาท + Sidebar 6 เมนู, งานแจ้งซ่อม + แจ้งเตือน, เลขเอกสารรายปี, Dashboard + 27 รายงาน, hardening (V3-E) — ดู [CHANGELOG](CHANGELOG.md) และ [change spec](docs/12-v3-change-spec.md) |
 
 ## โครงสร้าง Repository
@@ -182,10 +186,12 @@ npm run dev                   # http://localhost:5173 (proxy /api → :3000)
 | `npm run api:types` | สร้าง `src/api/schema.d.ts` จาก `../backend/openapi.json` |
 | `npm test` | Vitest (components, i18n, API client, guards) |
 | `E2E_DATABASE_URL=postgres://…/iams_e2e npm run e2e` | Playwright: build+start API จริง, **reset ฐานข้อมูล `iams_e2e*`**, เปิด web, จำลอง Supabase Auth |
+| `PW_CHROMIUM_PATH=/path/to/chromium …npm run e2e` | (ทางเลือก) ใช้ Chromium ที่ติดตั้งไว้แล้ว เมื่อ revision ไม่ตรงกับ Playwright |
 
 ### ข้อมูลตัวอย่าง (seed)
 
-- 7 roles พร้อม permissions (V3), 6 แผนก, 10 หน่วยนับ, 19 หมวดหมู่ (5 กลุ่มหลัก), 5 suppliers
+- 7 roles พร้อม permissions (ตาราง `permissions` / `role_permissions`), 6 แผนก, 10 หน่วยนับ, 19 หมวดหมู่ (5 กลุ่มหลัก), 5 suppliers
+- สินค้า SERIALIZED กลุ่ม IT Equipment ถูกเปิดแจ้งซ่อม (`repair_enabled`) อัตโนมัติ
 - 3 คลัง (WH-BKK-HQ, WH-BKK-IT, WH-CNX) · 138 locations (96 slots) พร้อม QR payload `LOC:<คลัง>:<รหัส>`
 - 30 สินค้า (QUANTITY + SERIALIZED ทุกกลุ่ม), 31 assets, ยอดรับเข้า 7 ใบ + เบิก 3 ใบ (มี asset ถูกจ่าย 3 ชิ้น)
 - ผู้ใช้ทดสอบทุก role: `admin@example.com`, `inventory.admin@example.com`, `staff.bkk@example.com`, `staff.cnx@example.com`, `asset.officer@example.com`, `technician@example.com`, `viewer@example.com`, พนักงาน 5 คน

@@ -1,6 +1,7 @@
 // File: backend/src/common/authz/permissions.ts
 // Single source of truth for permission codes and the default permissions of the 7 system roles (V3).
-// Inserted into roles.permissions by the bootstrap (system data); enforced by PermissionsGuard.
+// Inserted into permissions / role_permissions by the bootstrap (system data; migration 0022);
+// enforced by PermissionsGuard.
 // Adding a permission to an existing role later requires a data migration (see 0012_*),
 // because administrators may have customised role permissions via PATCH /roles/:id.
 // Warehouse-scoped actions additionally require user_warehouse_access flags:

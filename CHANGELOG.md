@@ -5,6 +5,20 @@
 ## [Unreleased]
 
 ### Added
+- **ASSET HUB Phase 1** เอกสาร `docs/asset-hub/`: traceability ของ Business Rules 20 ข้อ (จุดบังคับใช้ + test), architecture/ADR, ERD, permission matrix (ตรวจกับ code แล้ว), API/workflow, roadmap + Lot design dry run
+- **ASSET HUB Phase 2**
+  - migration `0022`: ตาราง `permissions` + `role_permissions` แทน `roles.permissions` (jsonb), `roles.warehouse_scope`; `POST /roles`, `DELETE /roles/:id` (custom role; system role ล็อก), audit `ROLE.*`
+  - migration `0023`: `products.repair_enabled` (เฉพาะ SERIALIZED + IT/Electronic) + trigger ห้ามแจ้งซ่อมสินค้าที่ไม่เปิด (`REPAIR_NOT_ENABLED`); item type `ELECTRONIC_EQUIPMENT`, `GENERAL_ASSET`
+  - migration `0024`: ห้าม DELETE / TRUNCATE `repair_requests`, `repair_logs`, `repair_log_parts`, `repair_status_history`, `asset_assignments`, `stock_adjustments`, `stock_counts` (`HISTORY_IMMUTABLE`)
+  - `GET /audit-logs` (+ `/facets`), `GET /settings`, `PATCH /settings/:key` (ตรวจค่าราย key, If-Match, audit `SETTING.UPDATE`)
+  - หน้าจอ: จัดการบทบาท (สร้าง/ลบ), บันทึกการใช้งาน (Audit Log), ตั้งค่าระบบ, ช่อง "เปิดใช้งานแจ้งซ่อม" ในสินค้า; เปลี่ยนชื่อแสดงผลเป็น ASSET HUB
+  - E2E `asset-hub.spec.ts`; `PW_CHROMIUM_PATH` สำหรับ Chromium ที่ติดตั้งไว้แล้ว
+
+### Changed
+- **Breaking (DB)**: คอลัมน์ `roles.permissions` ถูกลบ (ย้ายข้อมูลอัตโนมัติใน `0022`; Down migration คืนค่าได้)
+
+### Fixed
+- หน้าตั้งค่าระบบ: ข้อความ error ค้างอยู่หลังผู้ใช้แก้ค่าแล้ว (พบจาก E2E)
 - Deploy บน Vercel + Supabase ได้ (`docs/13-deploy-vercel.md`): `backend/vercel.json` + `api/index.js` (NestJS เป็น Serverless Function ผ่าน `src/serverless.ts`), `scripts/vercel-build.mjs` รัน migration + bootstrap เฉพาะ production deploy, `frontend/vercel.json` (SPA + security headers)
 - `DATABASE_SSL_CA` (เชื่อถือ CA ของ Supabase โดยยังตรวจใบรับรอง), `DATABASE_STATEMENT_TIMEOUT_MS=0` สำหรับ transaction pooler; ตัด `sslmode` ออกจาก URL เมื่อเปิด `DATABASE_SSL`
 - Export แบบ async บน serverless ใช้ `waitUntil` และเริ่มงานที่ค้าง QUEUED ใหม่เมื่อผู้ใช้เปิดดูสถานะ

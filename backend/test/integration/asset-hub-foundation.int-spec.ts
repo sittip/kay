@@ -347,4 +347,39 @@ describe('ASSET HUB foundation (RBAC catalogue, repair-enabled master data)', ()
         .then(status(201));
     });
   });
+
+  describe('history cannot be deleted (business rule 18)', () => {
+    const HISTORY = ['repair_requests', 'repair_logs', 'repair_log_parts', 'repair_status_history', 'asset_assignments', 'stock_adjustments', 'stock_counts'];
+
+    it('refuses TRUNCATE of every history table', async () => {
+      for (const table of HISTORY) {
+        await expect(service.query(`TRUNCATE ${table} CASCADE`)).rejects.toMatchObject({ code: '23001', hint: 'HISTORY_IMMUTABLE' });
+      }
+    });
+
+    it('refuses deleting existing repair, status and assignment rows, and changes nothing', async () => {
+      // Rows created by the seed (issued assets) and by the repair test above.
+      for (const table of ['repair_requests', 'repair_status_history', 'asset_assignments']) {
+        const before = Number((await one<{ n: string }>(`SELECT count(*) AS n FROM ${table}`)).n);
+        expect(before).toBeGreaterThan(0);
+        await expect(service.query(`DELETE FROM ${table}`)).rejects.toMatchObject({ code: '23001', hint: 'HISTORY_IMMUTABLE' });
+        expect(Number((await one<{ n: string }>(`SELECT count(*) AS n FROM ${table}`)).n)).toBe(before);
+      }
+    });
+  });
+
+  describe('asset identity (business rule 3)', () => {
+    it('refuses a duplicate asset code, whatever its letter case', async () => {
+      const existing = await one<{ asset_code: string; product_id: string; warehouse_id: string; location_id: string }>(
+        `SELECT asset_code, product_id, warehouse_id, location_id FROM assets WHERE location_id IS NOT NULL LIMIT 1`,
+      );
+      await expect(
+        service.query(
+          `INSERT INTO assets(asset_code, product_id, serial_number, qr_code, warehouse_id, location_id)
+           VALUES (lower($1), $2, $3, $4, $5, $6)`,
+          [existing.asset_code, existing.product_id, `SN-${randomUUID()}`, `AST:${randomUUID()}`, existing.warehouse_id, existing.location_id],
+        ),
+      ).rejects.toMatchObject({ code: '23505', constraint: 'assets_asset_code_key' });
+    });
+  });
 });

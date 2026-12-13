@@ -2060,4 +2060,42 @@ CREATE TRIGGER trg_repair_request_product_enabled
   BEFORE INSERT OR UPDATE OF asset_id ON repair_requests
   FOR EACH ROW EXECUTE FUNCTION fn_repair_request_product_enabled();
 
+-- =============================================================================
+-- 21. ASSET HUB: HISTORY CANNOT BE DELETED (migration 0024)
+-- =============================================================================
+CREATE FUNCTION fn_history_no_delete() RETURNS trigger
+LANGUAGE plpgsql AS $$
+BEGIN
+  RAISE EXCEPTION '% is history and cannot be deleted; cancel, reverse or adjust instead', TG_TABLE_NAME
+    USING ERRCODE = 'restrict_violation', HINT = 'HISTORY_IMMUTABLE';
+END $$;
+CREATE TRIGGER trg_repair_requests_no_delete BEFORE DELETE ON repair_requests
+  FOR EACH ROW EXECUTE FUNCTION fn_history_no_delete();
+CREATE TRIGGER trg_repair_requests_no_truncate BEFORE TRUNCATE ON repair_requests
+  FOR EACH STATEMENT EXECUTE FUNCTION fn_history_no_delete();
+CREATE TRIGGER trg_repair_logs_no_delete BEFORE DELETE ON repair_logs
+  FOR EACH ROW EXECUTE FUNCTION fn_history_no_delete();
+CREATE TRIGGER trg_repair_logs_no_truncate BEFORE TRUNCATE ON repair_logs
+  FOR EACH STATEMENT EXECUTE FUNCTION fn_history_no_delete();
+CREATE TRIGGER trg_repair_log_parts_no_delete BEFORE DELETE ON repair_log_parts
+  FOR EACH ROW EXECUTE FUNCTION fn_history_no_delete();
+CREATE TRIGGER trg_repair_log_parts_no_truncate BEFORE TRUNCATE ON repair_log_parts
+  FOR EACH STATEMENT EXECUTE FUNCTION fn_history_no_delete();
+CREATE TRIGGER trg_repair_status_history_no_delete BEFORE DELETE ON repair_status_history
+  FOR EACH ROW EXECUTE FUNCTION fn_history_no_delete();
+CREATE TRIGGER trg_repair_status_history_no_truncate BEFORE TRUNCATE ON repair_status_history
+  FOR EACH STATEMENT EXECUTE FUNCTION fn_history_no_delete();
+CREATE TRIGGER trg_asset_assignments_no_delete BEFORE DELETE ON asset_assignments
+  FOR EACH ROW EXECUTE FUNCTION fn_history_no_delete();
+CREATE TRIGGER trg_asset_assignments_no_truncate BEFORE TRUNCATE ON asset_assignments
+  FOR EACH STATEMENT EXECUTE FUNCTION fn_history_no_delete();
+CREATE TRIGGER trg_stock_adjustments_no_delete BEFORE DELETE ON stock_adjustments
+  FOR EACH ROW EXECUTE FUNCTION fn_history_no_delete();
+CREATE TRIGGER trg_stock_adjustments_no_truncate BEFORE TRUNCATE ON stock_adjustments
+  FOR EACH STATEMENT EXECUTE FUNCTION fn_history_no_delete();
+CREATE TRIGGER trg_stock_counts_no_delete BEFORE DELETE ON stock_counts
+  FOR EACH ROW EXECUTE FUNCTION fn_history_no_delete();
+CREATE TRIGGER trg_stock_counts_no_truncate BEFORE TRUNCATE ON stock_counts
+  FOR EACH STATEMENT EXECUTE FUNCTION fn_history_no_delete();
+
 COMMIT;

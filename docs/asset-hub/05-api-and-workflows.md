@@ -1,0 +1,83 @@
+# 05 — API Structure และ Workflow
+
+## 1. หลักการของ API
+
+- Base path `/api/v1`, JSON, OpenAPI ที่ `/api/docs` (ไฟล์ `backend/openapi.json` สร้างจาก code: `npm run openapi:export`)
+- Frontend ใช้ type ที่ generate จาก OpenAPI (`frontend/src/api/schema.d.ts`) จึงไม่หลุดจาก API จริง
+- Auth: `Authorization: Bearer <Supabase JWT>`; สิทธิ์ตรวจด้วย `@RequirePermissions` + warehouse scope
+- เอกสารสต็อกทุกประเภทต้องส่ง `Idempotency-Key` (กันกดซ้ำ, กฎข้อ 20); การแก้ไข master data ใช้ `If-Match` (ETag) กันเขียนทับกัน
+- Error รูปแบบเดียว: `{ code, message (TH/EN), details[], requestId }`; error จาก constraint / trigger ของ DB ถูกแปลงเป็น code เดียวกับที่ API ใช้ (`pg-error.mapper.ts`)
+- รายการทั้งหมดมี pagination (`page`, `pageSize`), sort และ search
+
+## 2. Endpoint ตาม module (118 paths, จาก openapi.json ปัจจุบัน)
+
+| Module | Endpoint หลัก |
+|---|---|
+| auth | `GET/PATCH /auth/me`, `GET /auth/me/warehouses` |
+| users | `GET/POST /users`, `GET/PATCH /users/{id}`, `GET/PUT /users/{id}/warehouse-access`, `POST /users/{id}/invite` |
+| roles **(Phase 2)** | `GET/POST /roles`, `GET /roles/permissions`, `GET/PATCH/DELETE /roles/{id}` |
+| system **(Phase 2)** | `GET /audit-logs`, `GET /audit-logs/facets`, `GET /settings`, `PATCH /settings/{key}` |
+| master data | `/departments`, `/units`, `/categories` (+ `/tree`), `/suppliers`: list / create / get / update / `PATCH …/status` |
+| products | CRUD + `/lookup`, `/export`, `/import` (+ template), `/{id}/stock`, `/{id}/movements`, รูปภาพ (signed upload) |
+| warehouses / locations | CRUD คลัง, `/warehouses/{id}/locations` (+ `/tree`, `/bulk`), `/locations/{id}` (+ `/contents`, `/status`, `/lookup`) |
+| stock | `POST /stock-in`, `POST /stock-out`, `POST /transfers`, `POST /returns` (+ `/returnable`), `POST /adjustments`, `/stock-counts` (สร้าง → เริ่ม → scan/นับ → complete → post), `GET /stock-transactions` (+ `/{id}/reverse`, ไฟล์แนบ) |
+| inventory | `GET /inventory/balances`, `/availability`, `/ledger` |
+| assets | `GET /assets` (+ `/stats`, `/lookup` QR/serial), `GET/PATCH /assets/{id}`, `/history`, `/assignments`, `/repairs`, `POST /{id}/retire`, `POST /{id}/dispose` |
+| repairs | `GET/POST /repairs`, `/stats`, `/technicians`, `POST /{id}/receive · assign · start · wait-parts · complete · close · cancel · logs`, ไฟล์แนบ |
+| dashboard / reports | `/dashboard/*` (10 ชุดข้อมูล), `/reports` (preview, export Excel/PDF, background jobs) |
+| notifications / health | `/notifications` (+ read), `/health`, `/health/live` |
+
+ไม่มี endpoint DELETE สำหรับเอกสารหรือประวัติใดๆ (การลบที่มี: role ที่ไม่มีผู้ใช้, ไฟล์แนบ, รูปสินค้า)
+
+## 3. Workflow หลัก
+
+### 3.1 เบิกจ่าย (ไม่มีขั้นอนุมัติ)
+
+```mermaid
+sequenceDiagram
+  actor U as ผู้เบิก / เจ้าหน้าที่คลัง
+  participant API
+  participant SE as Stock engine
+  participant DB as PostgreSQL
+  U->>API: POST /stock-out (Idempotency-Key)
+  API->>API: สิทธิ์ stock.out.* + can_operate ของคลัง
+  API->>SE: post(document)
+  SE->>DB: BEGIN, lock balance rows (FOR UPDATE)
+  SE->>DB: INSERT transaction + items (DRAFT)
+  SE->>DB: INSERT stock_ledger OUT ต่อบรรทัด
+  DB-->>DB: trigger fn_ledger_apply: ลดยอด, ถ้าติดลบ → INSUFFICIENT_STOCK
+  SE->>DB: Serialized: assets → ASSIGNED + asset_assignments + asset_history
+  SE->>DB: status = POSTED, audit_logs, COMMIT
+  API-->>U: 201 + เลขที่เอกสาร (ส่งซ้ำ key เดิม → ได้ผลเดิม)
+```
+
+ผิดพลาด → `POST /stock-transactions/{id}/reverse` (เอกสาร REVERSAL ทิศตรงข้าม ครั้งเดียว ต้องมีเหตุผล) ไม่ลบเอกสารเดิม
+
+### 3.2 แจ้งซ่อม (เฉพาะสินค้าที่เปิด Repair)
+
+ตรงกับ `REPAIR_ACTIONS` ใน `backend/src/modules/repairs/repair-rules.ts`
+
+```mermaid
+stateDiagram-v2
+  [*] --> REPAIR_REQUESTED: POST /repairs (product.repair_enabled เท่านั้น)
+  REPAIR_REQUESTED --> RECEIVED: receive
+  RECEIVED --> UNDER_REPAIR: start (asset → UNDER_REPAIR)
+  UNDER_REPAIR --> WAITING_PARTS: wait-parts
+  WAITING_PARTS --> UNDER_REPAIR: start
+  UNDER_REPAIR --> COMPLETED: complete (outcome REPAIRED / NOT_REPAIRED)
+  WAITING_PARTS --> COMPLETED: complete
+  COMPLETED --> CLOSED: close (คืนอุปกรณ์ให้ผู้ถือ หรือเข้าคลัง)
+  REPAIR_REQUESTED --> CANCELLED: cancel (ต้องมีเหตุผล)
+  RECEIVED --> CANCELLED: cancel
+  UNDER_REPAIR --> CANCELLED: cancel
+  WAITING_PARTS --> CANCELLED: cancel
+```
+
+แผน Phase 5 ให้ตรง spec: เพิ่ม `DIAGNOSING`, เปลี่ยนชื่อเป็น New / In Progress, แยก `UNREPAIRABLE` เป็นสถานะ และตัดสต็อกอะไหล่จริงตาม Lot
+
+### 3.3 จัดการ Role (Phase 2)
+
+1. Super Admin สร้าง role (`POST /roles`): รหัส `A-Z0-9_`, ชื่อ, warehouse scope; เริ่มต้นไม่มีสิทธิ์
+2. ติ๊กสิทธิ์ (`PATCH /roles/{id}` + `If-Match`): diff เฉพาะที่เปลี่ยน, บันทึก audit `ROLE.UPDATE` ก่อน/หลัง
+3. กำหนดผู้ใช้เข้า role (`PATCH /users/{id}`), มีผลทันทีใน request ถัดไป
+4. ลบได้เมื่อไม่มีผู้ใช้ (`ROLE_IN_USE` ถ้ายังมี); system role ลบไม่ได้ (`SYSTEM_ROLE_LOCKED`)

@@ -31,6 +31,7 @@ const EXPECTED_MIGRATIONS = [
   '0021_repair_management',
   '0022_rbac_catalogue',
   '0023_repair_enabled_products',
+  '0024_history_no_delete',
 ];
 const EXPECTED_TABLES = [
   'asset_assignments', 'asset_history', 'assets', 'attachments', 'audit_logs', 'categories',
