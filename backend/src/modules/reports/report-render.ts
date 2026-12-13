@@ -1,5 +1,6 @@
 // File: backend/src/modules/reports/report-render.ts
 // Turns report rows into files.
+//   * csv: header row + data rows only (UTF-8 BOM, RFC 4180, formula-injection guard) for import elsewhere.
 //   * xlsx: header block (company, title, filters, generated at/by), then the table and a totals row.
 //     Numbers stay numbers so the sheet can be summed; codes are Text cells (keep leading zeros).
 //   * pdf: A4 (landscape for wide reports) with the Sarabun font (SIL OFL, assets/fonts) so Thai renders
@@ -142,6 +143,31 @@ export function renderXlsx(input: RenderInput): Buffer {
       textColumns: input.columns.flatMap((c, i) => (c.type === 'code' ? [i] : [])),
     },
   ]);
+}
+
+// ---------------------------------------------------------------------------------------------- CSV
+
+/** Cells starting with these are run as formulas by spreadsheet apps (CSV injection). */
+const FORMULA_START = /^[=+\-@\t\r]/;
+
+/** One CSV field (RFC 4180): quoted when it holds a comma, quote or line break; text that a spreadsheet would run as a formula gets a leading apostrophe. */
+export function csvField(type: ColumnType, value: unknown): string {
+  const cell = xlsxCell(type, value);
+  if (cell === null) return '';
+  let text = String(cell);
+  // Numbers stay numbers (a negative quantity is a number, not a formula).
+  if (typeof cell !== 'number' && FORMULA_START.test(text)) text = `'${text}`;
+  return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+}
+
+/**
+ * CSV for data exchange: one header row (localised column names) then one row per record, no title block or
+ * totals row, so the file can be imported as is. UTF-8 with a BOM (Excel opens Thai correctly), CRLF lines.
+ */
+export function renderCsv(input: RenderInput): Buffer {
+  const lines = [input.columns.map((c) => csvField('text', header(c, input.locale))).join(',')];
+  for (const row of input.rows) lines.push(input.columns.map((c) => csvField(c.type, row[c.key])).join(','));
+  return Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), Buffer.from(lines.join('\r\n') + '\r\n', 'utf8')]);
 }
 
 // ---------------------------------------------------------------------------------------------- PDF

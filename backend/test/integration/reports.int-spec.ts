@@ -363,7 +363,8 @@ describe('HTTP: dashboard & reports', () => {
 
     it('lets a viewer read but not export', async () => {
       const catalogue = (await get('reports', VIEWER).then(status(200))).body;
-      expect(catalogue.reports).toHaveLength(27);
+      expect(catalogue.reports).toHaveLength(31); // every report except audit-logs (no audit.read)
+      expect(catalogue.reports.some((r: { key: string }) => r.key === 'audit-logs')).toBe(false);
       expect(catalogue.limits).toEqual({ syncRows: SYNC_ROWS, pdfRows: PDF_ROWS, xlsxRows: 200000 });
       expect((await get('reports/stock-balance/export?format=xlsx', VIEWER)).status).toBe(403);
       expect((await http().post('/api/v1/reports/jobs').set(await as(VIEWER)).send({ reportKey: 'stock-balance', format: 'xlsx' })).status).toBe(403);

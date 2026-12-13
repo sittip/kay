@@ -17,3 +17,4 @@ export function fileNameFrom(contentDisposition: string | null, fallback: string
   const match = contentDisposition && /filename="([^"]+)"/.exec(contentDisposition);
   return match ? match[1] : fallback;
 }
+

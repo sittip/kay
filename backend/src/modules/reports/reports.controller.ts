@@ -28,7 +28,10 @@ import {
   AssetStatusCountDto,
   CreateReportJobDto,
   DistributionQueryDto,
+  AssetBreakdownDto,
+  AssetBreakdownQueryDto,
   DashboardQueryDto,
+  DashboardLotBalanceDto,
   DashboardSummaryDto,
   ExportQueryDto,
   LimitQueryDto,
@@ -138,6 +141,20 @@ export class DashboardController {
   @ApiOkResponse({ type: RepairDashboardDto })
   repairs(@CurrentUser() user: AuthUser, @Query() q: RepairDashboardQueryDto, @AcceptLanguage() lang?: string): Promise<RepairDashboardDto> {
     return this.dashboard.repairs(user, q.months, q.limit, localeOf(user, lang), q.warehouseId);
+  }
+
+  @Get('lot-balances')
+  @ApiOperation({ summary: 'Balance by lot: lots with stock in scope, largest quantity first' })
+  @ApiOkResponse({ type: DashboardLotBalanceDto, isArray: true })
+  lotBalances(@CurrentUser() user: AuthUser, @Query() q: LimitQueryDto, @AcceptLanguage() lang?: string): Promise<DashboardLotBalanceDto[]> {
+    return this.dashboard.lotBalances(user, q.limit, localeOf(user, lang), q.warehouseId);
+  }
+
+  @Get('asset-breakdown')
+  @ApiOperation({ summary: 'Asset counts (not retired / disposed) per product category or per holder department' })
+  @ApiOkResponse({ type: AssetBreakdownDto, isArray: true })
+  assetBreakdown(@CurrentUser() user: AuthUser, @Query() q: AssetBreakdownQueryDto, @AcceptLanguage() lang?: string): Promise<AssetBreakdownDto[]> {
+    return this.dashboard.assetBreakdown(user, q.by, q.limit, localeOf(user, lang), q.warehouseId);
   }
 
   @Get('warranty-expiring')

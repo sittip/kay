@@ -26,7 +26,7 @@ import type { Locale } from '@/i18n/messages';
 import { formatQty } from '@/lib/number';
 import { cn } from '@/lib/utils';
 import { WarehouseSelect } from '@/pages/stock/StockComponents';
-import { KpiPanels, RecentAssetsCard, RecentRepairsCard, RecentStockCard, RepairSection, StockDistributionCard } from './DashboardSections';
+import { AssetBreakdownCard, KpiPanels, LotBalanceCard, RecentAssetsCard, RecentRepairsCard, RecentStockCard, RepairSection, StockDistributionCard } from './DashboardSections';
 import { MyWarehouses } from './MyWarehouses';
 
 const INTL: Record<Locale, string> = { th: 'th-TH', en: 'en-US' };
@@ -418,6 +418,10 @@ export function DashboardPage() {
           <StockDistributionCard warehouseId={warehouseId} />
           <AssetStatus warehouseId={warehouseId} />
           <LowStockCard warehouseId={warehouseId} />
+        </div>
+        <div className="grid gap-4 xl:grid-cols-2">
+          <LotBalanceCard warehouseId={warehouseId} />
+          <AssetBreakdownCard warehouseId={warehouseId} />
         </div>
         <RepairSection warehouseId={warehouseId} />
         <div className="grid gap-4 xl:grid-cols-3">

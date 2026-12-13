@@ -10363,6 +10363,143 @@
         ]
       }
     },
+    "/api/v1/dashboard/lot-balances": {
+      "get": {
+        "operationId": "DashboardController_lotBalances",
+        "parameters": [
+          {
+            "name": "warehouseId",
+            "required": false,
+            "in": "query",
+            "description": "One warehouse (must be in your scope); omit for every warehouse you can view",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 50,
+              "default": 10,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/DashboardLotBalanceDto"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN / WAREHOUSE_ACCESS_DENIED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Balance by lot: lots with stock in scope, largest quantity first",
+        "tags": [
+          "Dashboard"
+        ]
+      }
+    },
+    "/api/v1/dashboard/asset-breakdown": {
+      "get": {
+        "operationId": "DashboardController_assetBreakdown",
+        "parameters": [
+          {
+            "name": "warehouseId",
+            "required": false,
+            "in": "query",
+            "description": "One warehouse (must be in your scope); omit for every warehouse you can view",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 50,
+              "default": 10,
+              "type": "number"
+            }
+          },
+          {
+            "name": "by",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": "CATEGORY",
+              "type": "string",
+              "enum": [
+                "CATEGORY",
+                "DEPARTMENT"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AssetBreakdownDto"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN / WAREHOUSE_ACCESS_DENIED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Asset counts (not retired / disposed) per product category or per holder department",
+        "tags": [
+          "Dashboard"
+        ]
+      }
+    },
     "/api/v1/dashboard/warranty-expiring": {
       "get": {
         "operationId": "DashboardController_warranty",
@@ -10693,6 +10830,7 @@
                 "stock-transfers",
                 "stock-adjustments",
                 "stock-counts",
+                "stock-by-lot",
                 "low-stock",
                 "warehouses",
                 "slots",
@@ -10703,6 +10841,8 @@
                 "asset-returns",
                 "asset-locations",
                 "asset-disposals",
+                "assets-by-department",
+                "warranty-expiring",
                 "repair-requests",
                 "repair-status",
                 "repair-history",
@@ -10710,7 +10850,9 @@
                 "repair-by-department",
                 "frequent-repairs",
                 "repair-duration",
-                "overdue-repairs"
+                "overdue-repairs",
+                "repair-parts",
+                "audit-logs"
               ],
               "type": "string"
             }
@@ -10728,6 +10870,16 @@
             "name": "productId",
             "required": false,
             "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "lotId",
+            "required": false,
+            "in": "query",
+            "description": "Lot (stock-by-lot, stock-movement, stock-in, stock-out, assets, warranty-expiring, repair-parts)",
             "schema": {
               "format": "uuid",
               "type": "string"
@@ -11102,6 +11254,7 @@
                 "stock-transfers",
                 "stock-adjustments",
                 "stock-counts",
+                "stock-by-lot",
                 "low-stock",
                 "warehouses",
                 "slots",
@@ -11112,6 +11265,8 @@
                 "asset-returns",
                 "asset-locations",
                 "asset-disposals",
+                "assets-by-department",
+                "warranty-expiring",
                 "repair-requests",
                 "repair-status",
                 "repair-history",
@@ -11119,7 +11274,9 @@
                 "repair-by-department",
                 "frequent-repairs",
                 "repair-duration",
-                "overdue-repairs"
+                "overdue-repairs",
+                "repair-parts",
+                "audit-logs"
               ],
               "type": "string"
             }
@@ -11137,6 +11294,16 @@
             "name": "productId",
             "required": false,
             "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "lotId",
+            "required": false,
+            "in": "query",
+            "description": "Lot (stock-by-lot, stock-movement, stock-in, stock-out, assets, warranty-expiring, repair-parts)",
             "schema": {
               "format": "uuid",
               "type": "string"
@@ -11435,6 +11602,7 @@
               "type": "string",
               "enum": [
                 "xlsx",
+                "csv",
                 "pdf"
               ]
             }
@@ -21048,6 +21216,10 @@
           "warrantyExpiring": {
             "type": "number"
           },
+          "lotsInStock": {
+            "type": "number",
+            "description": "Lots with a quantity > 0 in scope"
+          },
           "asOf": {
             "type": "string"
           }
@@ -21076,6 +21248,7 @@
           "monthStockOutQty",
           "repairs",
           "warrantyExpiring",
+          "lotsInStock",
           "asOf"
         ]
       },
@@ -21492,6 +21665,81 @@
           "overdue"
         ]
       },
+      "RepairCategoryDto": {
+        "type": "object",
+        "properties": {
+          "categoryId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "code": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "requests": {
+            "type": "number",
+            "description": "Repair requests (not cancelled) reported in the period"
+          },
+          "repairedAssets": {
+            "type": "number",
+            "description": "Distinct assets with such a request"
+          },
+          "assets": {
+            "type": "number",
+            "description": "Assets of the category in scope (not voided)"
+          },
+          "failureRate": {
+            "type": "string",
+            "nullable": true,
+            "description": "repairedAssets / assets × 100, one decimal"
+          }
+        },
+        "required": [
+          "categoryId",
+          "code",
+          "name",
+          "requests",
+          "repairedAssets",
+          "assets",
+          "failureRate"
+        ]
+      },
+      "RepairPartUsageDto": {
+        "type": "object",
+        "properties": {
+          "productId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "sku": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "unit": {
+            "type": "string"
+          },
+          "quantity": {
+            "type": "string",
+            "description": "Used = issued − returned on posted spare-part issues in the period"
+          },
+          "repairs": {
+            "type": "number",
+            "description": "Repair requests that used the part"
+          }
+        },
+        "required": [
+          "productId",
+          "sku",
+          "name",
+          "unit",
+          "quantity",
+          "repairs"
+        ]
+      },
       "RepairDashboardDto": {
         "type": "object",
         "properties": {
@@ -21527,6 +21775,20 @@
             "items": {
               "$ref": "#/components/schemas/RecentRepairDto"
             }
+          },
+          "byCategory": {
+            "description": "Per equipment category with failure rate, most requests first",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RepairCategoryDto"
+            }
+          },
+          "topParts": {
+            "description": "Most-used spare parts",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RepairPartUsageDto"
+            }
           }
         },
         "required": [
@@ -21535,7 +21797,107 @@
           "byMonth",
           "byProblemType",
           "topAssets",
-          "recent"
+          "recent",
+          "byCategory",
+          "topParts"
+        ]
+      },
+      "DashboardLotBalanceDto": {
+        "type": "object",
+        "properties": {
+          "lotId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "lotNo": {
+            "type": "string"
+          },
+          "productId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "sku": {
+            "type": "string"
+          },
+          "productName": {
+            "type": "string"
+          },
+          "unit": {
+            "type": "string"
+          },
+          "warehouseCode": {
+            "type": "string"
+          },
+          "quantity": {
+            "type": "string",
+            "description": "On-hand quantity of the lot (all slots in scope)"
+          },
+          "receivedAt": {
+            "type": "string"
+          },
+          "warrantyEnd": {
+            "type": "string",
+            "nullable": true,
+            "format": "date"
+          }
+        },
+        "required": [
+          "lotId",
+          "lotNo",
+          "productId",
+          "sku",
+          "productName",
+          "unit",
+          "warehouseCode",
+          "quantity",
+          "receivedAt",
+          "warrantyEnd"
+        ]
+      },
+      "AssetBreakdownDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid",
+            "description": "Null: assets without a holder department"
+          },
+          "code": {
+            "type": "string",
+            "nullable": true
+          },
+          "name": {
+            "type": "string",
+            "nullable": true
+          },
+          "total": {
+            "type": "number",
+            "description": "Assets not retired / disposed"
+          },
+          "inStock": {
+            "type": "number"
+          },
+          "assigned": {
+            "type": "number"
+          },
+          "inRepair": {
+            "type": "number",
+            "description": "REPAIR_REQUESTED + UNDER_REPAIR + WAITING_PARTS + REPAIRED"
+          },
+          "damaged": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "name",
+          "total",
+          "inStock",
+          "assigned",
+          "inRepair",
+          "damaged"
         ]
       },
       "WarrantyItemDto": {
@@ -21661,6 +22023,7 @@
               "stock-transfers",
               "stock-adjustments",
               "stock-counts",
+              "stock-by-lot",
               "low-stock",
               "warehouses",
               "slots",
@@ -21671,6 +22034,8 @@
               "asset-returns",
               "asset-locations",
               "asset-disposals",
+              "assets-by-department",
+              "warranty-expiring",
               "repair-requests",
               "repair-status",
               "repair-history",
@@ -21678,7 +22043,9 @@
               "repair-by-department",
               "frequent-repairs",
               "repair-duration",
-              "overdue-repairs"
+              "overdue-repairs",
+              "repair-parts",
+              "audit-logs"
             ]
           },
           "group": {
@@ -21686,7 +22053,8 @@
             "enum": [
               "INVENTORY",
               "ASSET",
-              "REPAIR"
+              "REPAIR",
+              "SYSTEM"
             ]
           },
           "title": {
@@ -21702,6 +22070,7 @@
               "enum": [
                 "warehouseId",
                 "productId",
+                "lotId",
                 "categoryId",
                 "itemType",
                 "supplierId",
@@ -21805,6 +22174,7 @@
               "stock-transfers",
               "stock-adjustments",
               "stock-counts",
+              "stock-by-lot",
               "low-stock",
               "warehouses",
               "slots",
@@ -21815,6 +22185,8 @@
               "asset-returns",
               "asset-locations",
               "asset-disposals",
+              "assets-by-department",
+              "warranty-expiring",
               "repair-requests",
               "repair-status",
               "repair-history",
@@ -21822,7 +22194,9 @@
               "repair-by-department",
               "frequent-repairs",
               "repair-duration",
-              "overdue-repairs"
+              "overdue-repairs",
+              "repair-parts",
+              "audit-logs"
             ]
           },
           "title": {
@@ -21832,6 +22206,7 @@
             "type": "string",
             "enum": [
               "xlsx",
+              "csv",
               "pdf"
             ]
           },
@@ -21911,6 +22286,11 @@
           "productId": {
             "type": "string",
             "format": "uuid"
+          },
+          "lotId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Lot (stock-by-lot, stock-movement, stock-in, stock-out, assets, warranty-expiring, repair-parts)"
           },
           "categoryId": {
             "type": "string",
@@ -22099,6 +22479,7 @@
               "stock-transfers",
               "stock-adjustments",
               "stock-counts",
+              "stock-by-lot",
               "low-stock",
               "warehouses",
               "slots",
@@ -22109,6 +22490,8 @@
               "asset-returns",
               "asset-locations",
               "asset-disposals",
+              "assets-by-department",
+              "warranty-expiring",
               "repair-requests",
               "repair-status",
               "repair-history",
@@ -22116,13 +22499,16 @@
               "repair-by-department",
               "frequent-repairs",
               "repair-duration",
-              "overdue-repairs"
+              "overdue-repairs",
+              "repair-parts",
+              "audit-logs"
             ]
           },
           "format": {
             "type": "string",
             "enum": [
               "xlsx",
+              "csv",
               "pdf"
             ]
           },
@@ -22150,6 +22536,7 @@
               "stock-transfers",
               "stock-adjustments",
               "stock-counts",
+              "stock-by-lot",
               "low-stock",
               "warehouses",
               "slots",
@@ -22160,6 +22547,8 @@
               "asset-returns",
               "asset-locations",
               "asset-disposals",
+              "assets-by-department",
+              "warranty-expiring",
               "repair-requests",
               "repair-status",
               "repair-history",
@@ -22167,7 +22556,9 @@
               "repair-by-department",
               "frequent-repairs",
               "repair-duration",
-              "overdue-repairs"
+              "overdue-repairs",
+              "repair-parts",
+              "audit-logs"
             ]
           },
           "title": {

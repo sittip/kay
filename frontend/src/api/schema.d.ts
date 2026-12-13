@@ -2047,6 +2047,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/dashboard/lot-balances": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Balance by lot: lots with stock in scope, largest quantity first */
+        get: operations["DashboardController_lotBalances"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/dashboard/asset-breakdown": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Asset counts (not retired / disposed) per product category or per holder department */
+        get: operations["DashboardController_assetBreakdown"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/dashboard/warranty-expiring": {
         parameters: {
             query?: never;
@@ -5221,6 +5255,8 @@ export interface components {
             /** @description Null without repair.read */
             repairs: components["schemas"]["RepairKpiDto"] | null;
             warrantyExpiring: number;
+            /** @description Lots with a quantity > 0 in scope */
+            lotsInStock: number;
             asOf: string;
         };
         MonthlyMovementDto: {
@@ -5331,6 +5367,31 @@ export interface components {
             reportedAt: string;
             overdue: boolean;
         };
+        RepairCategoryDto: {
+            /** Format: uuid */
+            categoryId: string;
+            code: string;
+            name: string;
+            /** @description Repair requests (not cancelled) reported in the period */
+            requests: number;
+            /** @description Distinct assets with such a request */
+            repairedAssets: number;
+            /** @description Assets of the category in scope (not voided) */
+            assets: number;
+            /** @description repairedAssets / assets × 100, one decimal */
+            failureRate: string | null;
+        };
+        RepairPartUsageDto: {
+            /** Format: uuid */
+            productId: string;
+            sku: string;
+            name: string;
+            unit: string;
+            /** @description Used = issued − returned on posted spare-part issues in the period */
+            quantity: string;
+            /** @description Repair requests that used the part */
+            repairs: number;
+        };
         RepairDashboardDto: {
             kpis: components["schemas"]["RepairKpiDto"];
             /** @description Average hours from report to completion */
@@ -5340,6 +5401,42 @@ export interface components {
             byProblemType: components["schemas"]["RepairProblemCountDto"][];
             topAssets: components["schemas"]["FrequentRepairDto"][];
             recent: components["schemas"]["RecentRepairDto"][];
+            /** @description Per equipment category with failure rate, most requests first */
+            byCategory: components["schemas"]["RepairCategoryDto"][];
+            /** @description Most-used spare parts */
+            topParts: components["schemas"]["RepairPartUsageDto"][];
+        };
+        DashboardLotBalanceDto: {
+            /** Format: uuid */
+            lotId: string;
+            lotNo: string;
+            /** Format: uuid */
+            productId: string;
+            sku: string;
+            productName: string;
+            unit: string;
+            warehouseCode: string;
+            /** @description On-hand quantity of the lot (all slots in scope) */
+            quantity: string;
+            receivedAt: string;
+            /** Format: date */
+            warrantyEnd: string | null;
+        };
+        AssetBreakdownDto: {
+            /**
+             * Format: uuid
+             * @description Null: assets without a holder department
+             */
+            id: string | null;
+            code: string | null;
+            name: string | null;
+            /** @description Assets not retired / disposed */
+            total: number;
+            inStock: number;
+            assigned: number;
+            /** @description REPAIR_REQUESTED + UNDER_REPAIR + WAITING_PARTS + REPAIRED */
+            inRepair: number;
+            damaged: number;
         };
         WarrantyItemDto: {
             /** Format: uuid */
@@ -5369,12 +5466,12 @@ export interface components {
         };
         ReportInfoDto: {
             /** @enum {string} */
-            key: "stock-balance" | "stock-summary" | "stock-movement" | "stock-in" | "stock-out" | "stock-returns" | "stock-transfers" | "stock-adjustments" | "stock-counts" | "low-stock" | "warehouses" | "slots" | "assets" | "asset-status" | "asset-assignments" | "employee-issues" | "asset-returns" | "asset-locations" | "asset-disposals" | "repair-requests" | "repair-status" | "repair-history" | "repair-by-technician" | "repair-by-department" | "frequent-repairs" | "repair-duration" | "overdue-repairs";
+            key: "stock-balance" | "stock-summary" | "stock-movement" | "stock-in" | "stock-out" | "stock-returns" | "stock-transfers" | "stock-adjustments" | "stock-counts" | "stock-by-lot" | "low-stock" | "warehouses" | "slots" | "assets" | "asset-status" | "asset-assignments" | "employee-issues" | "asset-returns" | "asset-locations" | "asset-disposals" | "assets-by-department" | "warranty-expiring" | "repair-requests" | "repair-status" | "repair-history" | "repair-by-technician" | "repair-by-department" | "frequent-repairs" | "repair-duration" | "overdue-repairs" | "repair-parts" | "audit-logs";
             /** @enum {string} */
-            group: "INVENTORY" | "ASSET" | "REPAIR";
+            group: "INVENTORY" | "ASSET" | "REPAIR" | "SYSTEM";
             title: string;
             description: string;
-            filters: ("warehouseId" | "productId" | "categoryId" | "itemType" | "supplierId" | "employeeId" | "departmentId" | "transactionType" | "assetStatus" | "warrantyState" | "stockStatus" | "slotState" | "groupBy" | "dateFrom" | "dateTo" | "asOfDate" | "search" | "outstandingOnly" | "countStatus" | "repairStatus" | "priority" | "problemType" | "technicianId" | "activeOnly")[];
+            filters: ("warehouseId" | "productId" | "lotId" | "categoryId" | "itemType" | "supplierId" | "employeeId" | "departmentId" | "transactionType" | "assetStatus" | "warrantyState" | "stockStatus" | "slotState" | "groupBy" | "dateFrom" | "dateTo" | "asOfDate" | "search" | "outstandingOnly" | "countStatus" | "repairStatus" | "priority" | "problemType" | "technicianId" | "activeOnly")[];
             /** @description Columns for the default filters (stock-summary and asset-status change with groupBy) */
             columns: components["schemas"]["ReportColumnDto"][];
             canExport: boolean;
@@ -5393,10 +5490,10 @@ export interface components {
             /** Format: uuid */
             id: string;
             /** @enum {string} */
-            reportKey: "stock-balance" | "stock-summary" | "stock-movement" | "stock-in" | "stock-out" | "stock-returns" | "stock-transfers" | "stock-adjustments" | "stock-counts" | "low-stock" | "warehouses" | "slots" | "assets" | "asset-status" | "asset-assignments" | "employee-issues" | "asset-returns" | "asset-locations" | "asset-disposals" | "repair-requests" | "repair-status" | "repair-history" | "repair-by-technician" | "repair-by-department" | "frequent-repairs" | "repair-duration" | "overdue-repairs";
+            reportKey: "stock-balance" | "stock-summary" | "stock-movement" | "stock-in" | "stock-out" | "stock-returns" | "stock-transfers" | "stock-adjustments" | "stock-counts" | "stock-by-lot" | "low-stock" | "warehouses" | "slots" | "assets" | "asset-status" | "asset-assignments" | "employee-issues" | "asset-returns" | "asset-locations" | "asset-disposals" | "assets-by-department" | "warranty-expiring" | "repair-requests" | "repair-status" | "repair-history" | "repair-by-technician" | "repair-by-department" | "frequent-repairs" | "repair-duration" | "overdue-repairs" | "repair-parts" | "audit-logs";
             title: string;
             /** @enum {string} */
-            format: "xlsx" | "pdf";
+            format: "xlsx" | "csv" | "pdf";
             /** @enum {string} */
             status: "QUEUED" | "RUNNING" | "DONE" | "FAILED";
             filters: {
@@ -5417,6 +5514,11 @@ export interface components {
             warehouseId?: string;
             /** Format: uuid */
             productId?: string;
+            /**
+             * Format: uuid
+             * @description Lot (stock-by-lot, stock-movement, stock-in, stock-out, assets, warranty-expiring, repair-parts)
+             */
+            lotId?: string;
             /**
              * Format: uuid
              * @description Includes sub-categories
@@ -5486,14 +5588,14 @@ export interface components {
         };
         CreateReportJobDto: {
             /** @enum {string} */
-            reportKey: "stock-balance" | "stock-summary" | "stock-movement" | "stock-in" | "stock-out" | "stock-returns" | "stock-transfers" | "stock-adjustments" | "stock-counts" | "low-stock" | "warehouses" | "slots" | "assets" | "asset-status" | "asset-assignments" | "employee-issues" | "asset-returns" | "asset-locations" | "asset-disposals" | "repair-requests" | "repair-status" | "repair-history" | "repair-by-technician" | "repair-by-department" | "frequent-repairs" | "repair-duration" | "overdue-repairs";
+            reportKey: "stock-balance" | "stock-summary" | "stock-movement" | "stock-in" | "stock-out" | "stock-returns" | "stock-transfers" | "stock-adjustments" | "stock-counts" | "stock-by-lot" | "low-stock" | "warehouses" | "slots" | "assets" | "asset-status" | "asset-assignments" | "employee-issues" | "asset-returns" | "asset-locations" | "asset-disposals" | "assets-by-department" | "warranty-expiring" | "repair-requests" | "repair-status" | "repair-history" | "repair-by-technician" | "repair-by-department" | "frequent-repairs" | "repair-duration" | "overdue-repairs" | "repair-parts" | "audit-logs";
             /** @enum {string} */
-            format: "xlsx" | "pdf";
+            format: "xlsx" | "csv" | "pdf";
             filters?: components["schemas"]["ReportFiltersDto"];
         };
         ReportResultDto: {
             /** @enum {string} */
-            key: "stock-balance" | "stock-summary" | "stock-movement" | "stock-in" | "stock-out" | "stock-returns" | "stock-transfers" | "stock-adjustments" | "stock-counts" | "low-stock" | "warehouses" | "slots" | "assets" | "asset-status" | "asset-assignments" | "employee-issues" | "asset-returns" | "asset-locations" | "asset-disposals" | "repair-requests" | "repair-status" | "repair-history" | "repair-by-technician" | "repair-by-department" | "frequent-repairs" | "repair-duration" | "overdue-repairs";
+            key: "stock-balance" | "stock-summary" | "stock-movement" | "stock-in" | "stock-out" | "stock-returns" | "stock-transfers" | "stock-adjustments" | "stock-counts" | "stock-by-lot" | "low-stock" | "warehouses" | "slots" | "assets" | "asset-status" | "asset-assignments" | "employee-issues" | "asset-returns" | "asset-locations" | "asset-disposals" | "assets-by-department" | "warranty-expiring" | "repair-requests" | "repair-status" | "repair-history" | "repair-by-technician" | "repair-by-department" | "frequent-repairs" | "repair-duration" | "overdue-repairs" | "repair-parts" | "audit-logs";
             title: string;
             columns: components["schemas"]["ReportColumnDto"][];
             /** @description Rows keyed by column key (decimals as strings) */
@@ -11323,6 +11425,71 @@ export interface operations {
             };
         };
     };
+    DashboardController_lotBalances: {
+        parameters: {
+            query?: {
+                /** @description One warehouse (must be in your scope); omit for every warehouse you can view */
+                warehouseId?: string;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DashboardLotBalanceDto"][];
+                };
+            };
+            /** @description FORBIDDEN / WAREHOUSE_ACCESS_DENIED */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    DashboardController_assetBreakdown: {
+        parameters: {
+            query?: {
+                /** @description One warehouse (must be in your scope); omit for every warehouse you can view */
+                warehouseId?: string;
+                limit?: number;
+                by?: "CATEGORY" | "DEPARTMENT";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssetBreakdownDto"][];
+                };
+            };
+            /** @description FORBIDDEN / WAREHOUSE_ACCESS_DENIED */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
     DashboardController_warranty: {
         parameters: {
             query?: {
@@ -11528,6 +11695,8 @@ export interface operations {
             query?: {
                 warehouseId?: string;
                 productId?: string;
+                /** @description Lot (stock-by-lot, stock-movement, stock-in, stock-out, assets, warranty-expiring, repair-parts) */
+                lotId?: string;
                 /** @description Includes sub-categories */
                 categoryId?: string;
                 itemType?: "IT_EQUIPMENT" | "ELECTRONIC_EQUIPMENT" | "SPARE_PART" | "OFFICE_SUPPLY" | "CONSUMABLE" | "TOOL_EQUIPMENT" | "GENERAL_ASSET";
@@ -11565,7 +11734,7 @@ export interface operations {
             };
             header?: never;
             path: {
-                key: "stock-balance" | "stock-summary" | "stock-movement" | "stock-in" | "stock-out" | "stock-returns" | "stock-transfers" | "stock-adjustments" | "stock-counts" | "low-stock" | "warehouses" | "slots" | "assets" | "asset-status" | "asset-assignments" | "employee-issues" | "asset-returns" | "asset-locations" | "asset-disposals" | "repair-requests" | "repair-status" | "repair-history" | "repair-by-technician" | "repair-by-department" | "frequent-repairs" | "repair-duration" | "overdue-repairs";
+                key: "stock-balance" | "stock-summary" | "stock-movement" | "stock-in" | "stock-out" | "stock-returns" | "stock-transfers" | "stock-adjustments" | "stock-counts" | "stock-by-lot" | "low-stock" | "warehouses" | "slots" | "assets" | "asset-status" | "asset-assignments" | "employee-issues" | "asset-returns" | "asset-locations" | "asset-disposals" | "assets-by-department" | "warranty-expiring" | "repair-requests" | "repair-status" | "repair-history" | "repair-by-technician" | "repair-by-department" | "frequent-repairs" | "repair-duration" | "overdue-repairs" | "repair-parts" | "audit-logs";
             };
             cookie?: never;
         };
@@ -11603,6 +11772,8 @@ export interface operations {
             query: {
                 warehouseId?: string;
                 productId?: string;
+                /** @description Lot (stock-by-lot, stock-movement, stock-in, stock-out, assets, warranty-expiring, repair-parts) */
+                lotId?: string;
                 /** @description Includes sub-categories */
                 categoryId?: string;
                 itemType?: "IT_EQUIPMENT" | "ELECTRONIC_EQUIPMENT" | "SPARE_PART" | "OFFICE_SUPPLY" | "CONSUMABLE" | "TOOL_EQUIPMENT" | "GENERAL_ASSET";
@@ -11635,11 +11806,11 @@ export interface operations {
                 activeOnly?: boolean;
                 /** @description Column key to sort by; prefix "-" for descending. Unknown keys are ignored. */
                 sort?: string;
-                format: "xlsx" | "pdf";
+                format: "xlsx" | "csv" | "pdf";
             };
             header?: never;
             path: {
-                key: "stock-balance" | "stock-summary" | "stock-movement" | "stock-in" | "stock-out" | "stock-returns" | "stock-transfers" | "stock-adjustments" | "stock-counts" | "low-stock" | "warehouses" | "slots" | "assets" | "asset-status" | "asset-assignments" | "employee-issues" | "asset-returns" | "asset-locations" | "asset-disposals" | "repair-requests" | "repair-status" | "repair-history" | "repair-by-technician" | "repair-by-department" | "frequent-repairs" | "repair-duration" | "overdue-repairs";
+                key: "stock-balance" | "stock-summary" | "stock-movement" | "stock-in" | "stock-out" | "stock-returns" | "stock-transfers" | "stock-adjustments" | "stock-counts" | "stock-by-lot" | "low-stock" | "warehouses" | "slots" | "assets" | "asset-status" | "asset-assignments" | "employee-issues" | "asset-returns" | "asset-locations" | "asset-disposals" | "assets-by-department" | "warranty-expiring" | "repair-requests" | "repair-status" | "repair-history" | "repair-by-technician" | "repair-by-department" | "frequent-repairs" | "repair-duration" | "overdue-repairs" | "repair-parts" | "audit-logs";
             };
             cookie?: never;
         };

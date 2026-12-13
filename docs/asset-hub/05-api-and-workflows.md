@@ -25,7 +25,7 @@
 | lots **(Phase 3)** | `GET /lots` (ค้นหา, คลัง, สินค้า, มีของ), `GET /lots/{id}` (ที่อยู่ปัจจุบัน, จำนวนครุภัณฑ์/การเคลื่อนไหว), `PATCH /lots/{id}` (ยี่ห้อ รุ่น สเปก ประกัน หมายเหตุ; If-Match; ต้องมี `stock.in.create` + สิทธิ์ operate คลังที่รับ Lot) |
 | assets | `GET /assets` (+ `lotId`, `/stats`, `/lookup` QR/serial), `GET/PATCH /assets/{id}`, `/history`, `/assignments`, `/repairs`, `POST /{id}/retire`, `POST /{id}/dispose` |
 | repairs | `GET/POST /repairs`, `/stats`, `/technicians`, `POST /{id}/receive · assign · start · wait-parts · complete · close · cancel · logs`, ไฟล์แนบ |
-| dashboard / reports | `/dashboard/*` (10 ชุดข้อมูล), `/reports` (preview, export Excel/PDF, background jobs) |
+| dashboard / reports | `/dashboard/*` (12 ชุดข้อมูล รวม `lot-balances`, `asset-breakdown` ของ Phase 6), `/reports` (32 รายงาน: preview, export Excel/CSV/PDF, background jobs) |
 | notifications / health | `/notifications` (+ read), `/health`, `/health/live` |
 
 ไม่มี endpoint DELETE สำหรับเอกสารหรือประวัติใดๆ (การลบที่มี: role ที่ไม่มีผู้ใช้, ไฟล์แนบ, รูปสินค้า)

@@ -24,6 +24,8 @@ describe('exportRoute', () => {
     expect(exportRoute(10001, 'pdf', limits)).toBe('too-large');
     expect(exportRoute(10001, 'xlsx', limits)).toBe('job');
     expect(exportRoute(200001, 'xlsx', limits)).toBe('too-large');
+    expect(exportRoute(5001, 'csv', limits)).toBe('job'); // CSV shares the Excel row limit
+    expect(exportRoute(200001, 'csv', limits)).toBe('too-large');
   });
 });
 

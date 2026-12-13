@@ -1,11 +1,11 @@
 // File: backend/src/modules/reports/repair-reports.ts
-// Repair reports (V3 §17, 8 reports). They need repair.read besides report.read and are scoped by the
+// Repair reports (V3 §17, 8 reports + ASSET HUB Phase 6: spare parts usage). They need repair.read besides report.read and are scoped by the
 // warehouse of the repaired asset (repair_requests.warehouse_id). Date filters use the reporting time
 // (Bangkok day), except repair-history (status change time) and repair-duration (completion time).
 // Durations are hours, rounded to one decimal; "overdue" = still active and past due_at.
 import { likePattern } from '../../common/pagination/sort';
-import { col, Conditions, dateRange, type ReportContext, type ReportDefinition } from './report-kit';
-import { localName, SqlParams, warehouseCondition } from './report-scope';
+import { col, Conditions, dateRange, ITEM_LOT_JOIN, type ReportContext, type ReportDefinition } from './report-kit';
+import { categorySubtree, localName, SqlParams, warehouseCondition } from './report-scope';
 
 const ACTIVE = `('REPAIR_REQUESTED', 'RECEIVED', 'DIAGNOSING', 'UNDER_REPAIR', 'WAITING_PARTS')`;
 const OVERDUE = `(rr.status IN ${ACTIVE} AND rr.due_at < now())`;
@@ -385,6 +385,77 @@ const overdueRepairs: ReportDefinition = {
   },
 };
 
+/**
+ * Spec report 14 / business rule 12 (Phase 6): spare parts issued for repairs from stock, per issued line and lot,
+ * with what came back and what was used. Scope and date range follow the issue document (posted, Bangkok day);
+ * a reversed issue counts as nothing used.
+ */
+const repairParts: ReportDefinition = {
+  key: 'repair-parts',
+  group: 'REPAIR',
+  requires: 'repair.read',
+  th: 'รายงานการใช้อะไหล่',
+  en: 'Spare parts usage',
+  descriptionTh: 'อะไหล่ที่เบิกจากคลังให้งานซ่อม แยกตามบรรทัดและ Lot: จำนวนเบิก คืน และใช้จริง (ตามวันที่บันทึกเอกสารเบิก)',
+  descriptionEn: 'Spare parts issued from stock for repairs, per line and lot: issued, returned and used (by issue posting date)',
+  filters: ['dateFrom', 'dateTo', 'warehouseId', 'categoryId', 'productId', 'lotId', 'technicianId', 'search'],
+  landscape: true,
+  columns: () => [
+    col('posted_at', 'วันที่เบิก', 'Issued', 'datetime', 12),
+    col('transaction_no', 'เอกสารเบิก', 'Issue no.', 'code', 13),
+    col('repair_no', 'เลขที่งานซ่อม', 'Repair no.', 'code', 13),
+    col('asset_code', 'ครุภัณฑ์', 'Asset', 'code', 12),
+    col('sku', 'รหัสอะไหล่', 'Part SKU', 'code', 11),
+    col('product_name', 'อะไหล่', 'Part', 'text', 18),
+    col('lot_no', 'Lot', 'Lot', 'code', 11),
+    col('technician_name', 'ช่าง/ผู้เบิก', 'Technician', 'text', 13),
+    col('issued', 'เบิก', 'Issued', 'qty', 7, true),
+    col('returned', 'คืน', 'Returned', 'qty', 7, true),
+    col('used', 'ใช้จริง', 'Used', 'qty', 7, true),
+    col('unit', 'หน่วย', 'Unit', 'code', 6),
+  ],
+  build(ctx) {
+    const f = ctx.filters;
+    const params = new SqlParams();
+    const where = new Conditions(params);
+    where.push(`t.transaction_type = 'STOCK_OUT'`);
+    where.push(`t.status IN ('POSTED', 'REVERSED')`);
+    where.push('t.repair_id IS NOT NULL');
+    where.push(warehouseCondition(ctx.scope, 't.warehouse_id', params));
+    dateRange(where, f, 't.posted_at', 'timestamp');
+    where.add(f.productId, (p) => `p.id = ${p}`);
+    where.add(f.categoryId, (p) => `p.category_id IN ${categorySubtree(p)}`);
+    where.add(f.lotId, (p) => `il.lot_id = ${p}`);
+    where.add(f.technicianId, (p) => `t.requester_id = ${p}`);
+    if (f.search?.trim()) {
+      where.add(
+        likePattern(f.search),
+        (p) => `(t.transaction_no ILIKE ${p} OR rr.repair_no ILIKE ${p} OR a.asset_code ILIKE ${p} OR p.sku ILIKE ${p}
+                 OR p.name ILIKE ${p} OR p.name_th ILIKE ${p} OR lt.lot_no ILIKE ${p})`,
+      );
+    }
+    return {
+      sql: `SELECT t.posted_at, t.transaction_no::text AS transaction_no, rr.repair_no::text AS repair_no, a.asset_code::text AS asset_code,
+                   p.sku::text AS sku, ${localName('p', ctx.locale)} AS product_name, lt.lot_no::text AS lot_no,
+                   ${person('tq', ctx)} AS technician_name,
+                   trim_scale(i.quantity)::text AS issued, trim_scale(i.returned_quantity)::text AS returned,
+                   trim_scale(CASE WHEN t.status = 'POSTED' THEN i.quantity - i.returned_quantity ELSE 0 END)::text AS used,
+                   u.code::text AS unit, i.line_no, t.id AS transaction_id
+              FROM stock_transactions t
+              JOIN stock_transaction_items i ON i.transaction_id = t.id
+              JOIN repair_requests rr ON rr.id = t.repair_id
+              JOIN assets a ON a.id = rr.asset_id
+              JOIN products p ON p.id = i.product_id
+              JOIN units u ON u.id = p.unit_id
+              LEFT JOIN users tq ON tq.id = t.requester_id
+              ${ITEM_LOT_JOIN}
+              ${where.sql}`,
+      params: params.values,
+      orderBy: 'r.posted_at, r.transaction_no, r.line_no, r.transaction_id',
+    };
+  },
+};
+
 export const REPAIR_REPORTS = {
   'repair-requests': repairRequests,
   'repair-status': repairStatus,
@@ -394,4 +465,5 @@ export const REPAIR_REPORTS = {
   'frequent-repairs': frequentRepairs,
   'repair-duration': repairDuration,
   'overdue-repairs': overdueRepairs,
+  'repair-parts': repairParts,
 } as const;

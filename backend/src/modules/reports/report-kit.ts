@@ -26,6 +26,7 @@ export const REPORT_KEYS = [
   'stock-transfers',
   'stock-adjustments',
   'stock-counts',
+  'stock-by-lot',
   'low-stock',
   'warehouses',
   'slots',
@@ -37,7 +38,9 @@ export const REPORT_KEYS = [
   'asset-returns',
   'asset-locations',
   'asset-disposals',
-  // Repairs (8)
+  'assets-by-department',
+  'warranty-expiring',
+  // Repairs (9)
   'repair-requests',
   'repair-status',
   'repair-history',
@@ -46,12 +49,16 @@ export const REPORT_KEYS = [
   'frequent-repairs',
   'repair-duration',
   'overdue-repairs',
+  'repair-parts',
+  // System (1)
+  'audit-logs',
 ] as const;
 export type ReportKey = (typeof REPORT_KEYS)[number];
 
 export const FILTER_KEYS = [
   'warehouseId',
   'productId',
+  'lotId',
   'categoryId',
   'itemType',
   'supplierId',
@@ -80,6 +87,8 @@ export type FilterKey = (typeof FILTER_KEYS)[number];
 export interface ReportFilters {
   warehouseId?: string;
   productId?: string;
+  /** Lots (Phase 6): reports whose rows carry a lot. */
+  lotId?: string;
   categoryId?: string;
   itemType?: string;
   supplierId?: string;
@@ -109,7 +118,7 @@ export interface ReportFilters {
 export const GROUP_BYS = ['PRODUCT', 'WAREHOUSE', 'CATEGORY'] as const;
 export type GroupBy = (typeof GROUP_BYS)[number];
 
-export const REPORT_GROUPS = ['INVENTORY', 'ASSET', 'REPAIR'] as const;
+export const REPORT_GROUPS = ['INVENTORY', 'ASSET', 'REPAIR', 'SYSTEM'] as const;
 export type ReportGroup = (typeof REPORT_GROUPS)[number];
 
 export type ColumnType = 'text' | 'code' | 'int' | 'qty' | 'percent' | 'date' | 'datetime';
@@ -178,6 +187,14 @@ export class Conditions {
     return this.list.length ? ` AND ${this.list.join(' AND ')}` : '';
   }
 }
+
+/**
+ * Lot of a document line (alias i = stock_transaction_items): the engine splits lines per lot, so a line
+ * has at most one lot. Adds aliases il (lot_id) and lt (lots).
+ */
+export const ITEM_LOT_JOIN = `LEFT JOIN LATERAL (SELECT lg.lot_id FROM stock_ledger lg
+                                    WHERE lg.transaction_item_id = i.id AND lg.lot_id IS NOT NULL LIMIT 1) il ON true
+         LEFT JOIN lots lt ON lt.id = il.lot_id`;
 
 /** Product filters shared by most reports (alias p = products). */
 export function productConditions(where: Conditions, f: ReportFilters): void {

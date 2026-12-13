@@ -12,6 +12,10 @@ type QueryResultRow = Record<string, unknown>;
 import { ASSET_STATUSES, loadWarrantyAlertDays } from '../assets/asset-rules';
 import type {
   AssetActivityDto,
+  AssetBreakdownDto,
+  DashboardLotBalanceDto,
+  RepairCategoryDto,
+  RepairPartUsageDto,
   AssetStatusCountDto,
   RepairDashboardDto,
   RepairKpiDto,
@@ -76,6 +80,11 @@ export class DashboardService {
                    FROM stock_ledger l WHERE l.posted_at >= ${MONTH_START_SQL}${and(led)}) m`,
           p.values,
         );
+        const lp = new SqlParams();
+        const { rows: lotRows } = await client.query<{ lots: number }>(
+          `SELECT count(DISTINCT lb.lot_id)::int AS lots FROM lot_balances lb WHERE lb.quantity > 0${and(warehouseCondition(scope, 'lb.warehouse_id', lp))}`,
+          lp.values,
+        );
         const lowSql = lowStockQuery({ scope, filters: {}, locale: 'en', alertDays: 0 });
         const { rows: lowRows } = await client.query<{ low: number; out: number }>(
           `SELECT count(*) FILTER (WHERE r.stock_status = 'LOW_STOCK')::int AS low, count(*) FILTER (WHERE r.stock_status = 'OUT_OF_STOCK')::int AS out
@@ -108,6 +117,7 @@ export class DashboardService {
           monthStockOutQty: r.out_qty as string,
           repairs,
           warrantyExpiring: r.expiring as number,
+          lotsInStock: lotRows[0].lots,
           asOf: new Date().toISOString(),
         };
       },
@@ -200,8 +210,43 @@ export class DashboardService {
                        WHERE true${wh}
                        ORDER BY rr.reported_at DESC, rr.repair_no DESC LIMIT ${p.add(limit)}`,
         );
+        // Failure rate per equipment category (the asset's product category): assets with a repair request in the
+        // period over the category's assets in scope.
+        const byCategory = await run<RepairCategoryDto & QueryResultRow>((p, wh) => {
+          const assetScope = and(warehouseCondition(scope, 'a.warehouse_id', p));
+          return `WITH r AS (SELECT pr.category_id, count(*)::int AS requests, count(DISTINCT rr.asset_id)::int AS repaired
+                               FROM repair_requests rr JOIN assets a ON a.id = rr.asset_id JOIN products pr ON pr.id = a.product_id
+                              WHERE rr.status <> 'CANCELLED' AND rr.reported_at >= (${first(p)} AT TIME ZONE ${BKK})${wh}
+                              GROUP BY pr.category_id),
+                       n AS (SELECT pr.category_id, count(*)::int AS assets
+                               FROM assets a JOIN products pr ON pr.id = a.product_id
+                              WHERE a.voided_at IS NULL${assetScope} GROUP BY pr.category_id)
+                  SELECT g.id AS "categoryId", g.code::text AS code, ${localName('g', locale)} AS name, r.requests,
+                         r.repaired AS "repairedAssets", COALESCE(n.assets, 0) AS assets,
+                         CASE WHEN COALESCE(n.assets, 0) > 0 THEN trim_scale(round(r.repaired * 100.0 / n.assets, 1))::text END AS "failureRate"
+                    FROM r JOIN categories g ON g.id = r.category_id LEFT JOIN n ON n.category_id = r.category_id
+                   ORDER BY r.requests DESC, g.code LIMIT ${p.add(limit)}`;
+        });
+        // Most-used spare parts: posted STOCK_OUT documents linked to a repair, net of returns.
+        const topParts = await (async () => {
+          const p = new SqlParams();
+          const tw = and(warehouseCondition(scope, 't.warehouse_id', p));
+          const sql = `SELECT pr.id AS "productId", pr.sku::text AS sku, ${localName('pr', locale)} AS name, u.code::text AS unit,
+                         trim_scale(sum(i.quantity - i.returned_quantity))::text AS quantity, count(DISTINCT t.repair_id)::int AS repairs
+                    FROM stock_transactions t
+                    JOIN stock_transaction_items i ON i.transaction_id = t.id
+                    JOIN products pr ON pr.id = i.product_id JOIN units u ON u.id = pr.unit_id
+                   WHERE t.transaction_type = 'STOCK_OUT' AND t.status = 'POSTED' AND t.repair_id IS NOT NULL
+                     AND t.posted_at >= (${first(p)} AT TIME ZONE ${BKK})${tw}
+                   GROUP BY pr.id, u.code
+                  HAVING sum(i.quantity - i.returned_quantity) > 0
+                   ORDER BY sum(i.quantity - i.returned_quantity) DESC, pr.sku LIMIT ${p.add(limit)}`;
+          return (await client.query<RepairPartUsageDto>(sql, p.values)).rows;
+        })();
         return {
           kpis,
+          byCategory,
+          topParts,
           avgRepairHours: avg?.hours ?? null,
           byMonth,
           byProblemType,
@@ -211,6 +256,55 @@ export class DashboardService {
       },
       { isolationLevel: 'REPEATABLE READ', maxRetries: 1 },
     );
+  }
+
+  /** Balance by lot (spec §9): lots with stock in scope, largest quantity first. */
+  async lotBalances(user: AuthUser, limit: number, locale: Locale, warehouseId?: string): Promise<DashboardLotBalanceDto[]> {
+    const scope = resolveScope(user, warehouseId);
+    const p = new SqlParams();
+    const wh = and(warehouseCondition(scope, 'lb.warehouse_id', p));
+    const { rows } = await this.db.query<Omit<DashboardLotBalanceDto, 'receivedAt'> & { receivedAt: Date }>(
+      `SELECT lt.id AS "lotId", lt.lot_no::text AS "lotNo", pr.id AS "productId", pr.sku::text AS sku, ${localName('pr', locale)} AS "productName",
+              u.code::text AS unit, w.code::text AS "warehouseCode", trim_scale(x.quantity)::text AS quantity,
+              lt.received_at AS "receivedAt", to_char(lt.warranty_end, 'YYYY-MM-DD') AS "warrantyEnd"
+         FROM (SELECT lb.lot_id, sum(lb.quantity) AS quantity FROM lot_balances lb WHERE lb.quantity > 0${wh} GROUP BY lb.lot_id) x
+         JOIN lots lt ON lt.id = x.lot_id JOIN products pr ON pr.id = lt.product_id JOIN units u ON u.id = pr.unit_id
+         JOIN warehouses w ON w.id = lt.warehouse_id
+        ORDER BY x.quantity DESC, lt.received_at, lt.lot_no
+        LIMIT ${p.add(limit)}`,
+      p.values,
+    );
+    return rows.map((r) => ({ ...r, receivedAt: r.receivedAt.toISOString() }));
+  }
+
+  /** Asset counts per product category or per holder department (spec §9 asset analytics). */
+  async assetBreakdown(user: AuthUser, by: 'CATEGORY' | 'DEPARTMENT', limit: number, locale: Locale, warehouseId?: string): Promise<AssetBreakdownDto[]> {
+    const scope = resolveScope(user, warehouseId);
+    const p = new SqlParams();
+    const wh = and(warehouseCondition(scope, 'a.warehouse_id', p));
+    const [key, join] =
+      by === 'CATEGORY'
+        ? ['pr.category_id', 'JOIN products pr ON pr.id = a.product_id']
+        : ['a.current_department_id', ''];
+    const [dimJoin, dimTable] = by === 'CATEGORY' ? ['categories', 'g'] : ['departments', 'g'];
+    const { rows } = await this.db.query<AssetBreakdownDto>(
+      `SELECT g.id, g.code::text AS code, ${localName('g', locale)} AS name, x.total, x.in_stock AS "inStock", x.assigned,
+              x.in_repair AS "inRepair", x.damaged
+         FROM (SELECT ${key} AS key,
+                      count(*)::int AS total,
+                      count(*) FILTER (WHERE a.status = 'IN_STOCK')::int AS in_stock,
+                      count(*) FILTER (WHERE a.status = 'ASSIGNED')::int AS assigned,
+                      count(*) FILTER (WHERE a.status IN ('REPAIR_REQUESTED', 'UNDER_REPAIR', 'WAITING_PARTS', 'REPAIRED'))::int AS in_repair,
+                      count(*) FILTER (WHERE a.status = 'DAMAGED')::int AS damaged
+                 FROM assets a ${join}
+                WHERE a.voided_at IS NULL AND a.status NOT IN ('DISPOSED', 'RETIRED')${wh}
+                GROUP BY 1) x
+         LEFT JOIN ${dimJoin} ${dimTable} ON ${dimTable}.id = x.key
+        ORDER BY x.total DESC, g.code NULLS LAST
+        LIMIT ${p.add(limit)}`,
+      p.values,
+    );
+    return rows;
   }
 
   /** Latest asset events (issue, return, transfer, repair, retirement, ...) of assets in scope. */

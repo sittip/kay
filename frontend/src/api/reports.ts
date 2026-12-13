@@ -22,7 +22,9 @@ export type ReportColumn = Schemas['ReportColumnDto'];
 export type ReportResult = Schemas['ReportResultDto'];
 export type ReportJob = Schemas['ReportJobDto'];
 export type ReportFilters = Partial<Schemas['ReportFiltersDto']>;
-export type ExportFormat = 'xlsx' | 'pdf';
+export type ExportFormat = 'xlsx' | 'csv' | 'pdf';
+export type LotBalanceRow = Schemas['DashboardLotBalanceDto'];
+export type AssetBreakdown = Schemas['AssetBreakdownDto'];
 export type ReportKey = ReportInfo['key'];
 export type ReportQuery = NonNullable<paths['/api/v1/reports/{key}']['get']['parameters']['query']>;
 
@@ -100,6 +102,26 @@ export function useStockDistribution(warehouseId: string, by: 'CATEGORY' | 'WARE
   });
 }
 
+/** Balance by lot (Phase 6): lots with stock, largest first. */
+export function useDashboardLots(warehouseId: string, limit = 8) {
+  const query = { limit, ...(warehouseId ? { warehouseId } : {}) };
+  return useQuery({
+    queryKey: reportKeys.dashboard('lots', query),
+    queryFn: () => unwrap(api.GET('/api/v1/dashboard/lot-balances', { params: { query } })),
+    staleTime: STALE,
+  });
+}
+
+/** Assets per product category or holder department (Phase 6). */
+export function useAssetBreakdown(warehouseId: string, by: 'CATEGORY' | 'DEPARTMENT', limit = 8) {
+  const query = { by, limit, ...(warehouseId ? { warehouseId } : {}) };
+  return useQuery({
+    queryKey: reportKeys.dashboard('asset-breakdown', query),
+    queryFn: () => unwrap(api.GET('/api/v1/dashboard/asset-breakdown', { params: { query } })),
+    staleTime: STALE,
+  });
+}
+
 /** Repair dashboard; only for users with repair.read (enabled). */
 export function useRepairDashboard(warehouseId: string, enabled: boolean, months = 6, limit = 5) {
   const query = { months, limit, ...(warehouseId ? { warehouseId } : {}) };
@@ -144,6 +166,17 @@ export function useReport(key: ReportKey | undefined, query: ReportQuery, enable
     enabled: !!key && enabled,
     placeholderData: keepPreviousData,
   });
+}
+
+/** Every row of a report (pages of 200) for printing; callers cap the row count first. */
+export async function fetchAllReportRows(key: ReportKey, filters: ReportFilters): Promise<ReportResult> {
+  const first = await unwrap(api.GET('/api/v1/reports/{key}', { params: { path: { key }, query: { ...filters, page: 1, pageSize: 200 } } }));
+  const data = [...first.data];
+  for (let page = 2; page <= first.meta.totalPages; page++) {
+    const next = await unwrap(api.GET('/api/v1/reports/{key}', { params: { path: { key }, query: { ...filters, page, pageSize: 200 } } }));
+    data.push(...next.data);
+  }
+  return { ...first, data };
 }
 
 export function useReportJobs(enabled: boolean) {

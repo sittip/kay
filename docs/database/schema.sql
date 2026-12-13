@@ -2546,4 +2546,11 @@ CREATE TRIGGER trg_tx_repair_parts_guard
   FOR EACH ROW WHEN (NEW.repair_id IS NOT NULL)
   EXECUTE FUNCTION fn_tx_repair_parts_guard();
 
+
+-- =====================================================================
+-- 25. ASSET HUB: CSV REPORT EXPORT (migration 0028)
+-- =====================================================================
+ALTER TABLE report_jobs DROP CONSTRAINT chk_report_jobs_format;
+ALTER TABLE report_jobs ADD CONSTRAINT chk_report_jobs_format CHECK (format IN ('xlsx', 'csv', 'pdf'));
+
 COMMIT;

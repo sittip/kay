@@ -1,5 +1,5 @@
 // File: backend/src/modules/reports/reports.service.ts
-// Runs report definitions: paged preview (JSON) and file export (xlsx / pdf). Counting, totals and rows
+// Runs report definitions: paged preview (JSON) and file export (xlsx / csv / pdf). Counting, totals and rows
 // are read in one REPEATABLE READ snapshot so the three always agree.
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
@@ -12,11 +12,12 @@ import { DatabaseService, type TxClient } from '../../database/database.service'
 import { loadWarrantyAlertDays } from '../assets/asset-rules';
 import type { ExportFormat, ReportCatalogueDto, ReportColumnDto, ReportQueryDto, ReportResultDto } from './dto/report.dto';
 import { FILTER_KEYS, isReportKey, REPORTS, REPORT_KEYS, type ReportColumn, type ReportDefinition, type ReportFilters, type ReportKey } from './report-definitions';
-import { renderPdf, renderXlsx, type ReportRow } from './report-render';
+import { renderCsv, renderPdf, renderXlsx, type ReportRow } from './report-render';
 import { resolveScope, type ReportScope } from './report-scope';
 
 export const XLSX_MIME = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 export const PDF_MIME = 'application/pdf';
+export const CSV_MIME = 'text/csv; charset=utf-8';
 
 export interface ReportLimits {
   syncRows: number;
@@ -34,6 +35,7 @@ export interface ReportFile {
 const FILTER_LABELS: Record<string, { th: string; en: string }> = {
   warehouseId: { th: 'คลัง', en: 'Warehouse' },
   productId: { th: 'สินค้า', en: 'Product' },
+  lotId: { th: 'Lot', en: 'Lot' },
   categoryId: { th: 'หมวดหมู่', en: 'Category' },
   itemType: { th: 'ประเภทสินค้า', en: 'Item type' },
   supplierId: { th: 'ผู้จำหน่าย', en: 'Supplier' },
@@ -62,6 +64,7 @@ const FILTER_LABELS: Record<string, { th: string; en: string }> = {
 const ID_LOOKUPS: Record<string, { table: string; code: string; name: (locale: Locale) => string }> = {
   warehouseId: { table: 'warehouses', code: 'code::text', name: (l) => (l === 'th' ? 'COALESCE(name_th, name)' : 'name') },
   productId: { table: 'products', code: 'sku::text', name: (l) => (l === 'th' ? 'COALESCE(name_th, name)' : 'name') },
+  lotId: { table: 'lots', code: 'lot_no::text', name: () => `''` },
   categoryId: { table: 'categories', code: 'code::text', name: (l) => (l === 'th' ? 'COALESCE(name_th, name)' : 'name') },
   supplierId: { table: 'suppliers', code: 'code::text', name: () => 'name' },
   technicianId: { table: 'users', code: `COALESCE(employee_code::text, '')`, name: (l) => (l === 'th' ? 'COALESCE(full_name_th, full_name)' : 'full_name') },
@@ -195,7 +198,7 @@ export class ReportsService {
     });
   }
 
-  /** Format cap of an export. */
+  /** Format cap of an export (CSV shares the spreadsheet cap). */
   maxRows(format: ExportFormat): number {
     return format === 'pdf' ? this.limits.pdfRows : this.limits.xlsxRows;
   }
@@ -242,11 +245,11 @@ export class ReportsService {
       rows: data.rows,
       totals: data.totals,
     };
-    const buffer = format === 'pdf' ? await renderPdf(input) : renderXlsx(input);
+    const buffer = format === 'pdf' ? await renderPdf(input) : format === 'csv' ? renderCsv(input) : renderXlsx(input);
     return {
       buffer,
       fileName: `${def.key}-${bangkokToday()}.${format}`,
-      mimeType: format === 'pdf' ? PDF_MIME : XLSX_MIME,
+      mimeType: format === 'pdf' ? PDF_MIME : format === 'csv' ? CSV_MIME : XLSX_MIME,
       rowCount: data.rows.length,
     };
   }
@@ -254,7 +257,7 @@ export class ReportsService {
   // ------------------------------------------------------------------------------------- internals
 
   private async build(client: TxClient, def: ReportDefinition, scope: ReportScope, filters: ReportFilters, locale: Locale) {
-    const alertDays = def.key === 'assets' ? await loadWarrantyAlertDays(client) : 0;
+    const alertDays = def.key === 'assets' || def.key === 'warranty-expiring' ? await loadWarrantyAlertDays(client) : 0;
     return def.build({ scope, filters, locale, alertDays });
   }
 

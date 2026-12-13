@@ -21,7 +21,7 @@ Tools & Equipment, General Asset) และการติดตาม 2 แบ�
 | 6. Stock In / Out | ✅ StockEngine (ล็อก, idempotency), รับเข้า (+serial → asset), เบิกจ่าย (+มอบ asset), ไฟล์แนบ, ใบพิมพ์, ยอดคงเหลือ/ledger |
 | 7. Asset Management | ✅ ทะเบียนทรัพย์สิน, timeline, ปลดระวาง/จำหน่าย (ADJ), แจ้งเตือนประกัน, ป้าย QR + สแกน; V3-C: งานแจ้งซ่อมเต็มรูปแบบ (REP-YYYY-######, ช่าง, SLA, แจ้งเตือนในระบบ) |
 | 8. Transfer / Return / Adjustment / Count | ✅ โอนย้าย, รับคืน, ปรับปรุงยอด, ตรวจนับ (blind count), กลับรายการ |
-| 9. Dashboard & Reports | ✅ KPI + กราฟจาก ledger, ส่งออก Excel/PDF (ฟอนต์ไทย), งานส่งออกเบื้องหลัง; V3-D: KPI คลัง/ครุภัณฑ์/งานซ่อม, Repair Dashboard, 27 รายงานเรียงคอลัมน์ได้ |
+| 9. Dashboard & Reports | ✅ KPI + กราฟจาก ledger, ส่งออก Excel/CSV/PDF (ฟอนต์ไทย), พิมพ์, งานส่งออกเบื้องหลัง; V3-D: KPI คลัง/ครุภัณฑ์/งานซ่อม, Repair Dashboard; ASSET HUB Phase 6: 32 รายงาน, analytics ตาม Lot/แผนก/อัตราเสีย/อะไหล่ |
 | 10. Testing & Deployment | ✅ hardening + security review (OWASP), Docker image non-root, CI/CD + release gate, k6 load test, backup/restore drill, runbook, คู่มือผู้ใช้ — **UAT: รอผู้ใช้งานลงนาม** ([แผน UAT](docs/11-uat-plan.md)) |
 | ASSET HUB Phase 1–5 | ✅ เอกสาร requirement/architecture/ERD/permission ([docs/asset-hub](docs/asset-hub/README.md)); permission catalogue + custom role, สินค้าเปิดแจ้งซ่อม (`repair_enabled`), Audit Log, ตั้งค่าระบบ, ห้ามลบประวัติงานซ่อม/การมอบหมาย/ปรับยอด; **Lot** (รับเข้าสร้าง Lot, เบิก FIFO หรือเลือก Lot, ประวัติต่อ Lot, ครุภัณฑ์อ้างอิง Lot); **สถานะครุภัณฑ์ตาม spec** (ชื่อแสดงผลตาม spec + สถานะ ชำรุด/`DAMAGED` ที่เบิกไม่ได้); **สถานะงานซ่อมตาม spec** (เพิ่ม กำลังตรวจสอบ/`DIAGNOSING`, ซ่อมไม่ได้/`UNREPAIRABLE`) และ **อะไหล่ซ่อมตัดสต็อกจริง** (เบิกตาม Lot, คืนส่วนที่ไม่ใช้) — Phase 6–8 ยังไม่ทำ ([roadmap](docs/asset-hub/06-roadmap.md)) |
 | V3 (2.0.0) | ✅ ตัดข้อมูลการเงิน, 7 บทบาท + Sidebar 6 เมนู, งานแจ้งซ่อม + แจ้งเตือน, เลขเอกสารรายปี, Dashboard + 27 รายงาน, hardening (V3-E) — ดู [CHANGELOG](CHANGELOG.md) และ [change spec](docs/12-v3-change-spec.md) |
@@ -144,7 +144,7 @@ npm run dev                   # http://localhost:5173 (proxy /api → :3000)
 ### แดชบอร์ดและรายงาน (Phase 9)
 
 - **แดชบอร์ด** (สิทธิ์ `dashboard.read`): KPI จำนวนคงเหลือ, สินค้า, ทรัพย์สิน, ใกล้หมด — ทุกตัวเลขคำนวณจาก Stock Ledger ตามคลังที่ผู้ใช้เห็น (เลือกคลังเดียวได้) + กราฟรับเข้า/เบิกออกรายเดือน (กดดูเป็นตาราง), สินค้าเบิกมาก, สถานะทรัพย์สิน, ประกันใกล้หมด, ความเคลื่อนไหวล่าสุด
-- **รายงาน 27 รายการ** (เมนู **รายงาน**; V3-D): คลังสินค้า 12, ครุภัณฑ์ 7, งานซ่อม 8 (ต้องมี `repair.read`) — คลิกหัวคอลัมน์เพื่อเรียง (`sort`) — ดูตัวอย่างพร้อมแถวรวม แล้วดาวน์โหลด **Excel / PDF** (ฟอนต์ไทย Sarabun ฝังในไฟล์)
+- **รายงาน 32 รายการ** (เมนู **รายงาน**; V3-D + ASSET HUB Phase 6): คลังสินค้า 13, ครุภัณฑ์ 9, งานซ่อม 9 (ต้องมี `repair.read`), ระบบ 1 (Audit Log, ต้องมี `audit.read`) — คลิกหัวคอลัมน์เพื่อเรียง (`sort`) — กรองตาม Lot ได้ — ดูตัวอย่างพร้อมแถวรวม แล้วดาวน์โหลด **Excel / CSV / PDF** (ฟอนต์ไทย Sarabun ฝังในไฟล์) หรือ **พิมพ์** (≤ 1,000 แถว)
 - ไม่เกิน 5,000 แถวดาวน์โหลดทันที; มากกว่านั้นสร้างเป็นงานเบื้องหลัง ดาวน์โหลดได้ที่ "ไฟล์ส่งออกของฉัน" ภายใน 24 ชม. (PDF สูงสุด 10,000 แถว, Excel 200,000 แถว)
 - Viewer ดูรายงานได้แต่ export ไม่ได้ (`report.export`); พนักงานเห็นเฉพาะรายงานการเบิกของตนเอง
 - ตั้งค่าได้ใน `.env`: `REPORT_SYNC_MAX_ROWS`, `REPORT_PDF_MAX_ROWS`, `REPORT_XLSX_MAX_ROWS`, `REPORT_JOB_TTL_HOURS`

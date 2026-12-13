@@ -95,3 +95,63 @@
     transition-duration: 0.01ms !important;
   }
 }
+
+/* Report print view (reports page → Print): hidden on screen; while printing, the only thing on the page. */
+#report-print {
+  display: none;
+}
+@media print {
+  body.printing-report > *:not(#report-print) {
+    display: none !important;
+  }
+  body.printing-report > #report-print {
+    display: block;
+    color: #111827;
+    font-size: 9pt;
+  }
+  #report-print h1 {
+    font-size: 14pt;
+    font-weight: 600;
+    margin-bottom: 2pt;
+  }
+  #report-print .report-print-meta {
+    color: #4b5563;
+    margin-bottom: 2pt;
+  }
+  #report-print table {
+    width: 100%;
+    border-collapse: collapse;
+    margin-top: 6pt;
+  }
+  #report-print th {
+    background: #1e3a5f;
+    color: #fff;
+    text-align: left;
+    font-weight: 600;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  #report-print th,
+  #report-print td {
+    border: 0.5pt solid #d1d5db;
+    padding: 2pt 4pt;
+    vertical-align: top;
+  }
+  #report-print thead {
+    display: table-header-group;
+  }
+  #report-print tr {
+    break-inside: avoid;
+  }
+  #report-print .num {
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+  }
+  #report-print tr.total td {
+    font-weight: 600;
+    border-top: 1.5pt solid #1e3a5f;
+  }
+  @page {
+    margin: 10mm;
+  }
+}

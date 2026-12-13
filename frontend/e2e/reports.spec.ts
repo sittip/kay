@@ -1,6 +1,6 @@
-// Dashboard computed from the ledger (inventory, asset and repair KPIs), the 27 reports in three groups
-// with preview / totals / filters / column sort, direct
-// Excel and PDF downloads, and role differences (viewer reads but cannot export; an employee sees only
+// Dashboard computed from the ledger (inventory, asset and repair KPIs, lots, asset / repair analytics), the
+// 32 reports in four groups with preview / totals / filters (incl. lot) / column sort, direct
+// Excel, CSV and PDF downloads, print, and role differences (viewer reads but cannot export; an employee sees only
 // their own issue history) — against the real API and database.
 import { readFileSync } from 'node:fs';
 import { expect, type Page, test } from '@playwright/test';
@@ -54,10 +54,11 @@ test('dashboard shows KPIs, the monthly chart with a table view, and links into 
 test('reports: preview with totals, filters, and Excel / PDF downloads', async ({ page }) => {
   await login(page, 'admin@example.com');
   await goTo(page, 'รายงาน');
-  await expect(page.getByTestId('report-list').getByRole('button')).toHaveCount(27);
-  await expect(page.getByTestId('report-group-INVENTORY').getByRole('button')).toHaveCount(12);
-  await expect(page.getByTestId('report-group-ASSET').getByRole('button')).toHaveCount(7);
-  await expect(page.getByTestId('report-group-REPAIR').getByRole('button')).toHaveCount(8);
+  await expect(page.getByTestId('report-list').getByRole('button')).toHaveCount(32);
+  await expect(page.getByTestId('report-group-INVENTORY').getByRole('button')).toHaveCount(13);
+  await expect(page.getByTestId('report-group-ASSET').getByRole('button')).toHaveCount(9);
+  await expect(page.getByTestId('report-group-REPAIR').getByRole('button')).toHaveCount(9);
+  await expect(page.getByTestId('report-group-SYSTEM').getByRole('button')).toHaveCount(1);
 
   await page.getByTestId('report-list').getByRole('button', { name: 'รายงานสินค้าคงเหลือ' }).click();
   const table = page.getByTestId('report-table');
@@ -106,16 +107,80 @@ test('reports: preview with totals, filters, and Excel / PDF downloads', async (
   await expect(page.getByTestId('report-table')).toBeVisible();
 });
 
+test('ASSET HUB Phase 6: lot / asset / repair analytics, stock by lot with lot filter, CSV, print and the audit log report', async ({ page }) => {
+  await login(page, 'admin@example.com');
+  // Dashboard analytics: lots in stock, balance by lot, assets per category / department, repairs per category, top parts.
+  await expect(page.getByTestId('kpi-inventory').getByText('Lot ที่มีของ')).toBeVisible();
+  const lots = page.getByTestId('dashboard-lots');
+  await expect(lots.getByRole('heading', { name: 'ยอดคงเหลือตาม Lot' })).toBeVisible();
+  const breakdown = page.getByTestId('dashboard-asset-breakdown');
+  await expect(breakdown.getByRole('heading', { name: 'ทรัพย์สินตามหมวดหมู่' })).toBeVisible();
+  await breakdown.getByRole('tab', { name: 'ตามแผนก' }).click();
+  await expect(breakdown.getByRole('heading', { name: 'ทรัพย์สินตามแผนก' })).toBeVisible();
+  await expect(page.getByTestId('repair-by-category').getByRole('heading', { name: 'งานซ่อมตามประเภทอุปกรณ์' })).toBeVisible();
+  await expect(page.getByTestId('repair-top-parts').getByRole('heading', { name: 'อะไหล่ที่ใช้มากที่สุด' })).toBeVisible();
+
+  // Stock by lot: pick a lot, the preview narrows to it.
+  await page.goto('/reports?r=stock-by-lot');
+  await expect(page.getByRole('heading', { name: 'รายงานสินค้าแยกตาม Lot' })).toBeVisible();
+  const table = page.getByTestId('report-table');
+  await expect(table.locator('thead')).toContainText('Lot');
+  await expect(table.locator('tbody tr').first()).toBeVisible();
+  const lotSelect = page.locator('#f-lot');
+  const firstLot = lotSelect.locator('option').nth(1);
+  await expect(firstLot).toBeAttached();
+  const lotNo = ((await firstLot.textContent()) ?? '').split(' · ')[0].trim();
+  await lotSelect.selectOption((await firstLot.getAttribute('value'))!);
+  await expect(table.locator('tbody tr').filter({ hasNotText: lotNo }).filter({ hasNotText: 'รวมทั้งหมด' })).toHaveCount(0);
+
+  // CSV: UTF-8 BOM, then the localised header.
+  const [csv] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'CSV' }).click()]);
+  expect(csv.suggestedFilename()).toMatch(/^stock-by-lot-.*\.csv$/);
+  const bytes = readFileSync(await csv.path());
+  expect([...bytes.subarray(0, 3)]).toEqual([0xef, 0xbb, 0xbf]);
+  expect(bytes.subarray(3).toString('utf8').split('\r\n')[0]).toMatch(/^Lot,รหัสสินค้า,/);
+  expect(bytes.subarray(3).toString('utf8')).toContain(lotNo);
+
+  // Print: every row of the filtered report in a print-only view (hidden on screen), then the browser's print dialog.
+  await page.evaluate(() => {
+    (window as unknown as { printed: number }).printed = 0;
+    window.print = () => {
+      (window as unknown as { printed: number }).printed++;
+    };
+  });
+  await page.getByRole('button', { name: 'พิมพ์' }).click();
+  const printView = page.getByTestId('report-print');
+  await expect(printView).toBeAttached();
+  await expect(printView).toBeHidden(); // screen: hidden
+  await expect.poll(() => page.evaluate(() => (window as unknown as { printed: number }).printed)).toBe(1);
+  await expect(printView.locator('h1')).toHaveText('รายงานสินค้าแยกตาม Lot');
+  await expect(printView).toContainText(`Lot: ${lotNo}`);
+  await expect(printView.locator('tbody tr').filter({ hasNotText: 'รวมทั้งหมด' }).first()).toContainText(lotNo);
+  await page.emulateMedia({ media: 'print' });
+  await page.evaluate(() => document.body.classList.add('printing-report'));
+  await expect(printView).toBeVisible(); // print: the only visible content
+  await expect(page.getByTestId('report-table')).toBeHidden();
+  await page.evaluate(() => document.body.classList.remove('printing-report'));
+  await page.emulateMedia({ media: 'screen' });
+
+  // System: the audit log report.
+  await page.getByTestId('report-group-SYSTEM').getByRole('button', { name: 'รายงาน Audit Log' }).click();
+  await expect(page.getByTestId('report-table').locator('thead')).toContainText('การกระทำ');
+  await expect(page.getByTestId('report-table').locator('tbody tr').first()).toContainText('@');
+});
+
 test('viewer reads reports without exporting; an employee sees only their own issues', async ({ page, browser }) => {
   await login(page, 'viewer@example.com');
   await expect(page.getByTestId('dashboard-kpis')).toBeVisible();
   // (An earlier spec switches this account to English, so check structure rather than wording.)
   await page.goto('/reports?r=assets');
-  await expect(page.getByTestId('report-list').getByRole('button')).toHaveCount(27);
+  await expect(page.getByTestId('report-list').getByRole('button')).toHaveCount(31); // no audit log without audit.read
+  await expect(page.getByTestId('report-group-SYSTEM')).toHaveCount(0);
   await expect(page.getByTestId('report-list').locator('[aria-current="page"]')).toHaveCount(1);
   await expect(page.getByTestId('report-table').locator('tbody tr').first()).toContainText('AST-');
   await expect(page.getByRole('button', { name: 'Excel' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'PDF' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'CSV' })).toHaveCount(0);
   await expect(page.getByTestId('report-jobs')).toHaveCount(0);
 
   const context = await browser.newContext({ baseURL: E2E.webUrl, locale: 'th-TH', timezoneId: 'Asia/Bangkok' });

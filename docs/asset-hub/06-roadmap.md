@@ -7,9 +7,9 @@
 | 1 Requirement & Architecture | Requirements, Architecture, ERD, Workflow, Permission Matrix, API Structure | ✅ เอกสารชุดนี้ (ตรวจกับ code/DB จริง) |
 | 2 Foundation | Project structure, DB, Auth, RBAC, Master Data, Layout & Navigation | ✅ รอบนี้: RBAC catalogue + custom role, repair_enabled + item type ใหม่, Audit Log, Settings, ห้ามลบประวัติ (0024), branding |
 | 3 Inventory | Warehouse, Location, Product, **Lot**, Receiving, Issue, Return, Transfer, Adjustment, Count, Balance | ✅ Lot ทำแล้ว (migration 0025, API, หน้าจอ, test) ดูข้อ 2 |
-| 4 Asset | Registry, Serial, Assignment, Movement, QR, Warranty | 🟡 มีครบ (รวม `assets.lot_id`); เหลือ **ปรับสถานะให้ตรง spec** (ข้อ 3) |
-| 5 Repair | Request, Technician, Workflow, History, **Spare Parts** | 🟡 เหลือ **ตัดสต็อกอะไหล่จริงตาม Lot** (กฎข้อ 12) และสถานะตาม spec |
-| 6 Dashboard & Reports | KPI, Analytics, Reports, Excel/CSV/PDF | 🟡 มี Excel/PDF; **ยังไม่มี CSV**; ยังไม่มี filter ตาม Lot ในรายงาน |
+| 4 Asset | Registry, Serial, Assignment, Movement, QR, Warranty | ✅ สถานะตาม spec (ข้อ 3) |
+| 5 Repair | Request, Technician, Workflow, History, **Spare Parts** | ✅ อะไหล่ตัดสต็อกจริงตาม Lot + สถานะตาม spec (ข้อ 3) |
+| 6 Dashboard & Reports | KPI, Analytics, Reports, Excel/CSV/PDF | ✅ CSV, พิมพ์, filter Lot, รายงานใหม่ 5 รายการ (รวม 32), analytics ที่ขาด ดูข้อ 5 |
 | 7 QA & Security | Unit, Integration, API, E2E, Permission, Stock, Security, Performance | 🟡 มี test ทุกชั้นแล้ว; ยังไม่มี load test 20–50 ผู้ใช้ และ security scan รอบ ASSET HUB |
 | 8 Production Deployment | Cloud, Env, Deploy DB/Backend/Frontend | ❌ ยังไม่ deploy (มีคู่มือเดิม `docs/13-deploy-vercel.md` แต่ยังไม่ได้ทำ/ทดสอบในรอบนี้) |
 
@@ -39,7 +39,7 @@
 - seed ข้อมูลตัวอย่างสร้าง Lot RECEIPT ต่อบรรทัดเหมือน engine: 37 Lot, 0 OPENING, ยอด 2036 = 2036
 
 ### ยังไม่ทำ
-- Filter / คอลัมน์ Lot ในหน้ารายงานและ export (Phase 6)
+- ~~Filter / คอลัมน์ Lot ในหน้ารายงานและ export~~ ✅ Phase 6
 - วันหมดอายุ (expiry) — spec ไม่ได้กำหนด จึงไม่ได้เพิ่ม
 
 ## 3. ปรับสถานะให้ตรง spec (Phase 4 ✅ ครุภัณฑ์ / Phase 5 ✅ งานซ่อม)
@@ -75,7 +75,7 @@
 - ช่าง (TECHNICIAN) ไม่มีสิทธิ์ `stock.out.create` / `stock.return.create` ตาม permission matrix เดิม จึงเบิก/คืนอะไหล่เองไม่ได้ — เจ้าหน้าที่คลังเบิกให้ (เอกสารออกในนามช่าง) หรือ Super Admin สร้าง custom role ที่รวมสิทธิ์ทั้งสองชุด
 - เบิกอะไหล่ได้เฉพาะสินค้าแบบนับจำนวน (QUANTITY); อะไหล่ที่เป็นครุภัณฑ์รายชิ้น (SERIALIZED) ยังไม่รองรับ
 - ยกเลิกเอกสารเบิกอะไหล่ใช้ reversal ปกติ (`/stock-transactions/{id}/reverse`); จำนวน "ใช้จริง" ของเอกสารที่ยกเลิก = 0
-- รายงานยังไม่มีรายงานสรุปการใช้อะไหล่ต่องานซ่อม (ดูได้จากหน้างานซ่อมและเอกสารคลัง)
+- ~~รายงานสรุปการใช้อะไหล่~~ ✅ Phase 6 (`repair-parts`)
 
 ข้อจำกัดที่ยังเหลือจาก Phase 4:
 - การนับสต็อก (stock count) ยังไม่บันทึกสภาพของครุภัณฑ์ที่นับ: ของที่ "พบ" กลับเข้าชั้นวางด้วยสภาพเดิม (ชำรุดถ้าสภาพเดิมชำรุด/เสีย) ต้องแก้สภาพภายหลังที่หน้าครุภัณฑ์
@@ -85,3 +85,24 @@
 
 - ประวัติการเข้าสู่ระบบทุกครั้ง: ตอนนี้มีแค่ `last_login_at`; ต้องเลือกว่าจะดึงจาก Supabase Auth audit หรือบันทึกเองตอน `GET /auth/me`
 - Package name `@iams/*` และ `__IAMS_CONFIG__` ใน frontend ยังเป็นชื่อเดิม (ภายใน ไม่แสดงต่อผู้ใช้) และเอกสารเดิม `docs/01–13` ยังใช้ชื่อ IAMS
+
+## 5. Dashboard & Reports (Phase 6): ทำแล้ว
+
+| spec §9 / §10 | สิ่งที่ทำ |
+|---|---|
+| KPI: จำนวน Lot | `lotsInStock` ใน `/dashboard/summary` (Lot ที่มียอด > 0 ในคลังที่เห็น) |
+| ยอดคงเหลือตาม Lot | `/dashboard/lot-balances` + รายงาน `stock-by-lot` |
+| ทรัพย์สินตามประเภท/หมวดหมู่, ตามแผนก | `/dashboard/asset-breakdown?by=CATEGORY\|DEPARTMENT` + รายงาน `assets-by-department` |
+| งานซ่อมตามประเภทอุปกรณ์, อัตราการเสีย | `byCategory` ใน `/dashboard/repairs`: อัตราเสีย = ครุภัณฑ์ที่มีใบแจ้งซ่อม (ไม่นับยกเลิก) ในช่วงเดือนที่เลือก ÷ ครุภัณฑ์ในหมวด (ไม่นับที่ void) × 100 |
+| อะไหล่ที่ใช้มากที่สุด | `topParts` ใน `/dashboard/repairs` (ใช้จริง = เบิก − คืน ของเอกสาร POSTED) + รายงาน `repair-parts` |
+| รายงานประกันใกล้หมด | `warranty-expiring` (ช่วง = `asset.warranty_alert_days`; `warrantyState=EXPIRED` ดูที่หมดแล้ว) |
+| รายงาน Audit Log | `audit-logs` (กลุ่ม SYSTEM, ต้องมี `audit.read`; ไม่จำกัดคลังถ้าไม่เลือกคลัง เหมือนหน้า Audit Log; ไม่ส่งออกค่าเก่า/ใหม่) |
+| Export CSV | `format=csv` (ข้อมูลล้วน, UTF-8 BOM, กัน formula injection) |
+| Print | หน้ารายงาน: มุมมองพิมพ์ทุกแถว ≤ 1,000 แถว; มากกว่านั้นให้ส่งออก PDF แล้วพิมพ์จากไฟล์ |
+| Filter Lot | `lotId` ใน stock-movement, stock-in, stock-out, assets, stock-by-lot, repair-parts |
+
+ข้อจำกัด:
+- หน้าจอรายงานยังไม่มีตัวเลือก "สินค้า" และ "พนักงาน/ผู้ดำเนินการ" (API รับ `productId`, `employeeId` แล้ว) — ใช้ช่องค้นหาแทน
+- "แผนก" ของทรัพย์สินคือแผนกของผู้ถือครองปัจจุบัน (ไม่มีแผนกเจ้าของทรัพย์สินแยกต่างหากใน schema)
+- อัตราเสียเป็นตัวเลขเชิงสถิติจากข้อมูลในระบบเท่านั้น ไม่ได้ถ่วงตามอายุการใช้งาน
+

@@ -6,6 +6,8 @@ import { useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import {
   useAssetActivities,
+  useAssetBreakdown,
+  useDashboardLots,
   useDashboardSummary,
   useRecentActivities,
   useRepairDashboard,
@@ -43,7 +45,7 @@ function MetricPanel({ title, metrics, testId }: { title: string; metrics: Metri
         <CardTitle className="text-sm">{title}</CardTitle>
       </CardHeader>
       <CardContent>
-        <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+        <dl className="grid grid-cols-2 gap-2 sm:grid-cols-3">
           {metrics.map((m) => {
             const body = (
               <>
@@ -88,6 +90,7 @@ export function KpiPanels({ warehouseId }: { warehouseId: string }) {
           { label: t('dashboard.kpi.lowStock'), value: n(data.lowStockCount), to: report('low-stock'), alert: data.lowStockCount > 0 },
           { label: t('dashboard.kpi.outOfStock'), value: n(data.outOfStockCount), to: report('low-stock'), alert: data.outOfStockCount > 0 },
           { label: t('dashboard.activeProducts'), value: n(data.activeProducts) },
+          { label: t('dashboard.kpi.lots'), value: n(data.lotsInStock), to: report('stock-by-lot') },
           { label: t('dashboard.kpi.monthIn'), value: formatQty(data.monthStockInQty, locale), to: report('stock-in') },
           { label: t('dashboard.kpi.monthOut'), value: formatQty(data.monthStockOutQty, locale), to: report('stock-out') },
         ]}
@@ -97,6 +100,7 @@ export function KpiPanels({ warehouseId }: { warehouseId: string }) {
         title={t('dashboard.assetKpis')}
         metrics={[
           { label: t('dashboard.kpi.totalAssets'), value: n(data.totalAssets), to: report('assets') },
+          { label: t('dashboard.kpi.warrantyExpiring'), value: n(data.warrantyExpiring), to: report('warranty-expiring'), alert: data.warrantyExpiring > 0 },
           { label: t('assetStatus.IN_STOCK'), value: n(data.assetsInStock), to: report('asset-status') },
           { label: t('assetStatus.ASSIGNED'), value: n(data.assignedAssets), to: report('asset-assignments') },
           { label: t('assetStatus.DAMAGED'), value: n(data.assetsDamaged), to: '/assets?status=DAMAGED' },
@@ -213,7 +217,8 @@ export function RepairSection({ warehouseId }: { warehouseId: string }) {
     return { label: fmt(false), fullLabel: fmt(true), values: { requested: m.requested, completed: m.completed } };
   });
   return (
-    <div className="grid gap-4 xl:grid-cols-3" data-testid="repair-dashboard">
+    <div className="space-y-4" data-testid="repair-dashboard">
+    <div className="grid gap-4 xl:grid-cols-3">
       <Card>
         <CardHeader>
           <CardTitle>{t('dashboard.repairsByMonth')}</CardTitle>
@@ -287,6 +292,140 @@ export function RepairSection({ warehouseId }: { warehouseId: string }) {
         </CardContent>
       </Card>
     </div>
+    <div className="grid gap-4 xl:grid-cols-2">
+      <Card data-testid="repair-by-category">
+        <CardHeader>
+          <CardTitle>{t('dashboard.repairsByCategory')}</CardTitle>
+          <CardDescription>{t('dashboard.repairsByCategoryDescription')}</CardDescription>
+        </CardHeader>
+        <CardContent>
+          {isLoading ? (
+            <Skeleton className="h-48" />
+          ) : (
+            <HorizontalBars
+              ariaLabel={t('dashboard.repairsByCategory')}
+              empty={t('dashboard.noRepairs')}
+              data={(data?.byCategory ?? []).map((c) => ({
+                key: c.categoryId,
+                label: <span title={c.code}>{c.name}</span>,
+                value: c.requests,
+                display: t('dashboard.requestsN', { n: c.requests }),
+                hint: t('dashboard.failureRate', { rate: c.failureRate != null ? formatQty(c.failureRate, locale) : '–', repaired: c.repairedAssets, assets: c.assets }),
+              }))}
+            />
+          )}
+        </CardContent>
+      </Card>
+      <Card data-testid="repair-top-parts">
+        <CardHeader>
+          <CardTitle>{t('dashboard.topParts')}</CardTitle>
+          <CardDescription>{t('dashboard.topPartsDescription')}</CardDescription>
+        </CardHeader>
+        <CardContent>
+          {isLoading ? (
+            <Skeleton className="h-48" />
+          ) : (
+            <HorizontalBars
+              ariaLabel={t('dashboard.topParts')}
+              empty={t('dashboard.noParts')}
+              data={(data?.topParts ?? []).map((p) => ({
+                key: p.productId,
+                label: <span title={p.sku}>{p.name}</span>,
+                value: Number(p.quantity),
+                display: `${formatQty(p.quantity, locale)} ${p.unit}`,
+                hint: `${p.sku} · ${t('dashboard.repairsN', { n: p.repairs })}`,
+              }))}
+            />
+          )}
+        </CardContent>
+      </Card>
+    </div>
+    </div>
+  );
+}
+
+/** Balance by lot (spec §9): the lots holding the most stock. */
+export function LotBalanceCard({ warehouseId }: { warehouseId: string }) {
+  const { t, locale } = useI18n();
+  const { can } = useAuth();
+  const { data, isLoading } = useDashboardLots(warehouseId, 8);
+  const linkLots = can('inventory.read');
+  return (
+    <Card data-testid="dashboard-lots">
+      <CardHeader>
+        <CardTitle>{t('dashboard.lotBalances')}</CardTitle>
+        <CardDescription>{t('dashboard.lotBalancesDescription')}</CardDescription>
+      </CardHeader>
+      <CardContent>
+        {isLoading ? (
+          <Skeleton className="h-48" />
+        ) : (
+          <HorizontalBars
+            ariaLabel={t('dashboard.lotBalances')}
+            empty={t('dashboard.noLots')}
+            data={(data ?? []).map((l) => ({
+              key: l.lotId,
+              label: linkLots ? (
+                <Link to={`/lots/${l.lotId}`} className="text-navy-700 hover:underline" title={l.productName}>
+                  {l.lotNo}
+                </Link>
+              ) : (
+                <span title={l.productName}>{l.lotNo}</span>
+              ),
+              value: Number(l.quantity),
+              display: `${formatQty(l.quantity, locale)} ${l.unit}`,
+              hint: `${l.sku} ${l.productName} · ${l.warehouseCode}`,
+            }))}
+          />
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
+/** Assets (not retired / disposed) per product category or per holder department. */
+export function AssetBreakdownCard({ warehouseId }: { warehouseId: string }) {
+  const { t, locale } = useI18n();
+  const [by, setBy] = useState<'CATEGORY' | 'DEPARTMENT'>('CATEGORY');
+  const { data, isLoading } = useAssetBreakdown(warehouseId, by, 8);
+  const title = by === 'CATEGORY' ? t('dashboard.assetsByCategoryTitle') : t('dashboard.assetsByDepartmentTitle');
+  return (
+    <Card data-testid="dashboard-asset-breakdown">
+      <CardHeader className="gap-2">
+        <div className="flex flex-wrap items-start justify-between gap-2">
+          <div>
+            <CardTitle>{title}</CardTitle>
+            <CardDescription>{t('dashboard.assetBreakdownDescription')}</CardDescription>
+          </div>
+          <Tabs
+            value={by}
+            onChange={setBy}
+            label={title}
+            options={[
+              { value: 'CATEGORY', label: t('dashboard.assetsByCategory') },
+              { value: 'DEPARTMENT', label: t('dashboard.assetsByDepartment') },
+            ]}
+          />
+        </div>
+      </CardHeader>
+      <CardContent>
+        {isLoading ? (
+          <Skeleton className="h-48" />
+        ) : (
+          <HorizontalBars
+            ariaLabel={title}
+            empty={t('dashboard.noAssets')}
+            data={(data ?? []).map((d) => ({
+              key: d.id ?? 'none',
+              label: <span title={d.code ?? undefined}>{d.name ?? t('dashboard.noDepartment')}</span>,
+              value: d.total,
+              display: d.total.toLocaleString(INTL[locale]),
+              hint: t('dashboard.assetBreakdownHint', { assigned: d.assigned, stock: d.inStock, repair: d.inRepair, damaged: d.damaged }),
+            }))}
+          />
+        )}
+      </CardContent>
+    </Card>
   );
 }
 

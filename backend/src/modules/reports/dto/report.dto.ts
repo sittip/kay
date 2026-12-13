@@ -13,13 +13,17 @@ import { FILTER_KEYS, GROUP_BYS, REPORT_GROUPS, REPORT_KEYS, type GroupBy, type 
 
 const DateOnly = () => applyDecorators(IsISO8601({ strict: true }), Matches(/^\d{4}-\d{2}-\d{2}$/, { message: '$property must be YYYY-MM-DD' }));
 
-export const EXPORT_FORMATS = ['xlsx', 'pdf'] as const;
+export const EXPORT_FORMATS = ['xlsx', 'csv', 'pdf'] as const;
 export type ExportFormat = (typeof EXPORT_FORMATS)[number];
 
 /** Every report filter; each report uses the subset it declares (GET /reports) and ignores the rest. */
 export class ReportFiltersDto implements ReportFilters {
   @ApiPropertyOptional({ format: 'uuid' }) @IsOptional() @IsUUID() warehouseId?: string;
   @ApiPropertyOptional({ format: 'uuid' }) @IsOptional() @IsUUID() productId?: string;
+  @ApiPropertyOptional({ format: 'uuid', description: 'Lot (stock-by-lot, stock-movement, stock-in, stock-out, assets, warranty-expiring, repair-parts)' })
+  @IsOptional()
+  @IsUUID()
+  lotId?: string;
   @ApiPropertyOptional({ format: 'uuid', description: 'Includes sub-categories' }) @IsOptional() @IsUUID() categoryId?: string;
   @ApiPropertyOptional({ enum: ITEM_TYPES }) @IsOptional() @IsIn(ITEM_TYPES) itemType?: string;
   @ApiPropertyOptional({ format: 'uuid' }) @IsOptional() @IsUUID() supplierId?: string;
@@ -190,6 +194,12 @@ export class DistributionQueryDto extends LimitQueryDto {
   @ApiPropertyOptional({ enum: DISTRIBUTION_BYS, default: 'CATEGORY' }) @IsOptional() @IsIn(DISTRIBUTION_BYS) by: 'CATEGORY' | 'WAREHOUSE' = 'CATEGORY';
 }
 
+export const ASSET_BREAKDOWN_BYS = ['CATEGORY', 'DEPARTMENT'] as const;
+
+export class AssetBreakdownQueryDto extends LimitQueryDto {
+  @ApiPropertyOptional({ enum: ASSET_BREAKDOWN_BYS, default: 'CATEGORY' }) @IsOptional() @IsIn(ASSET_BREAKDOWN_BYS) by: 'CATEGORY' | 'DEPARTMENT' = 'CATEGORY';
+}
+
 export class RepairDashboardQueryDto extends DashboardQueryDto {
   @ApiPropertyOptional({ minimum: 1, maximum: 24, default: 12 }) @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(24) months: number = 12;
   @ApiPropertyOptional({ minimum: 1, maximum: 50, default: 10 }) @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(50) limit: number = 10;
@@ -229,6 +239,7 @@ export class DashboardSummaryDto {
   @ApiProperty({ description: 'Quantity issued (STOCK_OUT) this Bangkok month' }) monthStockOutQty!: string;
   @ApiProperty({ type: () => RepairKpiDto, nullable: true, description: 'Null without repair.read' }) repairs!: RepairKpiDto | null;
   @ApiProperty() warrantyExpiring!: number;
+  @ApiProperty({ description: 'Lots with a quantity > 0 in scope' }) lotsInStock!: number;
   @ApiProperty() asOf!: string;
 }
 
@@ -282,6 +293,25 @@ export class RecentRepairDto {
   @ApiProperty() overdue!: boolean;
 }
 
+export class RepairCategoryDto {
+  @ApiProperty({ format: 'uuid' }) categoryId!: string;
+  @ApiProperty() code!: string;
+  @ApiProperty() name!: string;
+  @ApiProperty({ description: 'Repair requests (not cancelled) reported in the period' }) requests!: number;
+  @ApiProperty({ description: 'Distinct assets with such a request' }) repairedAssets!: number;
+  @ApiProperty({ description: 'Assets of the category in scope (not voided)' }) assets!: number;
+  @ApiProperty({ nullable: true, type: String, description: 'repairedAssets / assets × 100, one decimal' }) failureRate!: string | null;
+}
+
+export class RepairPartUsageDto {
+  @ApiProperty({ format: 'uuid' }) productId!: string;
+  @ApiProperty() sku!: string;
+  @ApiProperty() name!: string;
+  @ApiProperty() unit!: string;
+  @ApiProperty({ description: 'Used = issued − returned on posted spare-part issues in the period' }) quantity!: string;
+  @ApiProperty({ description: 'Repair requests that used the part' }) repairs!: number;
+}
+
 export class RepairDashboardDto {
   @ApiProperty({ type: RepairKpiDto }) kpis!: RepairKpiDto;
   @ApiProperty({ nullable: true, type: String, description: 'Average hours from report to completion' }) avgRepairHours!: string | null;
@@ -289,6 +319,32 @@ export class RepairDashboardDto {
   @ApiProperty({ type: RepairProblemCountDto, isArray: true }) byProblemType!: RepairProblemCountDto[];
   @ApiProperty({ type: FrequentRepairDto, isArray: true }) topAssets!: FrequentRepairDto[];
   @ApiProperty({ type: RecentRepairDto, isArray: true }) recent!: RecentRepairDto[];
+  @ApiProperty({ type: RepairCategoryDto, isArray: true, description: 'Per equipment category with failure rate, most requests first' }) byCategory!: RepairCategoryDto[];
+  @ApiProperty({ type: RepairPartUsageDto, isArray: true, description: 'Most-used spare parts' }) topParts!: RepairPartUsageDto[];
+}
+
+export class DashboardLotBalanceDto {
+  @ApiProperty({ format: 'uuid' }) lotId!: string;
+  @ApiProperty() lotNo!: string;
+  @ApiProperty({ format: 'uuid' }) productId!: string;
+  @ApiProperty() sku!: string;
+  @ApiProperty() productName!: string;
+  @ApiProperty() unit!: string;
+  @ApiProperty() warehouseCode!: string;
+  @ApiProperty({ description: 'On-hand quantity of the lot (all slots in scope)' }) quantity!: string;
+  @ApiProperty() receivedAt!: string;
+  @ApiProperty({ nullable: true, type: String, format: 'date' }) warrantyEnd!: string | null;
+}
+
+export class AssetBreakdownDto {
+  @ApiProperty({ nullable: true, type: String, format: 'uuid', description: 'Null: assets without a holder department' }) id!: string | null;
+  @ApiProperty({ nullable: true, type: String }) code!: string | null;
+  @ApiProperty({ nullable: true, type: String }) name!: string | null;
+  @ApiProperty({ description: 'Assets not retired / disposed' }) total!: number;
+  @ApiProperty() inStock!: number;
+  @ApiProperty() assigned!: number;
+  @ApiProperty({ description: 'REPAIR_REQUESTED + UNDER_REPAIR + WAITING_PARTS + REPAIRED' }) inRepair!: number;
+  @ApiProperty() damaged!: number;
 }
 
 export class AssetActivityDto {

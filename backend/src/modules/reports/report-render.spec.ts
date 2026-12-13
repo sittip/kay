@@ -1,7 +1,7 @@
 // File: backend/src/modules/reports/report-render.spec.ts
 import { readXlsx } from '../../common/xlsx/xlsx';
 import { REPORTS, REPORT_KEYS, type ReportFilters } from './report-definitions';
-import { formatCell, pdfSafe, renderPdf, renderXlsx, resolveFontDir, type RenderInput } from './report-render';
+import { csvField, formatCell, pdfSafe, renderCsv, renderPdf, renderXlsx, resolveFontDir, type RenderInput } from './report-render';
 import { SqlParams, warehouseCondition } from './report-scope';
 import { bangkokToday, pickFilters } from './reports.service';
 
@@ -129,5 +129,36 @@ describe('report definitions', () => {
 
   it('computes the Bangkok date', () => {
     expect(bangkokToday(new Date('2026-01-31T17:30:00Z'))).toBe('2026-02-01');
+  });
+  describe('CSV', () => {
+    it('writes a BOM, a localised header and one CRLF line per row, without title or totals', () => {
+      const buf = renderCsv(input());
+      expect([...buf.subarray(0, 3)]).toEqual([0xef, 0xbb, 0xbf]);
+      const text = buf.subarray(3).toString('utf8');
+      expect(text.endsWith('\r\n')).toBe(true);
+      const lines = text.split('\r\n').slice(0, -1);
+      expect(lines).toHaveLength(3);
+      expect(lines[0]).toBe('รหัส,ชื่อ,จำนวน,รายการ,วันที่');
+      expect(lines[1].startsWith('00123,กระดาษ A4,2.5,1234,')).toBe(true);
+      expect(lines[2]).toBe('B,,1,0,');
+      expect(text).not.toContain('รายงานทดสอบ');
+      expect(renderCsv(input({ locale: 'en' })).subarray(3).toString('utf8').split('\r\n')[0]).toBe('Code,Name,Qty,Items,Date');
+    });
+
+    it('quotes per RFC 4180 and keeps code columns as text', () => {
+      expect(csvField('text', 'a,b')).toBe('"a,b"');
+      expect(csvField('text', 'say "hi"')).toBe('"say ""hi"""');
+      expect(csvField('text', 'line1\nline2')).toBe('"line1\nline2"');
+      expect(csvField('code', '00123')).toBe('00123');
+      expect(csvField('text', null)).toBe('');
+    });
+
+    it('neutralises spreadsheet formulas but keeps negative numbers', () => {
+      expect(csvField('text', '=HYPERLINK("http://x","y")')).toBe(`"'=HYPERLINK(""http://x"",""y"")"`);
+      expect(csvField('text', '+1')).toBe("'+1");
+      expect(csvField('text', '-cmd')).toBe("'-cmd");
+      expect(csvField('text', '@SUM(A1)')).toBe("'@SUM(A1)");
+      expect(csvField('qty', '-2.5')).toBe('-2.5');
+    });
   });
 });

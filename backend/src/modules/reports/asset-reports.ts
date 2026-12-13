@@ -1,6 +1,6 @@
 // File: backend/src/modules/reports/asset-reports.ts
-// Asset reports (V3 §17, 7 reports): register, status, assignments, issue history by employee, returns,
-// location history and retirement / disposal. Assets are counted once each; voided assets are excluded.
+// Asset reports (V3 §17, 7 reports + ASSET HUB Phase 6: by department, warranty expiring): register, status,
+// assignments, issue history by employee, returns, location history and retirement / disposal. Assets are counted once each; voided assets are excluded.
 import { likePattern } from '../../common/pagination/sort';
 import { col, Conditions, dateRange, productConditions, qtyText, type GroupBy, type ReportColumn, type ReportContext, type ReportDefinition } from './report-kit';
 import { localName, SqlParams, TODAY_BKK_SQL, warehouseCondition } from './report-scope';
@@ -17,12 +17,13 @@ export const assetRegister: ReportDefinition = {
   en: 'Asset register',
   descriptionTh: 'ทะเบียนทรัพย์สินพร้อมสถานะ ผู้ถือครอง ตำแหน่ง และสถานะประกัน',
   descriptionEn: 'Asset register with status, holder, location and warranty state',
-  filters: ['warehouseId', 'assetStatus', 'warrantyState', 'employeeId', 'departmentId', 'categoryId', 'productId', 'search'],
+  filters: ['warehouseId', 'assetStatus', 'warrantyState', 'employeeId', 'departmentId', 'categoryId', 'productId', 'lotId', 'search'],
   landscape: true,
   columns: () => [
     col('asset_code', 'รหัสทรัพย์สิน', 'Asset code', 'code', 13),
     col('serial_number', 'Serial', 'Serial', 'code', 12),
     col('product_name', 'สินค้า', 'Product', 'text', 20),
+    col('lot_no', 'Lot', 'Lot', 'code', 11),
     col('status', 'สถานะ', 'Status', 'code', 9),
     col('condition', 'สภาพ', 'Condition', 'code', 8),
     col('warehouse_code', 'คลัง', 'Warehouse', 'code', 10),
@@ -42,6 +43,7 @@ export const assetRegister: ReportDefinition = {
     where.add(f.assetStatus, (p) => `a.status = ${p}::asset_status`);
     where.add(f.employeeId, (p) => `a.current_holder_id = ${p}`);
     where.add(f.departmentId, (p) => `a.current_department_id = ${p}`);
+    where.add(f.lotId, (p) => `a.lot_id = ${p}`);
     productConditions(where, f);
     if (f.search?.trim()) {
       where.add(
@@ -55,7 +57,7 @@ export const assetRegister: ReportDefinition = {
     if (f.warrantyState) where.push(`${state} = ${params.add(f.warrantyState)}`);
     return {
       sql: `SELECT a.asset_code::text AS asset_code, a.serial_number, ${localName('p', ctx.locale)} AS product_name,
-                   a.status::text AS status, a.condition::text AS condition, w.code::text AS warehouse_code,
+                   lt.lot_no::text AS lot_no, a.status::text AS status, a.condition::text AS condition, w.code::text AS warehouse_code,
                    loc.full_code::text AS location_code, ${localName('h', ctx.locale, 'full_name_th', 'full_name')} AS holder_name,
                    ${localName('d', ctx.locale)} AS department_name, a.purchase_date::text AS purchase_date,
                    a.warranty_end::text AS warranty_end, ${state} AS warranty_state, a.id AS asset_id
@@ -65,6 +67,7 @@ export const assetRegister: ReportDefinition = {
               LEFT JOIN warehouse_locations loc ON loc.id = a.location_id
               LEFT JOIN users h ON h.id = a.current_holder_id
               LEFT JOIN departments d ON d.id = a.current_department_id
+              LEFT JOIN lots lt ON lt.id = a.lot_id
               ${where.sql}`,
       params: params.values,
       orderBy: 'r.asset_code, r.asset_id',
@@ -412,6 +415,116 @@ const assetDisposals: ReportDefinition = {
   },
 };
 
+/** Count per asset status expression (alias a). */
+const statusCounts = () => {
+  const n = (status: string) => `count(*) FILTER (WHERE a.status = '${status}')::int`;
+  return `${n('IN_STOCK')} AS in_stock, ${n('ASSIGNED')} AS assigned, ${n('DAMAGED')} AS damaged,
+          ${n('REPAIR_REQUESTED')} AS repair_requested, ${n('UNDER_REPAIR')} AS under_repair, ${n('WAITING_PARTS')} AS waiting_parts,
+          ${n('REPAIRED')} AS repaired, ${n('RETIRED')} AS retired, ${n('DISPOSED')} AS disposed, count(*)::int AS total`;
+};
+
+/** Spec report 10: assets per department of their current holder (Phase 6). Assets with nobody holding them form one row. */
+const assetsByDepartment: ReportDefinition = {
+  key: 'assets-by-department',
+  group: 'ASSET',
+  th: 'รายงานครุภัณฑ์แยกตามแผนก',
+  en: 'Assets by department',
+  descriptionTh: 'จำนวนครุภัณฑ์ตามแผนกของผู้ถือครองปัจจุบัน แยกตามสถานะ (ครุภัณฑ์ที่ไม่มีผู้ถือครองรวมเป็นแถว "ไม่มีผู้ถือครอง")',
+  descriptionEn: "Assets per department of the current holder, by status (assets nobody holds form the 'No holder' row)",
+  filters: ['warehouseId', 'departmentId', 'categoryId', 'itemType', 'productId'],
+  landscape: true,
+  columns: () => [
+    col('department_code', 'รหัสแผนก', 'Code', 'code', 10),
+    col('department_name', 'แผนก', 'Department', 'text', 20),
+    ...STATUS_COLUMNS,
+  ],
+  build(ctx) {
+    const f = ctx.filters;
+    const params = new SqlParams();
+    const where = new Conditions(params);
+    where.push('a.voided_at IS NULL');
+    where.push(warehouseCondition(ctx.scope, 'a.warehouse_id', params));
+    where.add(f.departmentId, (p) => `a.current_department_id = ${p}`);
+    productConditions(where, f);
+    const none = ctx.locale === 'th' ? 'ไม่มีผู้ถือครอง' : 'No holder';
+    return {
+      sql: `SELECT d.code::text AS department_code, COALESCE(${localName('d', ctx.locale)}, ${params.add(none)}::text) AS department_name,
+                   ${statusCounts()}, d.id AS department_id
+              FROM assets a
+              JOIN products p ON p.id = a.product_id
+              LEFT JOIN departments d ON d.id = a.current_department_id
+              ${where.sql}
+             GROUP BY d.id, d.code, d.name, d.name_th`,
+      params: params.values,
+      orderBy: 'r.department_code NULLS LAST, r.department_id',
+    };
+  },
+};
+
+/**
+ * Spec report 11: warranty ending soon (asset.warranty_alert_days) or, with warrantyState EXPIRED, already ended.
+ * Retired / disposed assets are left out. Optional date range on the warranty end date.
+ */
+const warrantyExpiring: ReportDefinition = {
+  key: 'warranty-expiring',
+  group: 'ASSET',
+  th: 'รายงานประกันใกล้หมดอายุ',
+  en: 'Warranty expiring',
+  descriptionTh: 'ครุภัณฑ์ที่ประกันจะหมดภายในจำนวนวันที่ตั้งไว้ (ตั้งค่า asset.warranty_alert_days) หรือหมดแล้ว เรียงตามวันหมดประกัน',
+  descriptionEn: 'Assets whose warranty ends within the alert window (asset.warranty_alert_days) or has ended, by end date',
+  filters: ['warrantyState', 'dateFrom', 'dateTo', 'warehouseId', 'departmentId', 'categoryId', 'productId', 'lotId', 'search'],
+  landscape: true,
+  columns: () => [
+    col('warranty_end', 'หมดประกัน', 'Warranty end', 'date', 9),
+    col('days_left', 'เหลือ (วัน)', 'Days left', 'int', 7),
+    col('asset_code', 'รหัสทรัพย์สิน', 'Asset code', 'code', 13),
+    col('serial_number', 'Serial', 'Serial', 'code', 12),
+    col('product_name', 'สินค้า', 'Product', 'text', 20),
+    col('lot_no', 'Lot', 'Lot', 'code', 11),
+    col('status', 'สถานะ', 'Status', 'code', 9),
+    col('warehouse_code', 'คลัง', 'Warehouse', 'code', 9),
+    col('holder_name', 'ผู้ถือครอง', 'Holder', 'text', 14),
+    col('department_name', 'แผนก', 'Department', 'text', 12),
+  ],
+  build(ctx) {
+    const f = ctx.filters;
+    const params = new SqlParams();
+    const where = new Conditions(params);
+    where.push('a.voided_at IS NULL');
+    where.push(`a.status NOT IN ('RETIRED', 'DISPOSED')`);
+    where.push('a.warranty_end IS NOT NULL');
+    where.push(warehouseCondition(ctx.scope, 'a.warehouse_id', params));
+    if (f.warrantyState === 'EXPIRED') where.push(`a.warranty_end < ${TODAY_BKK_SQL}`);
+    else if (f.warrantyState === 'ACTIVE') where.push(`a.warranty_end > ${TODAY_BKK_SQL} + ${params.add(ctx.alertDays)}::int`);
+    else if (f.warrantyState !== 'NONE') {
+      where.push(`a.warranty_end BETWEEN ${TODAY_BKK_SQL} AND ${TODAY_BKK_SQL} + ${params.add(ctx.alertDays)}::int`);
+    } else where.push('false'); // NONE: no warranty date, nothing to list here
+    dateRange(where, f, 'a.warranty_end', 'date');
+    where.add(f.departmentId, (p) => `a.current_department_id = ${p}`);
+    where.add(f.lotId, (p) => `a.lot_id = ${p}`);
+    productConditions(where, f);
+    if (f.search?.trim()) {
+      where.add(likePattern(f.search), (p) => `(a.asset_code ILIKE ${p} OR a.serial_number ILIKE ${p} OR p.sku ILIKE ${p} OR p.name ILIKE ${p} OR p.name_th ILIKE ${p})`);
+    }
+    return {
+      sql: `SELECT a.warranty_end::text AS warranty_end, (a.warranty_end - ${TODAY_BKK_SQL})::int AS days_left,
+                   a.asset_code::text AS asset_code, a.serial_number, ${localName('p', ctx.locale)} AS product_name,
+                   lt.lot_no::text AS lot_no, a.status::text AS status, w.code::text AS warehouse_code,
+                   ${localName('h', ctx.locale, 'full_name_th', 'full_name')} AS holder_name, ${localName('d', ctx.locale)} AS department_name,
+                   a.id AS asset_id
+              FROM assets a
+              JOIN products p ON p.id = a.product_id
+              JOIN warehouses w ON w.id = a.warehouse_id
+              LEFT JOIN users h ON h.id = a.current_holder_id
+              LEFT JOIN departments d ON d.id = a.current_department_id
+              LEFT JOIN lots lt ON lt.id = a.lot_id
+              ${where.sql}`,
+      params: params.values,
+      orderBy: 'r.warranty_end, r.asset_code, r.asset_id',
+    };
+  },
+};
+
 export const ASSET_REPORTS = {
   assets: assetRegister,
   'asset-status': assetStatus,
@@ -420,4 +533,6 @@ export const ASSET_REPORTS = {
   'asset-returns': assetReturns,
   'asset-locations': assetLocations,
   'asset-disposals': assetDisposals,
+  'assets-by-department': assetsByDepartment,
+  'warranty-expiring': warrantyExpiring,
 } as const;

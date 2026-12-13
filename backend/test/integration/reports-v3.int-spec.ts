@@ -176,16 +176,18 @@ describe('HTTP: V3 reports & dashboard', () => {
     }
   });
 
-  it('lists 27 reports in three groups and runs every one (preview + xlsx)', async () => {
+  it('lists 32 reports in four groups and runs every one (preview + xlsx + csv)', async () => {
     const catalogue = (await get('reports').then(status(200))).body;
     expect(catalogue.reports.map((r: Row) => r.key)).toEqual([...REPORT_KEYS]);
     const groups = catalogue.reports.reduce((acc: Record<string, number>, r: Row) => ({ ...acc, [r.group]: (acc[r.group] ?? 0) + 1 }), {});
-    expect(groups).toEqual({ INVENTORY: 12, ASSET: 7, REPAIR: 8 });
+    expect(groups).toEqual({ INVENTORY: 13, ASSET: 9, REPAIR: 9, SYSTEM: 1 });
     for (const key of REPORT_KEYS) {
       const body = await report(key);
       for (const row of body.data) expect(Object.keys(row).sort()).toEqual(body.columns.map((c) => c.key).sort());
       const file = await get(`reports/${key}/export?format=xlsx&warehouseId=${wh}`);
       expect([key, file.status]).toEqual([key, 200]);
+      const csv = await get(`reports/${key}/export?format=csv&warehouseId=${wh}`);
+      expect([key, csv.status, csv.headers['content-type']]).toEqual([key, 200, 'text/csv; charset=utf-8']);
     }
   });
 
@@ -299,7 +301,7 @@ describe('HTTP: V3 reports & dashboard', () => {
         const viewer = 'viewer@example.com';
         const catalogue = (await get('reports', viewer).then(status(200))).body;
         expect(catalogue.reports.some((r: Row) => r.group === 'REPAIR')).toBe(false);
-        expect(catalogue.reports).toHaveLength(19);
+        expect(catalogue.reports).toHaveLength(22); // 31 without audit.read, minus 9 repair reports
         await get('reports/repair-requests', viewer).then(status(403));
         expect((await get('dashboard/summary', viewer).then(status(200))).body.repairs).toBeNull();
         await get('dashboard/repairs', viewer).then(status(403));

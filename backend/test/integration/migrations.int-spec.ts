@@ -35,6 +35,7 @@ const EXPECTED_MIGRATIONS = [
   '0025_lots',
   '0026_asset_status_damaged',
   '0027_repair_spec_and_parts',
+  '0028_report_csv_export',
 ];
 const EXPECTED_TABLES = [
   'asset_assignments', 'asset_history', 'assets', 'attachments', 'audit_logs', 'categories',

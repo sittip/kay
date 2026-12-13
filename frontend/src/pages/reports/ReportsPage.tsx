@@ -1,16 +1,20 @@
 // File: frontend/src/pages/reports/ReportsPage.tsx
 // The standard reports (inventory, assets, repairs): pick a report, set its filters, preview it (paged,
-// with totals over every matching row, sortable by any column) and download it as Excel or PDF. Small results download at once; larger ones become
+// with totals over every matching row, sortable by any column), download it as Excel, CSV or PDF, or print it
+// (a print-only view of every row, up to PRINT_MAX_ROWS). Small results download at once; larger ones become
 // background jobs listed under "My exports", which refresh until the file is ready.
-import { ArrowDown, ArrowUp, ArrowUpDown, Download, FileSpreadsheet, FileText, Loader2, RefreshCw } from 'lucide-react';
+import { ArrowDown, ArrowUp, ArrowUpDown, Download, FileSpreadsheet, FileText, Loader2, Printer, RefreshCw, Sheet } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useSearchParams } from 'react-router';
 import { ASSET_STATUSES } from '@/api/assets';
 import { isApiError } from '@/api/client';
 import { useAllDepartments, useCategories, useSuppliers } from '@/api/catalog';
+import { useLots } from '@/api/lots';
 import {
   downloadReportJob,
   exportReport,
+  fetchAllReportRows,
   useCreateReportJob,
   useReport,
   useReportCatalogue,
@@ -19,6 +23,7 @@ import {
   type ReportInfo,
   type ReportJob,
   type ReportKey,
+  type ReportResult,
 } from '@/api/reports';
 import { REPAIR_PRIORITIES, REPAIR_PROBLEM_TYPES, REPAIR_STATUSES, useTechnicians } from '@/api/repairs';
 import { useAuth } from '@/auth/AuthProvider';
@@ -40,10 +45,12 @@ import { WarehouseSelect } from '@/pages/stock/StockComponents';
 import { cellText, cleanFilters, exportRoute, fileSize, isNumericType, nextSort, type FilterState } from './report-utils';
 
 const PAGE_SIZE = 50;
+/** Print renders every row in the page; beyond this the PDF export is the way to print. */
+const PRINT_MAX_ROWS = 1000;
 const ITEM_TYPES = ['IT_EQUIPMENT', 'ELECTRONIC_EQUIPMENT', 'SPARE_PART', 'OFFICE_SUPPLY', 'CONSUMABLE', 'TOOL_EQUIPMENT', 'GENERAL_ASSET'];
 const TX_TYPES = ['STOCK_IN', 'STOCK_OUT', 'TRANSFER', 'RETURN', 'ADJUSTMENT', 'COUNT_ADJUSTMENT', 'REVERSAL'];
 const COUNT_STATUSES = ['DRAFT', 'IN_PROGRESS', 'COMPLETED', 'POSTED', 'CANCELLED'];
-const REPORT_GROUPS = ['INVENTORY', 'ASSET', 'REPAIR'] as const;
+const REPORT_GROUPS = ['INVENTORY', 'ASSET', 'REPAIR', 'SYSTEM'] as const;
 
 function useDebounced<T>(value: T, ms = 350): T {
   const [v, setV] = useState(value);
@@ -66,6 +73,39 @@ function EnumSelect({ id, label, value, onChange, options, prefix }: { id: strin
           </option>
         ))}
       </Select>
+    </FormField>
+  );
+}
+
+/** Lot picker (Phase 6): lots of the chosen warehouse (or every warehouse in scope), narrowed by a lot no. / SKU search. */
+function LotFilter({ value, warehouseId, onChange }: { value: string; warehouseId: string; onChange: (v: string) => void }) {
+  const { t, pick } = useI18n();
+  const [search, setSearch] = useState('');
+  const term = useDebounced(search.trim());
+  const lots = useLots({ page: 1, pageSize: 100, ...(warehouseId ? { warehouseId } : {}), ...(term ? { search: term } : {}) });
+  const options = lots.data?.data ?? [];
+  return (
+    <FormField id="f-lot" label={t('reports.filter.lot')} className="sm:col-span-2">
+      <div className="flex gap-2">
+        <Input
+          id="f-lot-search"
+          type="search"
+          className="w-28 shrink-0"
+          aria-label={t('reports.filter.lotSearch')}
+          placeholder={t('reports.filter.lotSearch')}
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+        />
+        <Select id="f-lot" value={value} onChange={(e) => onChange(e.target.value)}>
+          <option value="">{t('common.all')}</option>
+          {value && !options.some((l) => l.id === value) && <option value={value}>{t('reports.filter.lotSelected')}</option>}
+          {options.map((l) => (
+            <option key={l.id} value={l.id}>
+              {l.lotNo} · {l.sku} {pick(l.productName, l.productNameTh)} ({l.warehouseCode})
+            </option>
+          ))}
+        </Select>
+      </div>
     </FormField>
   );
 }
@@ -126,6 +166,7 @@ function Filters({ report, state, onChange }: { report: ReportInfo; state: Filte
           </Select>
         </FormField>
       )}
+      {has('lotId') && <LotFilter value={str('lotId')} warehouseId={str('warehouseId')} onChange={(v) => onChange('lotId', v)} />}
       {has('itemType') && <EnumSelect id="f-itemtype" label={t('reports.filter.itemType')} value={str('itemType')} onChange={(v) => onChange('itemType', v)} options={ITEM_TYPES} prefix="itemType." />}
       {has('supplierId') && (
         <FormField id="f-supplier" label={t('reports.filter.supplier')}>
@@ -209,6 +250,56 @@ function Filters({ report, state, onChange }: { report: ReportInfo; state: Filte
         </label>
       )}
     </div>
+  );
+}
+
+/** Print-only copy of the whole report (title, filters, every row, totals); hidden on screen, shown alone when printing. */
+function PrintView({ result, reportKey, printedAt }: { result: ReportResult; reportKey: string; printedAt: Date }) {
+  const { t, locale, pick } = useI18n();
+  const { me } = useAuth();
+  const label = (key: string) => (MESSAGES[locale] as Record<string, string>)[key] ?? null;
+  return createPortal(
+    <div id="report-print" data-testid="report-print">
+      <h1>{result.title}</h1>
+      <p className="report-print-meta">
+        {t('reports.printedAt', { at: formatDateTime(printedAt.toISOString(), locale), by: me ? pick(me.fullName, me.fullNameTh) : '' })}
+        {' · '}
+        {t('reports.printRows', { n: result.meta.total.toLocaleString() })}
+      </p>
+      {result.filterLines.length > 0 && <p className="report-print-meta">{result.filterLines.join(' · ')}</p>}
+      <table>
+        <thead>
+          <tr>
+            {result.columns.map((c) => (
+              <th key={c.key} className={isNumericType(c.type) ? 'num' : undefined}>
+                {c.label}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {result.data.map((row, i) => (
+            <tr key={i}>
+              {result.columns.map((c) => (
+                <td key={c.key} className={isNumericType(c.type) ? 'num' : undefined}>
+                  {cellText(c.key, c.type, row[c.key], locale, label, reportKey)}
+                </td>
+              ))}
+            </tr>
+          ))}
+          {result.totals && result.data.length > 0 && (
+            <tr className="total">
+              {result.columns.map((c, i) => (
+                <td key={c.key} className={isNumericType(c.type) ? 'num' : undefined}>
+                  {i === 0 ? t('reports.totalAll') : c.total ? cellText(c.key, c.type, result.totals?.[c.key], locale, label, reportKey) : ''}
+                </td>
+              ))}
+            </tr>
+          )}
+        </tbody>
+      </table>
+    </div>,
+    document.body,
   );
 }
 
@@ -297,7 +388,20 @@ export function ReportsPage() {
   const [page, setPage] = useState(1);
   const [sort, setSort] = useState<string | undefined>(undefined);
   const [notice, setNotice] = useState<{ variant: 'info' | 'error' | 'warning'; text: string } | null>(null);
-  const [busy, setBusy] = useState<ExportFormat | null>(null);
+  const [busy, setBusy] = useState<ExportFormat | 'print' | null>(null);
+  const [printJob, setPrintJob] = useState<{ result: ReportResult; reportKey: string; printedAt: Date } | null>(null);
+  // Once the print view is in the DOM: show it alone (body class + print CSS) and open the dialog.
+  useEffect(() => {
+    if (!printJob) return;
+    document.body.classList.add('printing-report');
+    const done = () => document.body.classList.remove('printing-report');
+    window.addEventListener('afterprint', done, { once: true });
+    window.print();
+    return () => {
+      window.removeEventListener('afterprint', done);
+      done();
+    };
+  }, [printJob]);
   const createJob = useCreateReportJob();
   const canExport = !!report?.canExport;
 
@@ -315,6 +419,7 @@ export function ReportsPage() {
     setSort(undefined);
     setPage(1);
     setNotice(null);
+    setPrintJob(null);
   };
   const change = (key: string, value: string | boolean) => {
     setState((s) => ({ ...s, [key]: value }));
@@ -331,6 +436,26 @@ export function ReportsPage() {
   const startJob = async (format: ExportFormat) => {
     const job = await createJob.mutateAsync({ reportKey: report!.key, format, filters });
     setNotice({ variant: 'info', text: t('reports.jobStarted', { title: job.title }) });
+  };
+
+  /** Print: load every row (up to PRINT_MAX_ROWS) into the print-only view, then open the browser's print dialog. */
+  const print = async () => {
+    if (!report) return;
+    setNotice(null);
+    const total = result.data?.meta.total ?? 0;
+    if (total > PRINT_MAX_ROWS) {
+      setNotice({ variant: 'warning', text: t('reports.printTooLarge', { count: total.toLocaleString(), max: PRINT_MAX_ROWS.toLocaleString() }) });
+      return;
+    }
+    setBusy('print');
+    try {
+      const all = await fetchAllReportRows(report.key, filters);
+      setPrintJob({ result: all, reportKey: report.key, printedAt: new Date() });
+    } catch (err) {
+      setNotice({ variant: 'error', text: describeError(err, t) });
+    } finally {
+      setBusy(null);
+    }
   };
 
   const download = async (format: ExportFormat) => {
@@ -371,6 +496,7 @@ export function ReportsPage() {
   return (
     <>
       <PageHeader title={t('reports.title')} description={t('reports.subtitle')} />
+      {printJob && <PrintView result={printJob.result} reportKey={printJob.reportKey} printedAt={printJob.printedAt} />}
       <div className="grid gap-4 xl:grid-cols-[16rem_minmax(0,1fr)]">
         <div className="space-y-4">
           <nav aria-label={t('reports.list')}>
@@ -416,14 +542,22 @@ export function ReportsPage() {
                 <CardDescription>{report.description}</CardDescription>
               </div>
               {canExport && (
-                <div className="flex shrink-0 gap-2">
+                <div className="flex shrink-0 flex-wrap gap-2">
                   <Button variant="outline" onClick={() => void download('xlsx')} disabled={!!busy || invalidRange || !data}>
                     {busy === 'xlsx' ? <Loader2 className="size-4 animate-spin" /> : <FileSpreadsheet className="size-4" />}
                     {t('reports.excel')}
                   </Button>
+                  <Button variant="outline" onClick={() => void download('csv')} disabled={!!busy || invalidRange || !data}>
+                    {busy === 'csv' ? <Loader2 className="size-4 animate-spin" /> : <Sheet className="size-4" />}
+                    {t('reports.csv')}
+                  </Button>
                   <Button variant="outline" onClick={() => void download('pdf')} disabled={!!busy || invalidRange || !data}>
                     {busy === 'pdf' ? <Loader2 className="size-4 animate-spin" /> : <FileText className="size-4" />}
                     {t('reports.pdf')}
+                  </Button>
+                  <Button variant="outline" onClick={() => void print()} disabled={!!busy || invalidRange || !data}>
+                    {busy === 'print' ? <Loader2 className="size-4 animate-spin" /> : <Printer className="size-4" />}
+                    {t('reports.print')}
                   </Button>
                 </div>
               )}

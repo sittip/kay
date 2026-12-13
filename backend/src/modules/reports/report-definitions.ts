@@ -11,11 +11,13 @@
 import { likePattern } from '../../common/pagination/sort';
 import { ASSET_REPORTS } from './asset-reports';
 import { REPAIR_REPORTS } from './repair-reports';
+import { SYSTEM_REPORTS } from './system-reports';
 import {
   balanceSource,
   col,
   Conditions,
   dateRange,
+  ITEM_LOT_JOIN,
   productConditions,
   qtyText,
   REPORT_KEYS,
@@ -111,7 +113,7 @@ const stockMovement: ReportDefinition = {
   en: 'Stock movement',
   descriptionTh: 'ทุกรายการใน ledger (รับ/จ่าย/โอน/คืน/ปรับปรุง/กลับรายการ) พร้อมยอดคงเหลือหลังรายการของตำแหน่งนั้น',
   descriptionEn: 'Every ledger movement with the balance of its location after the movement',
-  filters: ['dateFrom', 'dateTo', 'warehouseId', 'transactionType', 'categoryId', 'itemType', 'productId', 'search'],
+  filters: ['dateFrom', 'dateTo', 'warehouseId', 'transactionType', 'categoryId', 'itemType', 'productId', 'lotId', 'search'],
   landscape: true,
   columns: () => [
     col('posted_at', 'วันเวลาบันทึก', 'Posted at', 'datetime', 14),
@@ -120,7 +122,8 @@ const stockMovement: ReportDefinition = {
     col('warehouse_code', 'คลัง', 'Warehouse', 'code', 10),
     col('location_code', 'ตำแหน่ง', 'Location', 'code', 12),
     col('sku', 'รหัสสินค้า', 'SKU', 'code', 12),
-    col('product_name', 'ชื่อสินค้า', 'Product', 'text', 22),
+    col('product_name', 'ชื่อสินค้า', 'Product', 'text', 20),
+    col('lot_no', 'Lot', 'Lot', 'code', 12),
     col('qty_in', 'รับเข้า', 'In', 'qty', 8, true),
     col('qty_out', 'จ่ายออก', 'Out', 'qty', 8, true),
     col('balance_after', 'คงเหลือ ณ ตำแหน่ง', 'Location balance', 'qty', 10),
@@ -132,14 +135,18 @@ const stockMovement: ReportDefinition = {
     where.push(warehouseCondition(ctx.scope, 'l.warehouse_id', params));
     dateRange(where, f, 'l.posted_at', 'timestamp');
     where.add(f.transactionType, (p) => `l.transaction_type = ${p}::transaction_type`);
+    where.add(f.lotId, (p) => `l.lot_id = ${p}`);
     productConditions(where, f);
     if (f.search?.trim()) {
-      where.add(likePattern(f.search), (p) => `(t.transaction_no ILIKE ${p} OR p.sku ILIKE ${p} OR p.name ILIKE ${p} OR p.name_th ILIKE ${p})`);
+      where.add(
+        likePattern(f.search),
+        (p) => `(t.transaction_no ILIKE ${p} OR p.sku ILIKE ${p} OR p.name ILIKE ${p} OR p.name_th ILIKE ${p} OR lt.lot_no ILIKE ${p})`,
+      );
     }
     return {
       sql: `SELECT l.entry_no, l.posted_at, t.transaction_no::text AS transaction_no, l.transaction_type::text AS transaction_type,
                    w.code::text AS warehouse_code, loc.full_code::text AS location_code, p.sku::text AS sku,
-                   ${localName('p', ctx.locale)} AS product_name,
+                   ${localName('p', ctx.locale)} AS product_name, lt.lot_no::text AS lot_no,
                    CASE WHEN l.direction = 'IN' THEN ${qtyText('l.quantity')} END AS qty_in,
                    CASE WHEN l.direction = 'OUT' THEN ${qtyText('l.quantity')} END AS qty_out,
                    ${qtyText('l.balance_qty_after')} AS balance_after, l.transaction_id
@@ -148,6 +155,7 @@ const stockMovement: ReportDefinition = {
               JOIN products p ON p.id = l.product_id
               JOIN warehouses w ON w.id = l.warehouse_id
               JOIN warehouse_locations loc ON loc.id = l.location_id
+              LEFT JOIN lots lt ON lt.id = l.lot_id
               ${where.sql}`,
       params: params.values,
       orderBy: 'r.entry_no',
@@ -164,6 +172,7 @@ function documentLines(type: 'STOCK_IN' | 'STOCK_OUT', ctx: ReportContext): Repo
   where.push(warehouseCondition(ctx.scope, 't.warehouse_id', params));
   dateRange(where, f, 't.transaction_date', 'date');
   productConditions(where, f);
+  where.add(f.lotId, (p) => `il.lot_id = ${p}`);
   if (type === 'STOCK_IN') where.add(f.supplierId, (p) => `t.supplier_id = ${p}`);
   if (type === 'STOCK_OUT') {
     where.add(f.employeeId, (p) => `t.requester_id = ${p}`);
@@ -173,7 +182,7 @@ function documentLines(type: 'STOCK_IN' | 'STOCK_OUT', ctx: ReportContext): Repo
     where.add(
       likePattern(f.search),
       (p) => `(t.transaction_no ILIKE ${p} OR t.reference_doc_no ILIKE ${p} OR p.sku ILIKE ${p} OR p.name ILIKE ${p}
-               OR p.name_th ILIKE ${p} OR i.serial_number ILIKE ${p})`,
+               OR p.name_th ILIKE ${p} OR i.serial_number ILIKE ${p} OR lt.lot_no ILIKE ${p})`,
     );
   }
   const specific =
@@ -192,7 +201,7 @@ function documentLines(type: 'STOCK_IN' | 'STOCK_OUT', ctx: ReportContext): Repo
   return {
     sql: `SELECT t.transaction_date::text AS doc_date, t.transaction_no::text AS transaction_no, i.line_no,
                  w.code::text AS warehouse_code, ${specific}
-                 p.sku::text AS sku, ${localName('p', ctx.locale)} AS product_name, i.serial_number, u.code::text AS unit,
+                 p.sku::text AS sku, ${localName('p', ctx.locale)} AS product_name, i.serial_number, lt.lot_no::text AS lot_no, u.code::text AS unit,
                  ${qtyText('i.quantity')} AS quantity,
                  t.id AS transaction_id
             FROM stock_transaction_items i
@@ -200,6 +209,7 @@ function documentLines(type: 'STOCK_IN' | 'STOCK_OUT', ctx: ReportContext): Repo
             JOIN warehouses w ON w.id = t.warehouse_id
             JOIN products p ON p.id = i.product_id
             JOIN units u ON u.id = p.unit_id
+            ${ITEM_LOT_JOIN}
             ${joins}
             ${where.sql}`,
     params: params.values,
@@ -214,7 +224,7 @@ const stockIn: ReportDefinition = {
   en: 'Goods received',
   descriptionTh: 'รายการรับสินค้าเข้าคลังตามวันที่เอกสาร (เฉพาะเอกสารที่บันทึกแล้วและไม่ถูกกลับรายการ)',
   descriptionEn: 'Received lines by document date (posted documents that were not reversed)',
-  filters: ['dateFrom', 'dateTo', 'warehouseId', 'supplierId', 'categoryId', 'itemType', 'productId', 'search'],
+  filters: ['dateFrom', 'dateTo', 'warehouseId', 'supplierId', 'categoryId', 'itemType', 'productId', 'lotId', 'search'],
   landscape: true,
   columns: () => [
     col('doc_date', 'วันที่', 'Date', 'date', 9),
@@ -225,6 +235,7 @@ const stockIn: ReportDefinition = {
     col('sku', 'รหัสสินค้า', 'SKU', 'code', 12),
     col('product_name', 'ชื่อสินค้า', 'Product', 'text', 22),
     col('serial_number', 'Serial', 'Serial', 'code', 11),
+    col('lot_no', 'Lot', 'Lot', 'code', 12),
     col('location_code', 'เข้าตำแหน่ง', 'To location', 'code', 11),
     col('quantity', 'จำนวน', 'Quantity', 'qty', 8, true),
     col('unit', 'หน่วย', 'Unit', 'code', 6),
@@ -239,7 +250,7 @@ const stockOut: ReportDefinition = {
   en: 'Goods issued',
   descriptionTh: 'รายการเบิกสินค้าตามวันที่เอกสาร พร้อมจำนวนที่คืนแล้ว (เฉพาะเอกสารที่บันทึกแล้วและไม่ถูกกลับรายการ)',
   descriptionEn: 'Issued lines by document date with the quantity already returned (posted, not reversed)',
-  filters: ['dateFrom', 'dateTo', 'warehouseId', 'employeeId', 'departmentId', 'categoryId', 'itemType', 'productId', 'search'],
+  filters: ['dateFrom', 'dateTo', 'warehouseId', 'employeeId', 'departmentId', 'categoryId', 'itemType', 'productId', 'lotId', 'search'],
   landscape: true,
   columns: () => [
     col('doc_date', 'วันที่', 'Date', 'date', 9),
@@ -251,6 +262,7 @@ const stockOut: ReportDefinition = {
     col('sku', 'รหัสสินค้า', 'SKU', 'code', 12),
     col('product_name', 'ชื่อสินค้า', 'Product', 'text', 20),
     col('serial_number', 'Serial', 'Serial', 'code', 10),
+    col('lot_no', 'Lot', 'Lot', 'code', 11),
     col('quantity', 'จำนวน', 'Quantity', 'qty', 7, true),
     col('returned_quantity', 'คืนแล้ว', 'Returned', 'qty', 7, true),
     col('unit', 'หน่วย', 'Unit', 'code', 6),
@@ -703,6 +715,61 @@ const stockCounts: ReportDefinition = {
   },
 };
 
+/** Spec report 2: on-hand quantity per lot and slot (Phase 6). */
+const stockByLot: ReportDefinition = {
+  key: 'stock-by-lot',
+  group: 'INVENTORY',
+  th: 'รายงานสินค้าแยกตาม Lot',
+  en: 'Stock by lot',
+  descriptionTh: 'คงเหลือปัจจุบันแยกตาม Lot และตำแหน่ง พร้อมวันที่รับ ผู้จำหน่าย และวันหมดประกันของ Lot',
+  descriptionEn: 'Current on-hand quantity per lot and slot with the receipt date, supplier and lot warranty',
+  filters: ['warehouseId', 'categoryId', 'itemType', 'productId', 'lotId', 'supplierId', 'search'],
+  landscape: true,
+  columns: () => [
+    col('lot_no', 'Lot', 'Lot', 'code', 14),
+    col('sku', 'รหัสสินค้า', 'SKU', 'code', 12),
+    col('product_name', 'ชื่อสินค้า', 'Product', 'text', 20),
+    col('warehouse_code', 'คลัง', 'Warehouse', 'code', 10),
+    col('location_code', 'ตำแหน่ง', 'Location', 'code', 12),
+    col('quantity', 'คงเหลือ', 'On hand', 'qty', 9, true),
+    col('unit', 'หน่วย', 'Unit', 'code', 6),
+    col('received_at', 'วันที่รับ', 'Received', 'date', 9),
+    col('receipt_no', 'ใบรับ', 'Receipt', 'code', 13),
+    col('supplier_name', 'ผู้จำหน่าย', 'Supplier', 'text', 14),
+    col('warranty_end', 'หมดประกัน', 'Warranty end', 'date', 9),
+  ],
+  build(ctx) {
+    const f = ctx.filters;
+    const params = new SqlParams();
+    const where = new Conditions(params);
+    where.push('lb.quantity > 0');
+    where.push(warehouseCondition(ctx.scope, 'lb.warehouse_id', params));
+    productConditions(where, f);
+    where.add(f.lotId, (p) => `lt.id = ${p}`);
+    where.add(f.supplierId, (p) => `lt.supplier_id = ${p}`);
+    if (f.search?.trim()) {
+      where.add(likePattern(f.search), (p) => `(lt.lot_no ILIKE ${p} OR p.sku ILIKE ${p} OR p.name ILIKE ${p} OR p.name_th ILIKE ${p})`);
+    }
+    return {
+      sql: `SELECT lt.lot_no::text AS lot_no, p.sku::text AS sku, ${localName('p', ctx.locale)} AS product_name,
+                   w.code::text AS warehouse_code, loc.full_code::text AS location_code, ${qtyText('lb.quantity')} AS quantity,
+                   u.code::text AS unit, lt.received_at, rt.transaction_no::text AS receipt_no, s.name AS supplier_name,
+                   lt.warranty_end::text AS warranty_end, lt.id AS lot_id, lb.location_id
+              FROM lot_balances lb
+              JOIN lots lt ON lt.id = lb.lot_id
+              JOIN products p ON p.id = lb.product_id
+              JOIN units u ON u.id = p.unit_id
+              JOIN warehouses w ON w.id = lb.warehouse_id
+              JOIN warehouse_locations loc ON loc.id = lb.location_id
+              LEFT JOIN stock_transactions rt ON rt.id = lt.receipt_transaction_id
+              LEFT JOIN suppliers s ON s.id = lt.supplier_id
+              ${where.sql}`,
+      params: params.values,
+      orderBy: 'r.sku, r.received_at NULLS FIRST, r.lot_no, r.location_code, r.lot_id, r.location_id',
+    };
+  },
+};
+
 const INVENTORY_REPORTS = {
   'stock-balance': stockBalance,
   'stock-summary': stockSummary,
@@ -713,12 +780,13 @@ const INVENTORY_REPORTS = {
   'stock-transfers': stockTransfers,
   'stock-adjustments': stockAdjustments,
   'stock-counts': stockCounts,
+  'stock-by-lot': stockByLot,
   'low-stock': lowStock,
   warehouses,
   slots,
 } as const;
 
-export const REPORTS: Readonly<Record<ReportKey, ReportDefinition>> = { ...INVENTORY_REPORTS, ...ASSET_REPORTS, ...REPAIR_REPORTS };
+export const REPORTS: Readonly<Record<ReportKey, ReportDefinition>> = { ...INVENTORY_REPORTS, ...ASSET_REPORTS, ...REPAIR_REPORTS, ...SYSTEM_REPORTS };
 
 // Every key has exactly one definition (checked at load time).
 for (const key of REPORT_KEYS) {
