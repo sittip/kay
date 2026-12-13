@@ -2,17 +2,33 @@
 // Pure rules of the repair workflow (V3-C, docs/05 §5.6). The service checks them first to answer with a
 // precise error; the asset trigger of migration 0021 guards the asset side for every writer.
 //
-//   REPAIR_REQUESTED --receive--> RECEIVED --start--> UNDER_REPAIR <--> WAITING_PARTS
-//   UNDER_REPAIR / WAITING_PARTS --complete--> COMPLETED --close--> CLOSED
-//   any active status --cancel--> CANCELLED
+// Spec names (ASSET HUB Phase 5, migration 0027): New = REPAIR_REQUESTED, Received, Diagnosing, In Progress =
+// UNDER_REPAIR, Waiting Parts, Completed / Unrepairable, Closed (+ CANCELLED).
+//
+//   REPAIR_REQUESTED --receive--> RECEIVED --diagnose--> DIAGNOSING --start--> UNDER_REPAIR <--> WAITING_PARTS
+//   (diagnosis is optional: RECEIVED --start--> UNDER_REPAIR; DIAGNOSING --waitParts--> WAITING_PARTS)
+//   DIAGNOSING / UNDER_REPAIR / WAITING_PARTS --complete--> COMPLETED (REPAIRED) or UNREPAIRABLE (NOT_REPAIRED)
+//   COMPLETED / UNREPAIRABLE --close--> CLOSED;  any active status --cancel--> CANCELLED
 // Asset status follows the request: REPAIR_REQUESTED (requested / received), UNDER_REPAIR, WAITING_PARTS,
 // REPAIRED (completed, repaired) and back to IN_STOCK / DAMAGED (by condition) / ASSIGNED when closed, cancelled or not repairable.
 import type { AssetStatus } from '../assets/asset-rules';
 
-export const REPAIR_STATUSES = ['REPAIR_REQUESTED', 'RECEIVED', 'UNDER_REPAIR', 'WAITING_PARTS', 'COMPLETED', 'CLOSED', 'CANCELLED'] as const;
+export const REPAIR_STATUSES = [
+  'REPAIR_REQUESTED',
+  'RECEIVED',
+  'DIAGNOSING',
+  'UNDER_REPAIR',
+  'WAITING_PARTS',
+  'COMPLETED',
+  'UNREPAIRABLE',
+  'CLOSED',
+  'CANCELLED',
+] as const;
 export type RepairStatus = (typeof REPAIR_STATUSES)[number];
 
-export const ACTIVE_REPAIR_STATUSES: readonly RepairStatus[] = ['REPAIR_REQUESTED', 'RECEIVED', 'UNDER_REPAIR', 'WAITING_PARTS'];
+export const ACTIVE_REPAIR_STATUSES: readonly RepairStatus[] = ['REPAIR_REQUESTED', 'RECEIVED', 'DIAGNOSING', 'UNDER_REPAIR', 'WAITING_PARTS'];
+/** Statuses in which spare parts may be issued (also enforced by trg_tx_repair_parts_guard). */
+export const PARTS_ISSUE_STATUSES: readonly RepairStatus[] = ['RECEIVED', 'DIAGNOSING', 'UNDER_REPAIR', 'WAITING_PARTS'];
 
 export const REPAIR_PROBLEM_TYPES = [
   'POWER_FAILURE',
@@ -34,17 +50,23 @@ export type RepairOutcome = (typeof REPAIR_OUTCOMES)[number];
 export const ATTACHMENT_TAGS = ['BEFORE', 'AFTER'] as const;
 export type AttachmentTag = (typeof ATTACHMENT_TAGS)[number];
 
-export type RepairAction = 'receive' | 'start' | 'waitParts' | 'complete' | 'close' | 'cancel';
+export type RepairAction = 'receive' | 'diagnose' | 'start' | 'waitParts' | 'complete' | 'close' | 'cancel';
 
 /** Request statuses each action may start from, and the status it leads to. */
 export const REPAIR_ACTIONS: Readonly<Record<RepairAction, { from: readonly RepairStatus[]; to: RepairStatus }>> = {
   receive: { from: ['REPAIR_REQUESTED'], to: 'RECEIVED' },
-  start: { from: ['RECEIVED', 'WAITING_PARTS'], to: 'UNDER_REPAIR' },
-  waitParts: { from: ['UNDER_REPAIR'], to: 'WAITING_PARTS' },
-  complete: { from: ['UNDER_REPAIR', 'WAITING_PARTS'], to: 'COMPLETED' },
-  close: { from: ['COMPLETED'], to: 'CLOSED' },
+  diagnose: { from: ['RECEIVED'], to: 'DIAGNOSING' },
+  start: { from: ['RECEIVED', 'DIAGNOSING', 'WAITING_PARTS'], to: 'UNDER_REPAIR' },
+  waitParts: { from: ['DIAGNOSING', 'UNDER_REPAIR'], to: 'WAITING_PARTS' },
+  complete: { from: ['DIAGNOSING', 'UNDER_REPAIR', 'WAITING_PARTS'], to: 'COMPLETED' },
+  close: { from: ['COMPLETED', 'UNREPAIRABLE'], to: 'CLOSED' },
   cancel: { from: ACTIVE_REPAIR_STATUSES, to: 'CANCELLED' },
 };
+
+/** Status an action leads to: complete is COMPLETED when repaired, UNREPAIRABLE when not. */
+export function targetStatus(action: RepairAction, outcome?: RepairOutcome | null): RepairStatus {
+  return action === 'complete' && outcome === 'NOT_REPAIRED' ? 'UNREPAIRABLE' : REPAIR_ACTIONS[action].to;
+}
 
 export function canApply(action: RepairAction, status: RepairStatus): boolean {
   return REPAIR_ACTIONS[action].from.includes(status);
@@ -63,12 +85,15 @@ export function assetStatusFor(status: RepairStatus, service: 'IN_STOCK' | 'ASSI
     case 'REPAIR_REQUESTED':
     case 'RECEIVED':
       return 'REPAIR_REQUESTED';
+    case 'DIAGNOSING':
     case 'UNDER_REPAIR':
       return 'UNDER_REPAIR';
     case 'WAITING_PARTS':
       return 'WAITING_PARTS';
     case 'COMPLETED':
-      return outcome === 'REPAIRED' ? 'REPAIRED' : service;
+      return outcome === 'NOT_REPAIRED' ? service : 'REPAIRED';
+    case 'UNREPAIRABLE':
+      return service;
     case 'CLOSED':
     case 'CANCELLED':
       return service;

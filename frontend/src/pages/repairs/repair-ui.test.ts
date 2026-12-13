@@ -1,6 +1,7 @@
 // File: frontend/src/pages/repairs/repair-ui.test.ts
 import { describe, expect, it } from 'vitest';
-import { canReport, cleanParts, emptyPart, serviceStatus } from './repair-ui';
+import type { IssuedPart } from '@/api/repairs';
+import { canReport, isPositiveQty, returnableParts, returnQtyError, serviceStatus } from './repair-ui';
 
 describe('repair ui helpers', () => {
   it('reports only assets in service', () => {
@@ -16,19 +17,19 @@ describe('repair ui helpers', () => {
     expect(serviceStatus(null, 'BROKEN')).toBe('DAMAGED');
   });
 
-  it('cleans the part rows of a log: no price, positive quantities, blank rows ignored', () => {
-    const { parts, errors } = cleanParts([
-      { partName: ' Mainboard ', quantity: '1', unit: 'ชิ้น' },
-      emptyPart(),
-      { partName: 'Paste', quantity: '0.5', unit: '' },
-      { partName: '', quantity: '2', unit: '' },
-      { partName: 'Fan', quantity: '0', unit: '' },
-      { partName: 'Screw', quantity: '1.23456', unit: '' },
-    ]);
-    expect(parts).toEqual([
-      { partName: 'Mainboard', quantity: '1', unit: 'ชิ้น' },
-      { partName: 'Paste', quantity: '0.5', unit: null },
-    ]);
-    expect(errors).toEqual({ 3: 'name', 4: 'quantity', 5: 'quantity' });
+  it('lists the issued parts still out and checks a return quantity against them', () => {
+    const part = (documentStatus: 'POSTED' | 'REVERSED', usedQuantity: string) =>
+      ({ itemId: `${documentStatus}-${usedQuantity}`, documentStatus, usedQuantity }) as unknown as IssuedPart;
+    const parts = [part('POSTED', '2'), part('POSTED', '0'), part('REVERSED', '0'), part('POSTED', '0.5')];
+    expect(returnableParts(parts).map((p) => p.itemId)).toEqual(['POSTED-2', 'POSTED-0.5']);
+    expect(returnQtyError('1', '2')).toBeNull();
+    expect(returnQtyError('2', '2')).toBeNull();
+    expect(returnQtyError('2.0001', '2')).toBe('tooMany');
+    expect(returnQtyError('0.25', '0.5')).toBeNull();
+    expect(returnQtyError('0', '2')).toBe('quantity');
+    expect(returnQtyError('abc', '2')).toBe('quantity');
+    expect(returnQtyError('1.23456', '2')).toBe('quantity');
+    expect(isPositiveQty('3')).toBe(true);
+    expect(isPositiveQty('-1')).toBe(false);
   });
 });

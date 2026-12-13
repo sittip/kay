@@ -1,5 +1,5 @@
 // File: frontend/src/pages/repairs/RepairDialogs.tsx
-// Workflow dialogs of a repair request: receive / wait parts / close (remark), assign a technician,
+// Workflow dialogs of a repair request: receive / diagnose / wait parts / close (remark), assign a technician,
 // start (external shop, warranty claim), complete (outcome, condition, result) and cancel (reason).
 // Which ones show is decided by the API (detail.actions).
 import { useState } from 'react';
@@ -49,8 +49,9 @@ function TechnicianSelect({ repair, value, onChange, optional }: { repair: Repai
   );
 }
 
-const ACTION_LABEL: Record<SimpleRepairAction, 'repair.action.receive' | 'repair.action.waitParts' | 'repair.action.close'> = {
+const ACTION_LABEL: Record<SimpleRepairAction, 'repair.action.receive' | 'repair.action.diagnose' | 'repair.action.waitParts' | 'repair.action.close'> = {
   receive: 'repair.action.receive',
+  diagnose: 'repair.action.diagnose',
   'wait-parts': 'repair.action.waitParts',
   close: 'repair.action.close',
 };

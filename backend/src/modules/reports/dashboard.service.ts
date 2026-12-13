@@ -27,7 +27,7 @@ import { lowStockQuery } from './report-definitions';
 import { BKK, localName, MONTH_START_SQL, resolveScope, SqlParams, TODAY_BKK_SQL, warehouseCondition, type ReportScope } from './report-scope';
 
 const and = (cond: string | null) => (cond ? ` AND ${cond}` : '');
-const REPAIR_OVERDUE = `(rr.status IN ('REPAIR_REQUESTED', 'RECEIVED', 'UNDER_REPAIR', 'WAITING_PARTS') AND rr.due_at < now())`;
+const REPAIR_OVERDUE = `(rr.status IN ('REPAIR_REQUESTED', 'RECEIVED', 'DIAGNOSING', 'UNDER_REPAIR', 'WAITING_PARTS') AND rr.due_at < now())`;
 
 @Injectable()
 export class DashboardService {
@@ -122,9 +122,11 @@ export class DashboardService {
       `SELECT count(*)::int AS total,
               count(*) FILTER (WHERE rr.status = 'REPAIR_REQUESTED')::int AS pending,
               count(*) FILTER (WHERE rr.status = 'RECEIVED')::int AS received,
+              count(*) FILTER (WHERE rr.status = 'DIAGNOSING')::int AS diagnosing,
               count(*) FILTER (WHERE rr.status = 'UNDER_REPAIR')::int AS "inProgress",
               count(*) FILTER (WHERE rr.status = 'WAITING_PARTS')::int AS "waitingParts",
               count(*) FILTER (WHERE rr.status = 'COMPLETED')::int AS completed,
+              count(*) FILTER (WHERE rr.status = 'UNREPAIRABLE')::int AS unrepairable,
               count(*) FILTER (WHERE rr.status = 'CLOSED')::int AS closed,
               count(*) FILTER (WHERE ${REPAIR_OVERDUE})::int AS overdue
          FROM repair_requests rr WHERE true${and(wh)}`,

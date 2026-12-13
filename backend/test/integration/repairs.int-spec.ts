@@ -169,20 +169,18 @@ describe('HTTP: repair management', () => {
       const logged = await http()
         .post(`/api/v1/repairs/${id}/logs`)
         .set(await as(TECHNICIAN))
-        .send({ findings: 'บอร์ดไหม้', actionTaken: 'เปลี่ยนบอร์ด', parts: [{ partName: 'Mainboard', quantity: '1', unit: 'ชิ้น', productId: notebook }, { partName: 'Thermal paste', quantity: '0.5' }] })
+        .send({ findings: 'บอร์ดไหม้', actionTaken: 'เปลี่ยนบอร์ด' })
         .then(status(201));
       expect(logged.body.logs).toHaveLength(1);
-      expect(logged.body.logs[0]).toMatchObject({ findings: 'บอร์ดไหม้', actionTaken: 'เปลี่ยนบอร์ด' });
-      expect(logged.body.logs[0].parts).toEqual(
-        expect.arrayContaining([
-          expect.objectContaining({ partName: 'Mainboard', quantity: '1', unit: 'ชิ้น', productId: notebook, productSku: 'NB-DELL-5440' }),
-          expect.objectContaining({ partName: 'Thermal paste', quantity: '0.5', productId: null }),
-        ]),
-      );
-      for (const part of logged.body.logs[0].parts) expect(Object.keys(part).some((k) => /price|cost|amount/i.test(k))).toBe(false);
+      expect(logged.body.logs[0]).toMatchObject({ findings: 'บอร์ดไหม้', actionTaken: 'เปลี่ยนบอร์ด', parts: [] });
       await http().post(`/api/v1/repairs/${id}/logs`).set(await as(TECHNICIAN)).send({}).then(status(400));
-      await http().post(`/api/v1/repairs/${id}/logs`).set(await as(TECHNICIAN)).send({ parts: [{ partName: 'x', quantity: '0' }] }).then(status(400));
-      await http().post(`/api/v1/repairs/${id}/logs`).set(await as(TECHNICIAN)).send({ parts: [{ partName: 'x', quantity: '1', price: '100' }] }).then(status(400));
+      // Parts are no longer typed into a log: they are issued from stock (POST /repairs/{id}/parts).
+      const typed = await http()
+        .post(`/api/v1/repairs/${id}/logs`)
+        .set(await as(TECHNICIAN))
+        .send({ findings: 'x', parts: [{ partName: 'Mainboard', quantity: '1' }] })
+        .then(status(400));
+      expect(typed.body.details).toEqual([expect.objectContaining({ field: 'parts' })]);
 
       const completed = await act(id, 'complete', TECHNICIAN, { outcome: 'REPAIRED', result: 'เปลี่ยนบอร์ดแล้วใช้งานได้', conditionAfter: 'GOOD' }).then(status(200));
       expect(completed.body).toMatchObject({ status: 'COMPLETED', outcome: 'REPAIRED', conditionAfter: 'GOOD', assetStatus: 'REPAIRED' });
@@ -190,7 +188,10 @@ describe('HTTP: repair management', () => {
 
       const closed = await act(id, 'close', OFFICER, { remark: 'ตรวจรับแล้ว' }).then(status(200));
       expect(closed.body).toMatchObject({ status: 'CLOSED', assetStatus: 'IN_STOCK', closedByName: expect.any(String) });
-      expect(closed.body.actions).toEqual({ receive: false, assign: false, start: false, waitParts: false, complete: false, close: false, cancel: false, log: false, attach: false });
+      expect(closed.body.actions).toEqual({
+        receive: false, assign: false, diagnose: false, start: false, waitParts: false, complete: false, close: false, cancel: false, log: false, attach: false,
+        issueParts: false, returnParts: false,
+      });
       expect(closed.body.statusHistory.map((h: Body) => `${h.fromStatus ?? ''}>${h.toStatus}`)).toEqual([
         '>REPAIR_REQUESTED',
         'REPAIR_REQUESTED>RECEIVED',
@@ -231,9 +232,10 @@ describe('HTTP: repair management', () => {
       await act(created.body.id, 'receive', OFFICER, { technicianId: technician }).then(status(200));
       await act(created.body.id, 'start').then(status(200));
       const done = await act(created.body.id, 'complete', TECHNICIAN, { outcome: 'NOT_REPAIRED', result: 'ฮาร์ดดิสก์เสียต้องเปลี่ยนเครื่อง', conditionAfter: 'BROKEN' }).then(status(200));
-      expect(done.body).toMatchObject({ outcome: 'NOT_REPAIRED', assetStatus: 'ASSIGNED' });
+      expect(done.body).toMatchObject({ status: 'UNREPAIRABLE', outcome: 'NOT_REPAIRED', assetStatus: 'ASSIGNED' });
       expect(await assetRow(a)).toMatchObject({ status: 'ASSIGNED', condition: 'BROKEN', current_holder_id: somchai });
-      await act(created.body.id, 'close', TECHNICIAN).then(status(200));
+      const closed = await act(created.body.id, 'close', TECHNICIAN).then(status(200));
+      expect(closed.body.statusHistory.map((h: Body) => h.toStatus)).toEqual(['REPAIR_REQUESTED', 'RECEIVED', 'UNDER_REPAIR', 'UNREPAIRABLE', 'CLOSED']);
       expect(await assetRow(a)).toMatchObject({ status: 'ASSIGNED', current_holder_id: somchai });
     });
 
@@ -258,7 +260,7 @@ describe('HTTP: repair management', () => {
       await act(notFixed.body.id, 'receive', OFFICER, { technicianId: technician }).then(status(200));
       await act(notFixed.body.id, 'start').then(status(200));
       const done = await act(notFixed.body.id, 'complete', TECHNICIAN, { outcome: 'NOT_REPAIRED', result: 'ซ่อมไม่ได้', conditionAfter: 'BROKEN' }).then(status(200));
-      expect(done.body.assetStatus).toBe('DAMAGED');
+      expect(done.body).toMatchObject({ status: 'UNREPAIRABLE', assetStatus: 'DAMAGED' });
       expect(await assetRow(b)).toMatchObject({ status: 'DAMAGED', condition: 'BROKEN', location_id: slot });
 
       const cancelled = await report(c).then(status(201));
@@ -298,6 +300,139 @@ describe('HTTP: repair management', () => {
       const mine = await http().get('/api/v1/repairs').query({ assignedToMe: true }).set(await as(TECHNICIAN)).then(status(200));
       expect(mine.body.data.map((r: Body) => r.id)).toContain(created.body.id);
       await act(created.body.id, 'cancel', OFFICER, { reason: 'ทดสอบเสร็จ' }).then(status(200));
+    });
+  });
+
+  describe('diagnosis and spare parts (business rule 12)', () => {
+    let ram: string;
+    let partsSlot: string;
+    const qtyAt = async (productId: string, locationId: string) =>
+      (await one<{ q: string } | undefined>(`SELECT trim_scale(quantity)::text AS q FROM stock_balances WHERE product_id = $1 AND location_id = $2`, [productId, locationId]))?.q ?? '0';
+    const lotQty = async (lotNo: string) =>
+      (
+        await one<{ q: string } | undefined>(
+          `SELECT trim_scale(sum(b.quantity))::text AS q FROM lot_balances b JOIN lots l ON l.id = b.lot_id WHERE l.lot_no = $1 AND l.product_id = $2`,
+          [lotNo, ram],
+        )
+      )?.q ?? '0';
+    const issueParts = async (id: string, body: Body, email = ADMIN, key = randomUUID()) =>
+      http().post(`/api/v1/repairs/${id}/parts`).set(await as(email)).set('Idempotency-Key', key).send(body);
+    const returnParts = async (id: string, body: Body, email = ADMIN) =>
+      http().post(`/api/v1/repairs/${id}/parts/return`).set(await as(email)).set('Idempotency-Key', randomUUID()).send(body);
+    const ramLine = (quantity: string, extra: Body = {}) => ({ productId: ram, fromLocationId: partsSlot, quantity, ...extra });
+
+    beforeAll(async () => {
+      ram = (await one<{ id: string }>(`SELECT id FROM products WHERE sku = 'SP-RAM-16G'`)).id;
+      partsSlot = (
+        await one<{ id: string }>(
+          `SELECT l.id FROM warehouse_locations l
+            WHERE l.warehouse_id = $1 AND l.level = 'SLOT' AND l.is_active AND l.capacity IS NULL AND l.id <> $2
+              AND NOT EXISTS (SELECT 1 FROM stock_balances b WHERE b.location_id = l.id)
+            ORDER BY l.full_code LIMIT 1`,
+          [hq, slot],
+        )
+      ).id;
+      for (const [lotNo, quantity] of [['RAM-A', '3'], ['RAM-B', '5']]) {
+        await http()
+          .post('/api/v1/stock-in')
+          .set(await as(ADMIN))
+          .set('Idempotency-Key', randomUUID())
+          .send({ warehouseId: hq, lines: [{ productId: ram, toLocationId: partsSlot, quantity, lotNo }] })
+          .then(status(201));
+      }
+    });
+
+    it('diagnoses, issues parts from stock by lot (FIFO), returns the unused ones and counts what was used', async () => {
+      const [a] = await receive(1);
+      const created = await report(a).then(status(201));
+      const id = created.body.id as string;
+      await act(id, 'diagnose').then(status(409)); // must be received first
+      await act(id, 'receive', OFFICER, { technicianId: technician }).then(status(200));
+      const diagnosing = await act(id, 'diagnose', TECHNICIAN, { remark: 'ตรวจพบแรมเสีย' }).then(status(200));
+      expect(diagnosing.body).toMatchObject({ status: 'DIAGNOSING', assetStatus: 'UNDER_REPAIR', diagnosedAt: expect.any(String) });
+      expect(await assetRow(a)).toMatchObject({ status: 'UNDER_REPAIR' });
+      expect(diagnosing.body.actions).toMatchObject({ start: true, waitParts: true, complete: true, issueParts: false }); // technician has no stock.out.create
+      expect((await detail(id, ADMIN)).body.actions).toMatchObject({ issueParts: true, returnParts: false });
+
+      await issueParts(id, { warehouseId: hq, lines: [ramLine('1')] }, TECHNICIAN).then(status(403));
+      const bad = await issueParts(id, { warehouseId: hq, lines: [ramLine('1'), { productId: notebook, fromLocationId: slot, quantity: '1' }] }).then(status(400));
+      expect(bad.body.details).toEqual([expect.objectContaining({ field: 'lines.1.productId' })]);
+      const tooMany = await issueParts(id, { warehouseId: hq, lines: [ramLine('99')] }).then(status(409));
+      expect(tooMany.body.code).toBe('INSUFFICIENT_STOCK');
+      expect(await qtyAt(ram, partsSlot)).toBe('8');
+
+      const key = randomUUID();
+      const issued = await issueParts(id, { warehouseId: hq, remarks: 'เปลี่ยนแรม', lines: [ramLine('4')] }, ADMIN, key).then(status(201));
+      expect(issued.body.transactionNo).toMatch(/^OUT-\d{4}-\d{6}$/);
+      const replay = await issueParts(id, { warehouseId: hq, remarks: 'เปลี่ยนแรม', lines: [ramLine('4')] }, ADMIN, key).then(status(200));
+      expect(replay.headers['idempotent-replay']).toBe('true');
+      expect(replay.body.transactionId).toBe(issued.body.transactionId);
+      expect(await qtyAt(ram, partsSlot)).toBe('4');
+      expect([await lotQty('RAM-A'), await lotQty('RAM-B')]).toEqual(['0', '4']); // oldest lot first
+      const doc = await one<{ repair_id: string; requester_id: string; reference_doc_no: string; purpose: string }>(
+        'SELECT repair_id, requester_id, reference_doc_no, purpose FROM stock_transactions WHERE id = $1',
+        [issued.body.transactionId],
+      );
+      expect(doc).toEqual({ repair_id: id, requester_id: technician, reference_doc_no: created.body.repairNo, purpose: `อะไหล่ซ่อม ${created.body.repairNo}` });
+
+      const parts = issued.body.repair.parts as Body[];
+      expect(parts.map((p) => [p.lotNo, p.quantity, p.usedQuantity])).toEqual([['RAM-A', '3', '3'], ['RAM-B', '1', '1']]);
+      expect(parts[0]).toMatchObject({ sku: 'SP-RAM-16G', transactionNo: issued.body.transactionNo, documentStatus: 'POSTED', returnedQuantity: '0' });
+      for (const part of parts) expect(Object.keys(part).some((k) => /price|cost|amount/i.test(k))).toBe(false);
+      expect(issued.body.repair.actions).toMatchObject({ returnParts: true });
+
+      // Return one unused module from lot RAM-A: stock and lot balance come back, "used" goes down.
+      await returnParts(id, { warehouseId: hq, lines: [{ referenceItemId: randomUUID(), toLocationId: partsSlot, quantity: '1' }] }).then(status(400));
+      await returnParts(id, { warehouseId: hq, lines: [{ referenceItemId: parts[0].itemId, toLocationId: partsSlot, quantity: '4' }] }).then(status(409));
+      const back = await returnParts(id, { warehouseId: hq, lines: [{ referenceItemId: parts[0].itemId, toLocationId: partsSlot, quantity: '1' }] }).then(status(201));
+      expect(back.body.transactionNo).toMatch(/^RTN-\d{4}-\d{6}$/);
+      expect(await qtyAt(ram, partsSlot)).toBe('5');
+      expect(await lotQty('RAM-A')).toBe('1');
+      expect(back.body.repair.parts.map((p: Body) => [p.lotNo, p.returnedQuantity, p.usedQuantity])).toEqual([['RAM-A', '1', '2'], ['RAM-B', '0', '1']]);
+      expect(back.body.repair.partDocuments.map((d: Body) => d.type)).toEqual(['STOCK_OUT', 'RETURN']);
+
+      // Unrepairable: no more parts can be issued, unused ones can still come back, then close.
+      const done = await act(id, 'complete', TECHNICIAN, { outcome: 'NOT_REPAIRED', result: 'บอร์ดเสียเพิ่ม ซ่อมไม่คุ้ม', conditionAfter: 'BROKEN' }).then(status(200));
+      expect(done.body).toMatchObject({ status: 'UNREPAIRABLE', outcome: 'NOT_REPAIRED', assetStatus: 'DAMAGED' });
+      const late = await issueParts(id, { warehouseId: hq, lines: [ramLine('1')] }).then(status(409));
+      expect(late.body.code).toBe('REPAIR_INVALID_STATUS');
+      await returnParts(id, { warehouseId: hq, lines: [{ referenceItemId: parts[1].itemId, toLocationId: partsSlot, quantity: '1' }] }).then(status(201));
+      const closed = await act(id, 'close', TECHNICIAN).then(status(200));
+      expect(closed.body.statusHistory.map((h: Body) => h.toStatus)).toEqual(['REPAIR_REQUESTED', 'RECEIVED', 'DIAGNOSING', 'UNREPAIRABLE', 'CLOSED']);
+      expect(closed.body.parts.map((p: Body) => p.usedQuantity)).toEqual(['2', '0']);
+      expect(await qtyAt(ram, partsSlot)).toBe('6');
+
+      // The database itself refuses parts for a closed request and links of other document types.
+      const adminId = await userId(ADMIN);
+      await expect(
+        service.query(
+          `INSERT INTO stock_transactions (transaction_no, transaction_type, warehouse_id, created_by, repair_id) VALUES ('OUT-TEST-1', 'STOCK_OUT', $1, $2, $3)`,
+          [hq, adminId, id],
+        ),
+      ).rejects.toMatchObject({ hint: 'REPAIR_INVALID_STATUS' });
+      await expect(
+        service.query(
+          `INSERT INTO stock_transactions (transaction_no, transaction_type, warehouse_id, created_by, repair_id) VALUES ('IN-TEST-1', 'STOCK_IN', $1, $2, $3)`,
+          [hq, adminId, id],
+        ),
+      ).rejects.toMatchObject({ constraint: 'chk_tx_repair_type' });
+    });
+
+    it('lets warehouse staff issue parts, keeps other warehouses out and refuses requests that are not being worked on', async () => {
+      const [a] = await receive(1);
+      const created = await report(a).then(status(201));
+      const id = created.body.id as string;
+      const fresh = await issueParts(id, { warehouseId: hq, lines: [ramLine('1')] }).then(status(409)); // REPAIR_REQUESTED
+      expect(fresh.body.code).toBe('REPAIR_INVALID_STATUS');
+      await act(id, 'receive', OFFICER, { technicianId: technician }).then(status(200));
+      await issueParts(id, { warehouseId: hq, lines: [ramLine('1')] }, STAFF_CNX).then(status(404)); // cannot see the request
+      const byStaff = await issueParts(id, { warehouseId: hq, lines: [ramLine('1')] }, STAFF_BKK).then(status(201));
+      expect(byStaff.body.repair).toMatchObject({ status: 'RECEIVED' });
+      expect(byStaff.body.repair.parts).toHaveLength(1);
+      await act(id, 'cancel', OFFICER, { reason: 'ทดสอบเสร็จ' }).then(status(200));
+      await issueParts(id, { warehouseId: hq, lines: [ramLine('1')] }).then(status(409));
+      // A cancelled request keeps its parts history; the unused module can still come back.
+      await returnParts(id, { warehouseId: hq, lines: [{ referenceItemId: byStaff.body.repair.parts[0].itemId, toLocationId: partsSlot, quantity: '1' }] }, STAFF_BKK).then(status(201));
     });
   });
 

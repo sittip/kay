@@ -8,6 +8,7 @@ import {
   parseSlaHours,
   REPAIR_ACTIONS,
   REPAIR_STATUSES,
+  targetStatus,
   type RepairAction,
   type RepairStatus,
 } from './repair-rules';
@@ -20,18 +21,30 @@ describe('repair workflow', () => {
     expect(allowed.sort()).toEqual(
       [
         'REPAIR_REQUESTED-receive->RECEIVED',
+        'RECEIVED-diagnose->DIAGNOSING',
         'RECEIVED-start->UNDER_REPAIR',
+        'DIAGNOSING-start->UNDER_REPAIR',
         'WAITING_PARTS-start->UNDER_REPAIR',
+        'DIAGNOSING-waitParts->WAITING_PARTS',
         'UNDER_REPAIR-waitParts->WAITING_PARTS',
+        'DIAGNOSING-complete->COMPLETED',
         'UNDER_REPAIR-complete->COMPLETED',
         'WAITING_PARTS-complete->COMPLETED',
         'COMPLETED-close->CLOSED',
+        'UNREPAIRABLE-close->CLOSED',
         'REPAIR_REQUESTED-cancel->CANCELLED',
         'RECEIVED-cancel->CANCELLED',
+        'DIAGNOSING-cancel->CANCELLED',
         'UNDER_REPAIR-cancel->CANCELLED',
         'WAITING_PARTS-cancel->CANCELLED',
       ].sort(),
     );
+  });
+
+  it('completes as COMPLETED when repaired and UNREPAIRABLE when not', () => {
+    expect(targetStatus('complete', 'REPAIRED')).toBe('COMPLETED');
+    expect(targetStatus('complete', 'NOT_REPAIRED')).toBe('UNREPAIRABLE');
+    expect(targetStatus('diagnose')).toBe('DIAGNOSING');
   });
 
   it('treats CLOSED and CANCELLED as terminal', () => {
@@ -42,12 +55,12 @@ describe('repair workflow', () => {
   });
 
   it('maps every request step to an asset status the asset state machine accepts', () => {
-    for (const service of ['IN_STOCK', 'ASSIGNED'] as const) {
+    for (const service of ['IN_STOCK', 'ASSIGNED', 'DAMAGED'] as const) {
       for (const a of Object.keys(REPAIR_ACTIONS) as RepairAction[]) {
         for (const from of REPAIR_STATUSES.filter((s) => canApply(a, s))) {
           for (const outcome of ['REPAIRED', 'NOT_REPAIRED'] as const) {
             const before = assetStatusFor(from, service, outcome);
-            const after = assetStatusFor(REPAIR_ACTIONS[a].to, service, outcome);
+            const after = assetStatusFor(targetStatus(a, outcome), service, outcome);
             if (before !== after) expect(ASSET_TRANSITIONS[before]).toContain(after);
           }
         }
@@ -60,7 +73,9 @@ describe('repair workflow', () => {
   it('sends a repaired asset to REPAIRED and a not repairable one straight back', () => {
     const cases: [RepairStatus, string | null, string][] = [
       ['COMPLETED', 'REPAIRED', 'REPAIRED'],
-      ['COMPLETED', 'NOT_REPAIRED', 'ASSIGNED'],
+      ['COMPLETED', 'REPAIRED', 'REPAIRED'],
+      ['UNREPAIRABLE', 'NOT_REPAIRED', 'ASSIGNED'],
+      ['DIAGNOSING', null, 'UNDER_REPAIR'],
       ['CLOSED', 'REPAIRED', 'ASSIGNED'],
       ['CANCELLED', null, 'ASSIGNED'],
     ];

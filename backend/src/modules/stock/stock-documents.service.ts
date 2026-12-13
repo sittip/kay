@@ -118,6 +118,12 @@ const SORTS = {
   totalQuantity: 't.total_quantity',
 };
 
+/** A stock document made for a repair (spare parts): `check` runs first in the document's transaction. */
+export interface RepairLink {
+  repairId: string;
+  check: (client: TxClient) => Promise<void>;
+}
+
 @Injectable()
 export class StockDocumentsService {
   constructor(
@@ -261,7 +267,7 @@ export class StockDocumentsService {
 
   // ----------------------------------------------------------------------------------------- stock out
 
-  async createStockOut(actor: AuthUser, dto: CreateStockOutDto, idempotencyKey: string): Promise<CreateResult> {
+  async createStockOut(actor: AuthUser, dto: CreateStockOutDto, idempotencyKey: string, link?: RepairLink): Promise<CreateResult> {
     const requesterId = (dto.requesterId ?? actor.id).toLowerCase();
     const assetOnly = isAssetOnly(actor, 'stock.out.create');
     const fullIssuer = hasPermission(actor, 'stock.out.create') || assetOnly;
@@ -275,6 +281,7 @@ export class StockDocumentsService {
     const outcome = await this.db.withTransaction(async (client) => {
       const replayId = await this.engine.claimIdempotencyKey(client, idempotencyKey, hash, actor.id);
       if (replayId) return { id: replayId, replayed: true };
+      if (link) await link.check(client);
 
       const settings = await loadStockSettings(client);
       if (!fullIssuer && !settings.employeeSelfService) throw new AppException('SELF_SERVICE_DISABLED');
@@ -350,6 +357,7 @@ export class StockDocumentsService {
         purpose: dto.purpose,
         referenceDocNo: dto.referenceDocNo ?? null,
         remarks: dto.remarks ?? null,
+        repairId: link?.repairId ?? null,
         actorId: actor.id,
       });
       const posted = await this.engine.postLines(client, header, actor.id, lines, balances);
@@ -400,6 +408,7 @@ export class StockDocumentsService {
             departmentId,
             purpose: dto.purpose,
             selfService: !fullIssuer,
+            ...(link ? { repairId: link.repairId } : {}),
             lines: posted.lines.length,
             assetsAssigned: posted.lines.filter((l) => l.assetId).length,
             totalQuantity: posted.totalQuantity,

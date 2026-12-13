@@ -40,10 +40,9 @@
 
 ### ยังไม่ทำ
 - Filter / คอลัมน์ Lot ในหน้ารายงานและ export (Phase 6)
-- เลือก Lot ในการเบิกอะไหล่ซ่อม (Phase 5 พร้อมกฎข้อ 12)
 - วันหมดอายุ (expiry) — spec ไม่ได้กำหนด จึงไม่ได้เพิ่ม
 
-## 3. ปรับสถานะให้ตรง spec (Phase 4 ✅ ครุภัณฑ์ / Phase 5 งานซ่อม)
+## 3. ปรับสถานะให้ตรง spec (Phase 4 ✅ ครุภัณฑ์ / Phase 5 ✅ งานซ่อม)
 
 ครุภัณฑ์ — ทำแล้วใน Phase 4 ตามทางเลือก A (คงรหัส enum เดิม ไม่ breaking API, เปลี่ยนชื่อที่แสดง, เพิ่ม `DAMAGED`):
 
@@ -57,19 +56,26 @@
 | Retired / Disposed | `RETIRED` / `DISPOSED` | ปลดระวาง / จำหน่าย |
 | (นอก spec) | `REPAIRED` | ซ่อมเสร็จ รอส่งคืน |
 
-งานซ่อม — ยังไม่ทำ (Phase 5):
+งานซ่อม — ทำแล้วใน Phase 5 ด้วยทางเลือก A เดียวกัน (migration 0027):
 
-| งานซ่อม (spec) | ปัจจุบัน |
-|---|---|
-| New | `REPAIR_REQUESTED` |
-| Received | `RECEIVED` |
-| Diagnosing | — (ต้องเพิ่ม) |
-| In Progress | `UNDER_REPAIR` |
-| Waiting Parts | `WAITING_PARTS` |
-| Completed / Unrepairable | `COMPLETED` + `repair_outcome` REPAIRED / NOT_REPAIRED |
-| Closed | `CLOSED` (+ `CANCELLED` ที่ spec ไม่ได้ระบุ) |
+| งานซ่อม (spec) | enum | ชื่อที่แสดง |
+|---|---|---|
+| New | `REPAIR_REQUESTED` | ใหม่ |
+| Received | `RECEIVED` | รับเรื่องแล้ว |
+| Diagnosing | `DIAGNOSING` (ใหม่) | กำลังตรวจสอบ — ขั้นที่เลือกได้ |
+| In Progress | `UNDER_REPAIR` | กำลังดำเนินการ |
+| Waiting Parts | `WAITING_PARTS` | รออะไหล่ |
+| Completed | `COMPLETED` (outcome REPAIRED) | ซ่อมเสร็จ |
+| Unrepairable | `UNREPAIRABLE` (ใหม่; ข้อมูลเดิม COMPLETED + NOT_REPAIRED ถูกย้าย พร้อม audit `REPAIR.STATUS_MIGRATED`) | ซ่อมไม่ได้ |
+| Closed | `CLOSED` (+ `CANCELLED` นอก spec) | ปิดงาน |
 
-ผลกระทบงานซ่อม: เปลี่ยน enum `repair_request_status` + repair rules + รายงาน + UI + test (Phase 5)
+อะไหล่ซ่อม (กฎข้อ 12) — ทำแล้วใน Phase 5: เบิกผ่าน stock engine (STOCK_OUT ผูก `repair_id`, Lot FIFO/เลือก), คืนส่วนที่ไม่ใช้ (RETURN), แสดงจำนวนใช้จริง
+
+ข้อจำกัดของ Phase 5:
+- ช่าง (TECHNICIAN) ไม่มีสิทธิ์ `stock.out.create` / `stock.return.create` ตาม permission matrix เดิม จึงเบิก/คืนอะไหล่เองไม่ได้ — เจ้าหน้าที่คลังเบิกให้ (เอกสารออกในนามช่าง) หรือ Super Admin สร้าง custom role ที่รวมสิทธิ์ทั้งสองชุด
+- เบิกอะไหล่ได้เฉพาะสินค้าแบบนับจำนวน (QUANTITY); อะไหล่ที่เป็นครุภัณฑ์รายชิ้น (SERIALIZED) ยังไม่รองรับ
+- ยกเลิกเอกสารเบิกอะไหล่ใช้ reversal ปกติ (`/stock-transactions/{id}/reverse`); จำนวน "ใช้จริง" ของเอกสารที่ยกเลิก = 0
+- รายงานยังไม่มีรายงานสรุปการใช้อะไหล่ต่องานซ่อม (ดูได้จากหน้างานซ่อมและเอกสารคลัง)
 
 ข้อจำกัดที่ยังเหลือจาก Phase 4:
 - การนับสต็อก (stock count) ยังไม่บันทึกสภาพของครุภัณฑ์ที่นับ: ของที่ "พบ" กลับเข้าชั้นวางด้วยสภาพเดิม (ชำรุดถ้าสภาพเดิมชำรุด/เสีย) ต้องแก้สภาพภายหลังที่หน้าครุภัณฑ์

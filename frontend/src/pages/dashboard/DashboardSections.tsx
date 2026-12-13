@@ -113,9 +113,11 @@ export function KpiPanels({ warehouseId }: { warehouseId: string }) {
           metrics={[
             { label: t('dashboard.kpi.totalRepairs'), value: n(repairs.total), to: '/repairs?view=all' },
             { label: t('dashboard.kpi.pending'), value: n(repairs.pending), to: '/repairs' },
+            { label: t('repairStatus.DIAGNOSING'), value: n(repairs.diagnosing) },
             { label: t('repairStatus.UNDER_REPAIR'), value: n(repairs.inProgress) },
             { label: t('repairStatus.WAITING_PARTS'), value: n(repairs.waitingParts) },
             { label: t('repairStatus.COMPLETED'), value: n(repairs.completed) },
+            { label: t('repairStatus.UNREPAIRABLE'), value: n(repairs.unrepairable) },
             { label: t('dashboard.kpi.overdue'), value: n(repairs.overdue), to: '/repairs?view=overdue', alert: repairs.overdue > 0 },
           ]}
         />

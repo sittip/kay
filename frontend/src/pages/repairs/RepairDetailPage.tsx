@@ -1,8 +1,8 @@
 // File: frontend/src/pages/repairs/RepairDetailPage.tsx
 // /repairs/:id — one repair request: asset and problem, who / when / due, workflow buttons (only those
-// the API allows now), status history, repair logs with replaced parts (no price), and photos / files
+// the API allows now), status history, spare parts taken from stock (no price), repair logs and photos / files
 // tagged before / after repair.
-import { ArrowLeft, ArrowRight, FileText, Paperclip, Plus, Trash2, Upload, X } from 'lucide-react';
+import { ArrowLeft, ArrowRight, FileText, Paperclip, Plus, Trash2, Upload } from 'lucide-react';
 import { useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Link, useParams } from 'react-router';
 import { toast } from 'sonner';
@@ -30,7 +30,7 @@ import { toastError } from '@/lib/errors';
 import { cn } from '@/lib/utils';
 import { AssetStatusBadge, RepairPriorityBadge, RepairStatusBadge } from '../assets/AssetComponents';
 import { AssignDialog, CancelDialog, CompleteDialog, SimpleActionDialog, StartDialog } from './RepairDialogs';
-import { cleanParts, emptyPart, type PartRow } from './repair-ui';
+import { PartsCard } from './RepairParts';
 
 type DialogName = SimpleRepairAction | 'assign' | 'start' | 'complete' | 'cancel' | null;
 
@@ -76,13 +76,14 @@ export function RepairDetailPage() {
       <div className="grid gap-4 lg:grid-cols-[1fr_320px]">
         <div className="space-y-4">
           <Info repair={r} />
+          <PartsCard repair={r} />
           <Logs repair={r} />
           <Attachments repair={r} />
         </div>
         <StatusHistory repair={r} />
       </div>
 
-      {(dialog === 'receive' || dialog === 'wait-parts' || dialog === 'close') && <SimpleActionDialog repair={r} action={dialog} open onOpenChange={close} />}
+      {(dialog === 'receive' || dialog === 'diagnose' || dialog === 'wait-parts' || dialog === 'close') && <SimpleActionDialog repair={r} action={dialog} open onOpenChange={close} />}
       {dialog === 'assign' && <AssignDialog repair={r} open onOpenChange={close} />}
       {dialog === 'start' && <StartDialog repair={r} open onOpenChange={close} />}
       {dialog === 'complete' && <CompleteDialog repair={r} open onOpenChange={close} />}
@@ -97,6 +98,7 @@ function Actions({ repair, onOpen }: { repair: RepairDetail; onOpen: (d: DialogN
   return (
     <>
       {x.receive && <Button onClick={() => onOpen('receive')}>{t('repair.action.receive')}</Button>}
+      {x.diagnose && <Button onClick={() => onOpen('diagnose')}>{t('repair.action.diagnose')}</Button>}
       {x.start && <Button onClick={() => onOpen('start')}>{t('repair.action.start')}</Button>}
       {x.complete && <Button onClick={() => onOpen('complete')}>{t('repair.action.complete')}</Button>}
       {x.close && <Button onClick={() => onOpen('close')}>{t('repair.action.close')}</Button>}
@@ -262,7 +264,7 @@ function Logs({ repair }: { repair: RepairDetail }) {
                 )}
                 {log.remarks && <p className="text-muted-foreground">{log.remarks}</p>}
                 {log.parts.length > 0 && (
-                  <ul className="mt-1 flex flex-wrap gap-1" aria-label={t('repair.parts')}>
+                  <ul className="mt-1 flex flex-wrap gap-1" aria-label={t('repair.legacyParts')}>
                     {log.parts.map((p) => (
                       <li key={p.id}>
                         <Badge variant="outline">
@@ -289,21 +291,14 @@ function LogForm({ repairId, onDone }: { repairId: string; onDone: () => void })
   const [findings, setFindings] = useState('');
   const [actionTaken, setActionTaken] = useState('');
   const [result, setResult] = useState('');
-  const [rows, setRows] = useState<PartRow[]>([]);
   const [error, setError] = useState<string | null>(null);
-  const [rowErrors, setRowErrors] = useState<Record<number, 'name' | 'quantity'>>({});
-
-  const setRow = (i: number, patch: Partial<PartRow>) => setRows((all) => all.map((r, j) => (j === i ? { ...r, ...patch } : r)));
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    const { parts, errors } = cleanParts(rows);
-    setRowErrors(errors);
     setError(null);
-    if (Object.keys(errors).length) return;
-    if (![findings, actionTaken, result].some((v) => v.trim()) && parts.length === 0) return setError(t('repair.logNeedsContent'));
+    if (![findings, actionTaken, result].some((v) => v.trim())) return setError(t('repair.logNeedsContent'));
     add.mutate(
-      { findings: findings.trim() || null, actionTaken: actionTaken.trim() || null, result: result.trim() || null, parts },
+      { findings: findings.trim() || null, actionTaken: actionTaken.trim() || null, result: result.trim() || null },
       {
         onSuccess: () => {
           toast.success(t('repair.logAdded'));
@@ -331,42 +326,6 @@ function LogForm({ repairId, onDone }: { repairId: string; onDone: () => void })
       <FormField id="log-result" label={t('repair.result')}>
         <Input id="log-result" value={result} onChange={(e) => setResult(e.target.value)} maxLength={2000} />
       </FormField>
-      <div className="space-y-2">
-        <p className="text-sm font-medium">{t('repair.parts')}</p>
-        {rows.map((row, i) => (
-          <div key={i} className="grid grid-cols-[1fr_90px_90px_auto] gap-2" data-testid={`part-${i}`}>
-            <Input
-              aria-label={t('repair.partName')}
-              placeholder={t('repair.partName')}
-              value={row.partName}
-              onChange={(e) => setRow(i, { partName: e.target.value })}
-              aria-invalid={rowErrors[i] === 'name'}
-              maxLength={200}
-            />
-            <Input
-              aria-label={t('repair.partQty')}
-              inputMode="decimal"
-              value={row.quantity}
-              onChange={(e) => setRow(i, { quantity: e.target.value })}
-              aria-invalid={rowErrors[i] === 'quantity'}
-            />
-            <Input aria-label={t('repair.partUnit')} placeholder={t('repair.partUnit')} value={row.unit} onChange={(e) => setRow(i, { unit: e.target.value })} maxLength={50} />
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon"
-              aria-label={t('repair.removePart', { name: row.partName || String(i + 1) })}
-              onClick={() => setRows((all) => all.filter((_, j) => j !== i))}
-            >
-              <X />
-            </Button>
-          </div>
-        ))}
-        <Button type="button" variant="outline" size="sm" onClick={() => setRows((all) => [...all, emptyPart()])} disabled={rows.length >= 50}>
-          <Plus />
-          {t('repair.addPart')}
-        </Button>
-      </div>
       <div className="flex justify-end gap-2">
         <Button type="button" variant="outline" onClick={onDone}>
           {t('common.cancel')}
@@ -407,7 +366,7 @@ function Attachments({ repair }: { repair: RepairDetail }) {
     }
   };
 
-  const done = repair.status === 'COMPLETED' || repair.status === 'UNDER_REPAIR' || repair.status === 'WAITING_PARTS';
+  const done = (['DIAGNOSING', 'UNDER_REPAIR', 'WAITING_PARTS', 'COMPLETED', 'UNREPAIRABLE'] as const).includes(repair.status as never);
 
   return (
     <Card>

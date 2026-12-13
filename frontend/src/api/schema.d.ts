@@ -1615,6 +1615,63 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/repairs/{id}/diagnose": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Diagnose: RECEIVED -> DIAGNOSING (asset UNDER_REPAIR; optional step before start) */
+        post: operations["RepairsController_diagnose"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/repairs/{id}/parts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Issue spare parts (business rule 12): posts a STOCK_OUT linked to the repair (lot FIFO or chosen lot)
+         * @description Quantity-tracked products only, issued to the assigned technician (else the caller). Stock is cut in the same transaction; it can never go negative. The request must be RECEIVED, DIAGNOSING, UNDER_REPAIR or WAITING_PARTS.
+         */
+        post: operations["RepairsController_issueParts"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/repairs/{id}/parts/return": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Return unused spare parts: posts a RETURN of lines issued for this repair (condition GOOD)
+         * @description Lines reference the issued STOCK_OUT items (referenceItemId); one technician per document. Allowed in any status.
+         */
+        post: operations["RepairsController_returnParts"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/repairs/{id}/start": {
         parameters: {
             query?: never;
@@ -1624,7 +1681,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Start / resume: RECEIVED or WAITING_PARTS -> UNDER_REPAIR (asset UNDER_REPAIR) */
+        /** Start / resume (In Progress): RECEIVED, DIAGNOSING or WAITING_PARTS -> UNDER_REPAIR (asset UNDER_REPAIR) */
         post: operations["RepairsController_start"];
         delete?: never;
         options?: never;
@@ -1641,7 +1698,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Waiting for parts: UNDER_REPAIR -> WAITING_PARTS (asset WAITING_PARTS) */
+        /** Waiting for parts: DIAGNOSING or UNDER_REPAIR -> WAITING_PARTS (asset WAITING_PARTS) */
         post: operations["RepairsController_waitParts"];
         delete?: never;
         options?: never;
@@ -1658,7 +1715,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Complete with the result: asset REPAIRED, or back to IN_STOCK / ASSIGNED when NOT_REPAIRED */
+        /** Complete: REPAIRED -> COMPLETED (asset REPAIRED); NOT_REPAIRED -> UNREPAIRABLE (asset back to IN_STOCK / DAMAGED / ASSIGNED) */
         post: operations["RepairsController_complete"];
         delete?: never;
         options?: never;
@@ -1675,7 +1732,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Close a completed request: asset REPAIRED -> IN_STOCK (or ASSIGNED back to its holder) */
+        /** Close a COMPLETED or UNREPAIRABLE request: asset back to IN_STOCK / DAMAGED (or ASSIGNED to its holder) */
         post: operations["RepairsController_close"];
         delete?: never;
         options?: never;
@@ -4493,7 +4550,7 @@ export interface components {
             remarks: string | null;
         };
         /** @enum {string} */
-        RepairStatus: "REPAIR_REQUESTED" | "RECEIVED" | "UNDER_REPAIR" | "WAITING_PARTS" | "COMPLETED" | "CLOSED" | "CANCELLED";
+        RepairStatus: "REPAIR_REQUESTED" | "RECEIVED" | "DIAGNOSING" | "UNDER_REPAIR" | "WAITING_PARTS" | "COMPLETED" | "UNREPAIRABLE" | "CLOSED" | "CANCELLED";
         /** @enum {string} */
         RepairProblemType: "POWER_FAILURE" | "HARDWARE_FAILURE" | "NETWORK_PROBLEM" | "DISPLAY_PROBLEM" | "SOFTWARE_PROBLEM" | "PHYSICAL_DAMAGE" | "OTHER";
         /** @enum {string} */
@@ -4725,6 +4782,8 @@ export interface components {
             /** Format: date-time */
             receivedAt: string | null;
             /** Format: date-time */
+            diagnosedAt: string | null;
+            /** Format: date-time */
             startedAt: string | null;
             /** Format: date-time */
             completedAt: string | null;
@@ -4809,9 +4868,64 @@ export interface components {
             remarks: string | null;
             parts: components["schemas"]["RepairPartViewDto"][];
         };
+        IssuedPartDto: {
+            /**
+             * Format: uuid
+             * @description The STOCK_OUT line (referenceItemId of a parts return)
+             */
+            itemId: string;
+            /** Format: uuid */
+            transactionId: string;
+            /** @example OUT-2026-000001 */
+            transactionNo: string;
+            /**
+             * @description REVERSED issues count as nothing used
+             * @enum {string}
+             */
+            documentStatus: "POSTED" | "REVERSED";
+            /** Format: date-time */
+            postedAt: string | null;
+            /** Format: uuid */
+            warehouseId: string;
+            warehouseCode: string;
+            locationCode: string | null;
+            /** Format: uuid */
+            productId: string;
+            sku: string;
+            productName: string;
+            productNameTh: string | null;
+            unitCode: string;
+            /** Format: uuid */
+            lotId: string | null;
+            lotNo: string | null;
+            /** @example 2 */
+            quantity: string;
+            /**
+             * @description Returned unused so far
+             * @example 1
+             */
+            returnedQuantity: string;
+            /**
+             * @description Used in the repair: quantity - returned (0 when the issue was reversed)
+             * @example 1
+             */
+            usedQuantity: string;
+        };
+        PartDocumentDto: {
+            /** Format: uuid */
+            id: string;
+            transactionNo: string;
+            /** @enum {string} */
+            type: "STOCK_OUT" | "RETURN";
+            /** @enum {string} */
+            status: "POSTED" | "REVERSED";
+            /** Format: date-time */
+            postedAt: string | null;
+        };
         RepairActionsDto: {
             receive: boolean;
             assign: boolean;
+            diagnose: boolean;
             start: boolean;
             waitParts: boolean;
             complete: boolean;
@@ -4819,6 +4933,10 @@ export interface components {
             cancel: boolean;
             /** @description Add a repair log */
             log: boolean;
+            /** @description Issue spare parts from stock (stock.out.create + operate access to a warehouse) */
+            issueParts: boolean;
+            /** @description Return unused spare parts (stock.return.create, parts still out) */
+            returnParts: boolean;
             /** @description Add or remove photos / files */
             attach: boolean;
         };
@@ -4878,6 +4996,8 @@ export interface components {
             /** Format: date-time */
             receivedAt: string | null;
             /** Format: date-time */
+            diagnosedAt: string | null;
+            /** Format: date-time */
             startedAt: string | null;
             /** Format: date-time */
             completedAt: string | null;
@@ -4891,6 +5011,10 @@ export interface components {
             version: string;
             statusHistory: components["schemas"]["RepairStatusChangeDto"][];
             logs: components["schemas"]["RepairLogDto"][];
+            /** @description Spare parts issued from stock for this repair */
+            parts: components["schemas"]["IssuedPartDto"][];
+            /** @description Stock documents of the spare parts (issues and returns) */
+            partDocuments: components["schemas"]["PartDocumentDto"][];
             /** @description What the current user may do now */
             actions: components["schemas"]["RepairActionsDto"];
         };
@@ -4910,6 +5034,71 @@ export interface components {
              */
             technicianId: string;
         };
+        RepairRemarkDto: {
+            remark?: string | null;
+        };
+        IssuePartLineDto: {
+            /**
+             * Format: uuid
+             * @description A QUANTITY-tracked product (serialized items are assets, not spare parts)
+             */
+            productId: string;
+            /**
+             * Format: uuid
+             * @description SLOT of warehouseId to take the parts from
+             */
+            fromLocationId: string;
+            /**
+             * @description Decimal string > 0
+             * @example 2
+             */
+            quantity: string;
+            /**
+             * Format: uuid
+             * @description QUANTITY lines: the lot to take; default FIFO (oldest lots first, split when needed)
+             */
+            lotId?: string | null;
+            remarks?: string | null;
+        };
+        IssuePartsDto: {
+            /**
+             * Format: uuid
+             * @description Warehouse the parts come from (operate access needed)
+             */
+            warehouseId: string;
+            remarks?: string | null;
+            lines: components["schemas"]["IssuePartLineDto"][];
+        };
+        RepairPartsResultDto: {
+            /** Format: uuid */
+            transactionId: string;
+            /** @example OUT-2026-000001 */
+            transactionNo: string;
+            repair: components["schemas"]["RepairDetailDto"];
+        };
+        ReturnPartLineDto: {
+            /**
+             * Format: uuid
+             * @description itemId of an issued part of this repair
+             */
+            referenceItemId: string;
+            /**
+             * Format: uuid
+             * @description SLOT of warehouseId the unused parts go back to
+             */
+            toLocationId: string;
+            /**
+             * @description At most what is still out on that line
+             * @example 1
+             */
+            quantity: string;
+        };
+        ReturnPartsDto: {
+            /** Format: uuid */
+            warehouseId: string;
+            remarks?: string | null;
+            lines: components["schemas"]["ReturnPartLineDto"][];
+        };
         StartRepairDto: {
             remark?: string | null;
             /** @description External repair shop (free text) */
@@ -4917,9 +5106,6 @@ export interface components {
             /** Format: uuid */
             supplierId?: string | null;
             isWarrantyClaim?: boolean;
-        };
-        RepairRemarkDto: {
-            remark?: string | null;
         };
         CompleteRepairDto: {
             remark?: string | null;
@@ -4959,7 +5145,10 @@ export interface components {
             actionTaken?: string | null;
             result?: string | null;
             remarks?: string | null;
-            /** @description Parts replaced (max 50) */
+            /**
+             * @deprecated
+             * @description No longer accepted (400): spare parts must move real stock — issue them with POST /repairs/{id}/parts. Kept for older clients; send nothing or [].
+             */
             parts?: components["schemas"]["RepairPartDto"][];
         };
         NotificationDto: {
@@ -4984,13 +5173,18 @@ export interface components {
         };
         RepairKpiDto: {
             total: number;
-            /** @description REPAIR_REQUESTED */
+            /** @description REPAIR_REQUESTED (New) */
             pending: number;
             received: number;
-            /** @description UNDER_REPAIR */
+            /** @description DIAGNOSING */
+            diagnosing: number;
+            /** @description UNDER_REPAIR (In Progress) */
             inProgress: number;
             waitingParts: number;
+            /** @description COMPLETED (repaired, not closed yet) */
             completed: number;
+            /** @description UNREPAIRABLE (not closed yet) */
+            unrepairable: number;
             closed: number;
             overdue: number;
         };
@@ -5131,7 +5325,7 @@ export interface components {
             assetCode: string;
             productName: string;
             /** @enum {string} */
-            status: "REPAIR_REQUESTED" | "RECEIVED" | "UNDER_REPAIR" | "WAITING_PARTS" | "COMPLETED" | "CLOSED" | "CANCELLED";
+            status: "REPAIR_REQUESTED" | "RECEIVED" | "DIAGNOSING" | "UNDER_REPAIR" | "WAITING_PARTS" | "COMPLETED" | "UNREPAIRABLE" | "CLOSED" | "CANCELLED";
             /** @enum {string} */
             priority: "LOW" | "NORMAL" | "HIGH" | "URGENT";
             reportedAt: string;
@@ -5275,7 +5469,7 @@ export interface components {
             /** @enum {string} */
             countStatus?: "DRAFT" | "IN_PROGRESS" | "COMPLETED" | "POSTED" | "CANCELLED";
             /** @enum {string} */
-            repairStatus?: "REPAIR_REQUESTED" | "RECEIVED" | "UNDER_REPAIR" | "WAITING_PARTS" | "COMPLETED" | "CLOSED" | "CANCELLED";
+            repairStatus?: "REPAIR_REQUESTED" | "RECEIVED" | "DIAGNOSING" | "UNDER_REPAIR" | "WAITING_PARTS" | "COMPLETED" | "UNREPAIRABLE" | "CLOSED" | "CANCELLED";
             /** @enum {string} */
             priority?: "LOW" | "NORMAL" | "HIGH" | "URGENT";
             /** @enum {string} */
@@ -10219,6 +10413,152 @@ export interface operations {
             };
         };
     };
+    RepairsController_diagnose: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RepairRemarkDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RepairDetailDto"];
+                };
+            };
+            /** @description FORBIDDEN / WAREHOUSE_ACCESS_DENIED */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            /** @description REPAIR_INVALID_STATUS */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    RepairsController_issueParts: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Client-generated key (UUID recommended, 8-100 chars of A-Z a-z 0-9 . _ : -), new for every document. Re-sending the same request with the same key returns the original document (200, Idempotent-Replay: true) instead of posting twice. */
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IssuePartsDto"];
+            };
+        };
+        responses: {
+            /** @description Posted (200 with Idempotent-Replay: true when replayed) */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RepairPartsResultDto"];
+                };
+            };
+            /** @description FORBIDDEN / WAREHOUSE_ACCESS_DENIED */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            /** @description REPAIR_INVALID_STATUS / INSUFFICIENT_STOCK / IDEMPOTENCY_KEY_REUSED */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            /** @description INACTIVE_REFERENCE */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    RepairsController_returnParts: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Client-generated key (UUID recommended, 8-100 chars of A-Z a-z 0-9 . _ : -), new for every document. Re-sending the same request with the same key returns the original document (200, Idempotent-Replay: true) instead of posting twice. */
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReturnPartsDto"];
+            };
+        };
+        responses: {
+            /** @description Posted (200 with Idempotent-Replay: true when replayed) */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RepairPartsResultDto"];
+                };
+            };
+            /** @description FORBIDDEN / WAREHOUSE_ACCESS_DENIED */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            /** @description RETURN_EXCEEDS_ISSUED / IDEMPOTENCY_KEY_REUSED */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
     RepairsController_start: {
         parameters: {
             query?: never;
@@ -11212,7 +11552,7 @@ export interface operations {
                 /** @description employee-issues: only lines not fully returned; asset-assignments: only open assignments */
                 outstandingOnly?: boolean;
                 countStatus?: "DRAFT" | "IN_PROGRESS" | "COMPLETED" | "POSTED" | "CANCELLED";
-                repairStatus?: "REPAIR_REQUESTED" | "RECEIVED" | "UNDER_REPAIR" | "WAITING_PARTS" | "COMPLETED" | "CLOSED" | "CANCELLED";
+                repairStatus?: "REPAIR_REQUESTED" | "RECEIVED" | "DIAGNOSING" | "UNDER_REPAIR" | "WAITING_PARTS" | "COMPLETED" | "UNREPAIRABLE" | "CLOSED" | "CANCELLED";
                 priority?: "LOW" | "NORMAL" | "HIGH" | "URGENT";
                 problemType?: "POWER_FAILURE" | "HARDWARE_FAILURE" | "NETWORK_PROBLEM" | "DISPLAY_PROBLEM" | "SOFTWARE_PROBLEM" | "PHYSICAL_DAMAGE" | "OTHER";
                 technicianId?: string;
@@ -11287,7 +11627,7 @@ export interface operations {
                 /** @description employee-issues: only lines not fully returned; asset-assignments: only open assignments */
                 outstandingOnly?: boolean;
                 countStatus?: "DRAFT" | "IN_PROGRESS" | "COMPLETED" | "POSTED" | "CANCELLED";
-                repairStatus?: "REPAIR_REQUESTED" | "RECEIVED" | "UNDER_REPAIR" | "WAITING_PARTS" | "COMPLETED" | "CLOSED" | "CANCELLED";
+                repairStatus?: "REPAIR_REQUESTED" | "RECEIVED" | "DIAGNOSING" | "UNDER_REPAIR" | "WAITING_PARTS" | "COMPLETED" | "UNREPAIRABLE" | "CLOSED" | "CANCELLED";
                 priority?: "LOW" | "NORMAL" | "HIGH" | "URGENT";
                 problemType?: "POWER_FAILURE" | "HARDWARE_FAILURE" | "NETWORK_PROBLEM" | "DISPLAY_PROBLEM" | "SOFTWARE_PROBLEM" | "PHYSICAL_DAMAGE" | "OTHER";
                 technicianId?: string;

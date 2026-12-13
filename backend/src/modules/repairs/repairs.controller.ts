@@ -1,16 +1,18 @@
 // File: backend/src/modules/repairs/repairs.controller.ts
 // Repair Management API (V3-C): report, workflow, logs, photos, stats and technicians.
-import { Body, Controller, Delete, Get, HttpCode, Module, Post, Query, Res } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Headers, HttpCode, Module, Post, Query, Res } from '@nestjs/common';
 import {
   ApiBearerAuth,
   ApiConflictResponse,
   ApiCreatedResponse,
   ApiForbiddenResponse,
+  ApiHeader,
   ApiNoContentResponse,
   ApiNotFoundResponse,
   ApiOkResponse,
   ApiOperation,
   ApiTags,
+  ApiUnprocessableEntityResponse,
 } from '@nestjs/swagger';
 import type { Response } from 'express';
 import type { AuthUser } from '../../common/auth/auth-user';
@@ -21,6 +23,7 @@ import { withEtag } from '../../common/http/etag';
 import { UuidParam } from '../../common/pipes/uuid-param';
 import { NotificationsModule } from '../notifications/notifications.module';
 import { AttachmentDto, AttachmentUploadRequestDto, AttachmentUploadTicketDto, ConfirmAttachmentDto } from '../stock/dto/stock-document.dto';
+import { IDEMPOTENCY_HEADER, requireIdempotencyKey } from '../stock/idempotency';
 import { StockAttachmentsService } from '../stock/stock-attachments.service';
 import { StockModule } from '../stock/stock.controller';
 import {
@@ -29,11 +32,14 @@ import {
   CompleteRepairDto,
   CreateRepairDto,
   CreateRepairLogDto,
+  IssuePartsDto,
   ListRepairsQueryDto,
   ReceiveRepairDto,
   RepairDetailDto,
   RepairDto,
+  RepairPartsResultDto,
   RepairRemarkDto,
+  ReturnPartsDto,
   RepairStatsDto,
   RepairStatsQueryDto,
   StartRepairDto,
@@ -44,6 +50,14 @@ import { RepairsService } from './repairs.service';
 
 /** Anyone who takes part in repairs: reporters see their own requests, staff the requests of their warehouses. */
 const REPAIR_USERS = ['repair.request', 'repair.read', 'repair.manage', 'repair.assign', 'repair.close'] as const;
+
+function replayable<T>(res: Response, out: { result: T; replayed: boolean }): T {
+  if (out.replayed) {
+    res.status(200);
+    res.setHeader('Idempotent-Replay', 'true');
+  }
+  return out.result;
+}
 
 @ApiTags('Repairs')
 @ApiBearerAuth()
@@ -117,10 +131,63 @@ export class RepairsController {
     return this.repairs.assign(user, id, dto);
   }
 
+  @Post(':id/diagnose')
+  @HttpCode(200)
+  @RequirePermissions('repair.manage')
+  @ApiOperation({ summary: 'Diagnose: RECEIVED -> DIAGNOSING (asset UNDER_REPAIR; optional step before start)' })
+  @ApiOkResponse({ type: RepairDetailDto })
+  @ApiConflictResponse({ type: ApiErrorDto, description: 'REPAIR_INVALID_STATUS' })
+  diagnose(@CurrentUser() user: AuthUser, @UuidParam('id') id: string, @Body() dto: RepairRemarkDto): Promise<RepairDetailDto> {
+    return this.repairs.diagnose(user, id, dto);
+  }
+
+  @Post(':id/parts')
+  @RequirePermissions('stock.out.create')
+  @ApiOperation({
+    summary: 'Issue spare parts (business rule 12): posts a STOCK_OUT linked to the repair (lot FIFO or chosen lot)',
+    description:
+      'Quantity-tracked products only, issued to the assigned technician (else the caller). Stock is cut in the same transaction; ' +
+      'it can never go negative. The request must be RECEIVED, DIAGNOSING, UNDER_REPAIR or WAITING_PARTS.',
+  })
+  @ApiHeader(IDEMPOTENCY_HEADER)
+  @ApiCreatedResponse({ type: RepairPartsResultDto, description: 'Posted (200 with Idempotent-Replay: true when replayed)' })
+  @ApiConflictResponse({ type: ApiErrorDto, description: 'REPAIR_INVALID_STATUS / INSUFFICIENT_STOCK / IDEMPOTENCY_KEY_REUSED' })
+  @ApiUnprocessableEntityResponse({ type: ApiErrorDto, description: 'INACTIVE_REFERENCE' })
+  async issueParts(
+    @CurrentUser() user: AuthUser,
+    @UuidParam('id') id: string,
+    @Body() dto: IssuePartsDto,
+    @Headers('idempotency-key') key: string | undefined,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<RepairPartsResultDto> {
+    const out = await this.repairs.issueParts(user, id, dto, requireIdempotencyKey(key));
+    return replayable(res, out);
+  }
+
+  @Post(':id/parts/return')
+  @RequirePermissions('stock.return.create')
+  @ApiOperation({
+    summary: 'Return unused spare parts: posts a RETURN of lines issued for this repair (condition GOOD)',
+    description: 'Lines reference the issued STOCK_OUT items (referenceItemId); one technician per document. Allowed in any status.',
+  })
+  @ApiHeader(IDEMPOTENCY_HEADER)
+  @ApiCreatedResponse({ type: RepairPartsResultDto, description: 'Posted (200 with Idempotent-Replay: true when replayed)' })
+  @ApiConflictResponse({ type: ApiErrorDto, description: 'RETURN_EXCEEDS_ISSUED / IDEMPOTENCY_KEY_REUSED' })
+  async returnParts(
+    @CurrentUser() user: AuthUser,
+    @UuidParam('id') id: string,
+    @Body() dto: ReturnPartsDto,
+    @Headers('idempotency-key') key: string | undefined,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<RepairPartsResultDto> {
+    const out = await this.repairs.returnParts(user, id, dto, requireIdempotencyKey(key));
+    return replayable(res, out);
+  }
+
   @Post(':id/start')
   @HttpCode(200)
   @RequirePermissions('repair.manage')
-  @ApiOperation({ summary: 'Start / resume: RECEIVED or WAITING_PARTS -> UNDER_REPAIR (asset UNDER_REPAIR)' })
+  @ApiOperation({ summary: 'Start / resume (In Progress): RECEIVED, DIAGNOSING or WAITING_PARTS -> UNDER_REPAIR (asset UNDER_REPAIR)' })
   @ApiOkResponse({ type: RepairDetailDto })
   @ApiConflictResponse({ type: ApiErrorDto, description: 'REPAIR_INVALID_STATUS' })
   start(@CurrentUser() user: AuthUser, @UuidParam('id') id: string, @Body() dto: StartRepairDto): Promise<RepairDetailDto> {
@@ -130,7 +197,7 @@ export class RepairsController {
   @Post(':id/wait-parts')
   @HttpCode(200)
   @RequirePermissions('repair.manage')
-  @ApiOperation({ summary: 'Waiting for parts: UNDER_REPAIR -> WAITING_PARTS (asset WAITING_PARTS)' })
+  @ApiOperation({ summary: 'Waiting for parts: DIAGNOSING or UNDER_REPAIR -> WAITING_PARTS (asset WAITING_PARTS)' })
   @ApiOkResponse({ type: RepairDetailDto })
   @ApiConflictResponse({ type: ApiErrorDto, description: 'REPAIR_INVALID_STATUS' })
   waitParts(@CurrentUser() user: AuthUser, @UuidParam('id') id: string, @Body() dto: RepairRemarkDto): Promise<RepairDetailDto> {
@@ -140,7 +207,7 @@ export class RepairsController {
   @Post(':id/complete')
   @HttpCode(200)
   @RequirePermissions('repair.manage')
-  @ApiOperation({ summary: 'Complete with the result: asset REPAIRED, or back to IN_STOCK / ASSIGNED when NOT_REPAIRED' })
+  @ApiOperation({ summary: 'Complete: REPAIRED -> COMPLETED (asset REPAIRED); NOT_REPAIRED -> UNREPAIRABLE (asset back to IN_STOCK / DAMAGED / ASSIGNED)' })
   @ApiOkResponse({ type: RepairDetailDto })
   @ApiConflictResponse({ type: ApiErrorDto, description: 'REPAIR_INVALID_STATUS' })
   complete(@CurrentUser() user: AuthUser, @UuidParam('id') id: string, @Body() dto: CompleteRepairDto): Promise<RepairDetailDto> {
@@ -150,7 +217,7 @@ export class RepairsController {
   @Post(':id/close')
   @HttpCode(200)
   @RequirePermissions('repair.close')
-  @ApiOperation({ summary: 'Close a completed request: asset REPAIRED -> IN_STOCK (or ASSIGNED back to its holder)' })
+  @ApiOperation({ summary: 'Close a COMPLETED or UNREPAIRABLE request: asset back to IN_STOCK / DAMAGED (or ASSIGNED to its holder)' })
   @ApiOkResponse({ type: RepairDetailDto })
   @ApiConflictResponse({ type: ApiErrorDto, description: 'REPAIR_INVALID_STATUS' })
   close(@CurrentUser() user: AuthUser, @UuidParam('id') id: string, @Body() dto: RepairRemarkDto): Promise<RepairDetailDto> {

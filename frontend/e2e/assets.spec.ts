@@ -1,7 +1,7 @@
-// Asset register and V3 Repair Management: report → receive → start → log with parts → complete (not
-// repaired) → close, then retire (ADJUSTMENT document) and dispose; QR labels; the employee's own
+// Asset register and Repair Management: report → receive → diagnose → start → spare parts issued from
+// stock (lot FIFO) and the unused one returned → log → complete (unrepairable) → close, then retire (ADJUSTMENT document) and dispose; QR labels; the employee's own
 // assets and their own repair request — real API and database.
-import { expect, type Page, test } from '@playwright/test';
+import { expect, type Locator, type Page, test } from '@playwright/test';
 import { E2E } from './config';
 import { goTo, menuLink } from './nav';
 import { mockSupabaseAuth } from './supabase-mock';
@@ -13,6 +13,14 @@ async function login(page: Page, email: string) {
   await page.getByLabel('รหัสผ่าน').fill(E2E.password);
   await page.getByRole('button', { name: 'เข้าสู่ระบบ' }).click();
   await expect(page.getByTestId('current-user-name')).toBeVisible();
+}
+
+async function choose(select: Locator, pattern: RegExp) {
+  await expect(select.locator('option', { hasText: pattern }).first()).toBeAttached();
+  const value = await select
+    .locator('option')
+    .evaluateAll((options, source) => options.find((o) => new RegExp(source).test(o.textContent ?? ''))?.getAttribute('value') ?? '', pattern.source);
+  await select.selectOption(value);
 }
 
 async function openAsset(page: Page, serial: string) {
@@ -44,7 +52,7 @@ test('asset lifecycle: repair request workflow, retire with an adjustment docume
   await page.getByRole('button', { name: 'ส่งใบแจ้งซ่อม' }).click();
   await expect(page).toHaveURL(/\/repairs\/[0-9a-f-]{36}$/);
   await expect(page.locator('h1')).toContainText(/REP-\d{4}-\d{6}/);
-  await expect(page.locator('h1')).toContainText('แจ้งซ่อม');
+  await expect(page.locator('h1')).toContainText('ใหม่');
   await expect(page.locator('h1')).toContainText('ด่วน');
 
   // Workflow: receive and hand it to the technician, then start with an external shop.
@@ -57,37 +65,79 @@ test('asset lifecycle: repair request workflow, retire with an adjustment docume
   await expect(receive).toBeHidden();
   await expect(page.locator('h1')).toContainText('รับเรื่องแล้ว');
 
+  await page.getByRole('button', { name: 'ตรวจสอบอาการ', exact: true }).click();
+  const diagnose = page.getByRole('dialog', { name: /^ตรวจสอบอาการ · REP-/ });
+  await diagnose.getByLabel('หมายเหตุ').fill('วัดแรงดันแบตเตอรี่ต่ำ');
+  await diagnose.getByRole('button', { name: 'ตรวจสอบอาการ' }).click();
+  await expect(diagnose).toBeHidden();
+  await expect(page.locator('h1')).toContainText('กำลังตรวจสอบ');
+
   await page.getByRole('button', { name: 'เริ่มซ่อม', exact: true }).click();
   const start = page.getByRole('dialog', { name: /^เริ่มซ่อม · REP-/ });
   await start.getByLabel('ร้าน/ศูนย์ซ่อมภายนอก').fill('ศูนย์ UPS พระราม 9');
   await start.getByRole('button', { name: 'เริ่มซ่อม' }).click();
   await expect(start).toBeHidden();
-  await expect(page.locator('h1')).toContainText('กำลังซ่อม');
+  await expect(page.locator('h1')).toContainText('กำลังดำเนินการ');
 
-  // A repair log with a replaced part (quantity only, no price).
+  // Spare parts (business rule 12): a real STOCK_OUT from a slot, oldest lot first, no price.
+  await expect(page.getByText('ยังไม่มีการเบิกอะไหล่')).toBeVisible();
+  await page.getByRole('button', { name: 'เบิกอะไหล่', exact: true }).click();
+  const issueParts = page.getByRole('dialog', { name: /^เบิกอะไหล่ · REP-/ });
+  await expect(issueParts.getByLabel('คลัง')).toHaveValue(/.+/); // the repair's warehouse
+  await issueParts.getByRole('button', { name: 'เบิกอะไหล่' }).click();
+  await expect(issueParts.getByText('เลือกสินค้า')).toBeVisible(); // client validation first
+  const partLine = issueParts.getByTestId('part-line-0');
+  await partLine.getByLabel('สินค้ารายการที่ 1').fill('SP-RAM-16G');
+  await page.getByRole('option').filter({ hasText: 'SP-RAM-16G' }).first().getByRole('button').click();
+  await expect(partLine.getByText('SP-RAM-16G')).toBeVisible();
+  await choose(partLine.getByLabel('เบิกจากตำแหน่ง'), /^B-01-02-02/);
+  await expect(partLine.getByLabel('Lot', { exact: true })).toBeVisible();
+  await partLine.getByLabel(/^จำนวน/).fill('2');
+  await issueParts.getByRole('button', { name: 'เบิกอะไหล่' }).click();
+  await expect(issueParts).toBeHidden();
+  const partRows = page.getByTestId('repair-part');
+  await expect(partRows).toHaveCount(1);
+  await expect(partRows.first()).toContainText('SP-RAM-16G');
+  await expect(partRows.first()).toContainText(/OUT-\d{4}-\d{6}/);
+  await expect(partRows.first().locator('td').last()).toHaveText('2');
+
+  // One module was not needed: it goes back to the same slot and lot.
+  await page.getByRole('button', { name: 'คืนอะไหล่ที่ไม่ได้ใช้', exact: true }).click();
+  const returnParts = page.getByRole('dialog', { name: /^คืนอะไหล่ที่ไม่ได้ใช้ · REP-/ });
+  const returnRow = returnParts.getByTestId('return-part').first();
+  await returnRow.getByLabel('จำนวนที่คืน').fill('3');
+  await returnParts.getByRole('button', { name: 'คืนอะไหล่ที่ไม่ได้ใช้' }).click();
+  await expect(returnRow.getByText('คืนได้ไม่เกิน 2')).toBeVisible();
+  await returnRow.getByLabel('จำนวนที่คืน').fill('1');
+  await returnParts.getByRole('button', { name: 'คืนอะไหล่ที่ไม่ได้ใช้' }).click();
+  await expect(returnParts).toBeHidden();
+  await expect(partRows.first().locator('td').last()).toHaveText('1');
+  await expect(page.getByRole('link', { name: /^RTN-\d{4}-\d{6}$/ })).toBeVisible();
+
+  // A repair log records the work only (parts come from stock above).
   await page.getByRole('button', { name: 'เพิ่มบันทึก' }).click();
   const logForm = page.getByRole('form', { name: 'เพิ่มบันทึก' });
+  await expect(logForm.getByRole('button', { name: 'เพิ่มอะไหล่' })).toHaveCount(0);
   await logForm.getByLabel('สิ่งที่ตรวจพบ').fill('บอร์ดชาร์จไหม้');
-  await logForm.getByRole('button', { name: 'เพิ่มอะไหล่' }).click();
-  await logForm.getByTestId('part-0').getByLabel('ชื่ออะไหล่').fill('แบตเตอรี่ 12V 9Ah');
-  await logForm.getByTestId('part-0').getByLabel('จำนวน').fill('2');
   await logForm.getByRole('button', { name: 'บันทึก' }).click();
-  await expect(page.getByTestId('repair-log').first()).toContainText('แบตเตอรี่ 12V 9Ah × 2');
+  await expect(page.getByTestId('repair-log').first()).toContainText('บอร์ดชาร์จไหม้');
 
-  // Completed, but not repairable: the asset goes back on the shelf as broken.
+  // Not repairable (status UNREPAIRABLE): the asset goes back on the shelf as broken.
   await page.getByRole('button', { name: 'ซ่อมเสร็จ', exact: true }).click();
   const complete = page.getByRole('dialog', { name: /^ซ่อมเสร็จ · REP-/ });
   await complete.getByLabel(/ผลการซ่อม/).first().selectOption('NOT_REPAIRED');
   await complete.getByLabel(/รายละเอียดผลการซ่อม/).fill('บอร์ดชาร์จไหม้ ไม่คุ้มซ่อม');
   await complete.getByRole('button', { name: 'ซ่อมเสร็จ' }).click();
   await expect(complete).toBeHidden();
+  await expect(page.locator('h1')).toContainText('ซ่อมไม่ได้');
+  await expect(page.getByRole('button', { name: 'เบิกอะไหล่', exact: true })).toHaveCount(0);
   await page.getByRole('button', { name: 'ปิดงาน', exact: true }).click();
   const closeDialog = page.getByRole('dialog', { name: /^ปิดงาน · REP-/ });
   await expect(closeDialog).toContainText('ทรัพย์สินจะกลับเป็น "ชำรุด"');
   await closeDialog.getByRole('button', { name: 'ปิดงาน' }).click();
   await expect(closeDialog).toBeHidden();
   await expect(page.locator('h1')).toContainText('ปิดงาน');
-  await expect(page.getByTestId('repair-status-entry')).toHaveCount(5);
+  await expect(page.getByTestId('repair-status-entry')).toHaveCount(6);
 
   // Back to the asset: on the shelf, broken, so DAMAGED (cannot be issued); retire it (ADJUSTMENT OUT) then dispose without stock.
   await page.getByRole('link', { name: code }).click();

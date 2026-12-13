@@ -7,7 +7,7 @@ import { likePattern } from '../../common/pagination/sort';
 import { col, Conditions, dateRange, type ReportContext, type ReportDefinition } from './report-kit';
 import { localName, SqlParams, warehouseCondition } from './report-scope';
 
-const ACTIVE = `('REPAIR_REQUESTED', 'RECEIVED', 'UNDER_REPAIR', 'WAITING_PARTS')`;
+const ACTIVE = `('REPAIR_REQUESTED', 'RECEIVED', 'DIAGNOSING', 'UNDER_REPAIR', 'WAITING_PARTS')`;
 const OVERDUE = `(rr.status IN ${ACTIVE} AND rr.due_at < now())`;
 const hours = (from: string, to: string) => `round((extract(epoch FROM (${to} - ${from})) / 3600)::numeric, 1)`;
 const avgHours = (from: string, to: string) => `trim_scale(round(avg(extract(epoch FROM (${to} - ${from})) / 3600)::numeric, 1))::text`;
@@ -92,9 +92,11 @@ const STATUS_COUNTS = `
   count(*)::int AS total,
   count(*) FILTER (WHERE rr.status = 'REPAIR_REQUESTED')::int AS requested,
   count(*) FILTER (WHERE rr.status = 'RECEIVED')::int AS received,
+  count(*) FILTER (WHERE rr.status = 'DIAGNOSING')::int AS diagnosing,
   count(*) FILTER (WHERE rr.status = 'UNDER_REPAIR')::int AS under_repair,
   count(*) FILTER (WHERE rr.status = 'WAITING_PARTS')::int AS waiting_parts,
   count(*) FILTER (WHERE rr.status = 'COMPLETED')::int AS completed,
+  count(*) FILTER (WHERE rr.status = 'UNREPAIRABLE')::int AS unrepairable,
   count(*) FILTER (WHERE rr.status = 'CLOSED')::int AS closed,
   count(*) FILTER (WHERE rr.status = 'CANCELLED')::int AS cancelled,
   count(*) FILTER (WHERE ${OVERDUE})::int AS overdue`;
@@ -105,19 +107,21 @@ const repairStatus: ReportDefinition = {
   requires: 'repair.read',
   th: 'รายงานสถานะงานซ่อม',
   en: 'Repair status',
-  descriptionTh: 'จำนวนใบแจ้งซ่อมแยกตาม 7 สถานะและงานเกินกำหนด ต่อคลัง (ตามวันที่แจ้ง)',
-  descriptionEn: 'Repair requests per status (7 statuses) and overdue, per warehouse (by report date)',
+  descriptionTh: 'จำนวนใบแจ้งซ่อมแยกตาม 9 สถานะและงานเกินกำหนด ต่อคลัง (ตามวันที่แจ้ง)',
+  descriptionEn: 'Repair requests per status (9 statuses) and overdue, per warehouse (by report date)',
   filters: ['dateFrom', 'dateTo', 'warehouseId', 'priority', 'problemType'],
   landscape: true,
   columns: () => [
     col('warehouse_code', 'รหัสคลัง', 'Code', 'code', 10),
     col('warehouse_name', 'ชื่อคลัง', 'Warehouse', 'text', 20),
     col('total', 'ทั้งหมด', 'Total', 'int', 7, true),
-    col('requested', 'แจ้งซ่อม', 'Requested', 'int', 7, true),
-    col('received', 'รับงาน', 'Received', 'int', 7, true),
-    col('under_repair', 'กำลังซ่อม', 'Under repair', 'int', 7, true),
+    col('requested', 'ใหม่', 'New', 'int', 7, true),
+    col('received', 'รับเรื่องแล้ว', 'Received', 'int', 7, true),
+    col('diagnosing', 'กำลังตรวจสอบ', 'Diagnosing', 'int', 7, true),
+    col('under_repair', 'กำลังดำเนินการ', 'In progress', 'int', 7, true),
     col('waiting_parts', 'รออะไหล่', 'Waiting parts', 'int', 7, true),
     col('completed', 'ซ่อมเสร็จ', 'Completed', 'int', 7, true),
+    col('unrepairable', 'ซ่อมไม่ได้', 'Unrepairable', 'int', 7, true),
     col('closed', 'ปิดงาน', 'Closed', 'int', 7, true),
     col('cancelled', 'ยกเลิก', 'Cancelled', 'int', 7, true),
     col('overdue', 'เกินกำหนด', 'Overdue', 'int', 7, true),

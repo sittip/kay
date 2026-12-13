@@ -8777,6 +8777,234 @@
         ]
       }
     },
+    "/api/v1/repairs/{id}/diagnose": {
+      "post": {
+        "operationId": "RepairsController_diagnose",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RepairRemarkDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RepairDetailDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN / WAREHOUSE_ACCESS_DENIED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "REPAIR_INVALID_STATUS",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Diagnose: RECEIVED -> DIAGNOSING (asset UNDER_REPAIR; optional step before start)",
+        "tags": [
+          "Repairs"
+        ]
+      }
+    },
+    "/api/v1/repairs/{id}/parts": {
+      "post": {
+        "description": "Quantity-tracked products only, issued to the assigned technician (else the caller). Stock is cut in the same transaction; it can never go negative. The request must be RECEIVED, DIAGNOSING, UNDER_REPAIR or WAITING_PARTS.",
+        "operationId": "RepairsController_issueParts",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Client-generated key (UUID recommended, 8-100 chars of A-Z a-z 0-9 . _ : -), new for every document. Re-sending the same request with the same key returns the original document (200, Idempotent-Replay: true) instead of posting twice.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IssuePartsDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Posted (200 with Idempotent-Replay: true when replayed)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RepairPartsResultDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN / WAREHOUSE_ACCESS_DENIED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "REPAIR_INVALID_STATUS / INSUFFICIENT_STOCK / IDEMPOTENCY_KEY_REUSED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "INACTIVE_REFERENCE",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Issue spare parts (business rule 12): posts a STOCK_OUT linked to the repair (lot FIFO or chosen lot)",
+        "tags": [
+          "Repairs"
+        ]
+      }
+    },
+    "/api/v1/repairs/{id}/parts/return": {
+      "post": {
+        "description": "Lines reference the issued STOCK_OUT items (referenceItemId); one technician per document. Allowed in any status.",
+        "operationId": "RepairsController_returnParts",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Client-generated key (UUID recommended, 8-100 chars of A-Z a-z 0-9 . _ : -), new for every document. Re-sending the same request with the same key returns the original document (200, Idempotent-Replay: true) instead of posting twice.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReturnPartsDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Posted (200 with Idempotent-Replay: true when replayed)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RepairPartsResultDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN / WAREHOUSE_ACCESS_DENIED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "RETURN_EXCEEDS_ISSUED / IDEMPOTENCY_KEY_REUSED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Return unused spare parts: posts a RETURN of lines issued for this repair (condition GOOD)",
+        "tags": [
+          "Repairs"
+        ]
+      }
+    },
     "/api/v1/repairs/{id}/start": {
       "post": {
         "operationId": "RepairsController_start",
@@ -8837,7 +9065,7 @@
             "bearer": []
           }
         ],
-        "summary": "Start / resume: RECEIVED or WAITING_PARTS -> UNDER_REPAIR (asset UNDER_REPAIR)",
+        "summary": "Start / resume (In Progress): RECEIVED, DIAGNOSING or WAITING_PARTS -> UNDER_REPAIR (asset UNDER_REPAIR)",
         "tags": [
           "Repairs"
         ]
@@ -8903,7 +9131,7 @@
             "bearer": []
           }
         ],
-        "summary": "Waiting for parts: UNDER_REPAIR -> WAITING_PARTS (asset WAITING_PARTS)",
+        "summary": "Waiting for parts: DIAGNOSING or UNDER_REPAIR -> WAITING_PARTS (asset WAITING_PARTS)",
         "tags": [
           "Repairs"
         ]
@@ -8969,7 +9197,7 @@
             "bearer": []
           }
         ],
-        "summary": "Complete with the result: asset REPAIRED, or back to IN_STOCK / ASSIGNED when NOT_REPAIRED",
+        "summary": "Complete: REPAIRED -> COMPLETED (asset REPAIRED); NOT_REPAIRED -> UNREPAIRABLE (asset back to IN_STOCK / DAMAGED / ASSIGNED)",
         "tags": [
           "Repairs"
         ]
@@ -9035,7 +9263,7 @@
             "bearer": []
           }
         ],
-        "summary": "Close a completed request: asset REPAIRED -> IN_STOCK (or ASSIGNED back to its holder)",
+        "summary": "Close a COMPLETED or UNREPAIRABLE request: asset back to IN_STOCK / DAMAGED (or ASSIGNED to its holder)",
         "tags": [
           "Repairs"
         ]
@@ -10721,9 +10949,11 @@
               "enum": [
                 "REPAIR_REQUESTED",
                 "RECEIVED",
+                "DIAGNOSING",
                 "UNDER_REPAIR",
                 "WAITING_PARTS",
                 "COMPLETED",
+                "UNREPAIRABLE",
                 "CLOSED",
                 "CANCELLED"
               ]
@@ -11128,9 +11358,11 @@
               "enum": [
                 "REPAIR_REQUESTED",
                 "RECEIVED",
+                "DIAGNOSING",
                 "UNDER_REPAIR",
                 "WAITING_PARTS",
                 "COMPLETED",
+                "UNREPAIRABLE",
                 "CLOSED",
                 "CANCELLED"
               ]
@@ -18599,9 +18831,11 @@
         "enum": [
           "REPAIR_REQUESTED",
           "RECEIVED",
+          "DIAGNOSING",
           "UNDER_REPAIR",
           "WAITING_PARTS",
           "COMPLETED",
+          "UNREPAIRABLE",
           "CLOSED",
           "CANCELLED"
         ]
@@ -19460,6 +19694,11 @@
             "nullable": true,
             "format": "date-time"
           },
+          "diagnosedAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          },
           "startedAt": {
             "type": "string",
             "nullable": true,
@@ -19530,6 +19769,7 @@
           "dueAt",
           "overdue",
           "receivedAt",
+          "diagnosedAt",
           "startedAt",
           "completedAt",
           "closedAt",
@@ -19790,6 +20030,146 @@
           "parts"
         ]
       },
+      "IssuedPartDto": {
+        "type": "object",
+        "properties": {
+          "itemId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The STOCK_OUT line (referenceItemId of a parts return)"
+          },
+          "transactionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "transactionNo": {
+            "type": "string",
+            "example": "OUT-2026-000001"
+          },
+          "documentStatus": {
+            "type": "string",
+            "enum": [
+              "POSTED",
+              "REVERSED"
+            ],
+            "description": "REVERSED issues count as nothing used"
+          },
+          "postedAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          },
+          "warehouseId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "warehouseCode": {
+            "type": "string"
+          },
+          "locationCode": {
+            "type": "string",
+            "nullable": true
+          },
+          "productId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "sku": {
+            "type": "string"
+          },
+          "productName": {
+            "type": "string"
+          },
+          "productNameTh": {
+            "type": "string",
+            "nullable": true
+          },
+          "unitCode": {
+            "type": "string"
+          },
+          "lotId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid"
+          },
+          "lotNo": {
+            "type": "string",
+            "nullable": true
+          },
+          "quantity": {
+            "type": "string",
+            "example": "2"
+          },
+          "returnedQuantity": {
+            "type": "string",
+            "example": "1",
+            "description": "Returned unused so far"
+          },
+          "usedQuantity": {
+            "type": "string",
+            "example": "1",
+            "description": "Used in the repair: quantity - returned (0 when the issue was reversed)"
+          }
+        },
+        "required": [
+          "itemId",
+          "transactionId",
+          "transactionNo",
+          "documentStatus",
+          "postedAt",
+          "warehouseId",
+          "warehouseCode",
+          "locationCode",
+          "productId",
+          "sku",
+          "productName",
+          "productNameTh",
+          "unitCode",
+          "lotId",
+          "lotNo",
+          "quantity",
+          "returnedQuantity",
+          "usedQuantity"
+        ]
+      },
+      "PartDocumentDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "transactionNo": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "STOCK_OUT",
+              "RETURN"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "POSTED",
+              "REVERSED"
+            ]
+          },
+          "postedAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "transactionNo",
+          "type",
+          "status",
+          "postedAt"
+        ]
+      },
       "RepairActionsDto": {
         "type": "object",
         "properties": {
@@ -19797,6 +20177,9 @@
             "type": "boolean"
           },
           "assign": {
+            "type": "boolean"
+          },
+          "diagnose": {
             "type": "boolean"
           },
           "start": {
@@ -19818,6 +20201,14 @@
             "type": "boolean",
             "description": "Add a repair log"
           },
+          "issueParts": {
+            "type": "boolean",
+            "description": "Issue spare parts from stock (stock.out.create + operate access to a warehouse)"
+          },
+          "returnParts": {
+            "type": "boolean",
+            "description": "Return unused spare parts (stock.return.create, parts still out)"
+          },
           "attach": {
             "type": "boolean",
             "description": "Add or remove photos / files"
@@ -19826,12 +20217,15 @@
         "required": [
           "receive",
           "assign",
+          "diagnose",
           "start",
           "waitParts",
           "complete",
           "close",
           "cancel",
           "log",
+          "issueParts",
+          "returnParts",
           "attach"
         ]
       },
@@ -20007,6 +20401,11 @@
             "nullable": true,
             "format": "date-time"
           },
+          "diagnosedAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          },
           "startedAt": {
             "type": "string",
             "nullable": true,
@@ -20049,6 +20448,20 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/RepairLogDto"
+            }
+          },
+          "parts": {
+            "description": "Spare parts issued from stock for this repair",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/IssuedPartDto"
+            }
+          },
+          "partDocuments": {
+            "description": "Stock documents of the spare parts (issues and returns)",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PartDocumentDto"
             }
           },
           "actions": {
@@ -20097,6 +20510,7 @@
           "dueAt",
           "overdue",
           "receivedAt",
+          "diagnosedAt",
           "startedAt",
           "completedAt",
           "closedAt",
@@ -20106,6 +20520,8 @@
           "version",
           "statusHistory",
           "logs",
+          "parts",
+          "partDocuments",
           "actions"
         ]
       },
@@ -20143,6 +20559,147 @@
           "technicianId"
         ]
       },
+      "RepairRemarkDto": {
+        "type": "object",
+        "properties": {
+          "remark": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 1000
+          }
+        }
+      },
+      "IssuePartLineDto": {
+        "type": "object",
+        "properties": {
+          "productId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "A QUANTITY-tracked product (serialized items are assets, not spare parts)"
+          },
+          "fromLocationId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "SLOT of warehouseId to take the parts from"
+          },
+          "quantity": {
+            "type": "string",
+            "example": "2",
+            "description": "Decimal string > 0"
+          },
+          "lotId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true,
+            "description": "QUANTITY lines: the lot to take; default FIFO (oldest lots first, split when needed)"
+          },
+          "remarks": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "productId",
+          "fromLocationId",
+          "quantity"
+        ]
+      },
+      "IssuePartsDto": {
+        "type": "object",
+        "properties": {
+          "warehouseId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Warehouse the parts come from (operate access needed)"
+          },
+          "remarks": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 1000
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/IssuePartLineDto"
+            }
+          }
+        },
+        "required": [
+          "warehouseId",
+          "lines"
+        ]
+      },
+      "RepairPartsResultDto": {
+        "type": "object",
+        "properties": {
+          "transactionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "transactionNo": {
+            "type": "string",
+            "example": "OUT-2026-000001"
+          },
+          "repair": {
+            "$ref": "#/components/schemas/RepairDetailDto"
+          }
+        },
+        "required": [
+          "transactionId",
+          "transactionNo",
+          "repair"
+        ]
+      },
+      "ReturnPartLineDto": {
+        "type": "object",
+        "properties": {
+          "referenceItemId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "itemId of an issued part of this repair"
+          },
+          "toLocationId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "SLOT of warehouseId the unused parts go back to"
+          },
+          "quantity": {
+            "type": "string",
+            "example": "1",
+            "description": "At most what is still out on that line"
+          }
+        },
+        "required": [
+          "referenceItemId",
+          "toLocationId",
+          "quantity"
+        ]
+      },
+      "ReturnPartsDto": {
+        "type": "object",
+        "properties": {
+          "warehouseId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "remarks": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 1000
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReturnPartLineDto"
+            }
+          }
+        },
+        "required": [
+          "warehouseId",
+          "lines"
+        ]
+      },
       "StartRepairDto": {
         "type": "object",
         "properties": {
@@ -20164,16 +20721,6 @@
           },
           "isWarrantyClaim": {
             "type": "boolean"
-          }
-        }
-      },
-      "RepairRemarkDto": {
-        "type": "object",
-        "properties": {
-          "remark": {
-            "type": "string",
-            "nullable": true,
-            "maxLength": 1000
           }
         }
       },
@@ -20287,7 +20834,8 @@
             "maxLength": 1000
           },
           "parts": {
-            "description": "Parts replaced (max 50)",
+            "deprecated": true,
+            "description": "No longer accepted (400): spare parts must move real stock — issue them with POST /repairs/{id}/parts. Kept for older clients; send nothing or [].",
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/RepairPartDto"
@@ -20368,20 +20916,29 @@
           },
           "pending": {
             "type": "number",
-            "description": "REPAIR_REQUESTED"
+            "description": "REPAIR_REQUESTED (New)"
           },
           "received": {
             "type": "number"
           },
+          "diagnosing": {
+            "type": "number",
+            "description": "DIAGNOSING"
+          },
           "inProgress": {
             "type": "number",
-            "description": "UNDER_REPAIR"
+            "description": "UNDER_REPAIR (In Progress)"
           },
           "waitingParts": {
             "type": "number"
           },
           "completed": {
-            "type": "number"
+            "type": "number",
+            "description": "COMPLETED (repaired, not closed yet)"
+          },
+          "unrepairable": {
+            "type": "number",
+            "description": "UNREPAIRABLE (not closed yet)"
           },
           "closed": {
             "type": "number"
@@ -20394,9 +20951,11 @@
           "total",
           "pending",
           "received",
+          "diagnosing",
           "inProgress",
           "waitingParts",
           "completed",
+          "unrepairable",
           "closed",
           "overdue"
         ]
@@ -20897,9 +21456,11 @@
             "enum": [
               "REPAIR_REQUESTED",
               "RECEIVED",
+              "DIAGNOSING",
               "UNDER_REPAIR",
               "WAITING_PARTS",
               "COMPLETED",
+              "UNREPAIRABLE",
               "CLOSED",
               "CANCELLED"
             ]
@@ -21478,9 +22039,11 @@
             "enum": [
               "REPAIR_REQUESTED",
               "RECEIVED",
+              "DIAGNOSING",
               "UNDER_REPAIR",
               "WAITING_PARTS",
               "COMPLETED",
+              "UNREPAIRABLE",
               "CLOSED",
               "CANCELLED"
             ]

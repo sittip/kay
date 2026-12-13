@@ -234,11 +234,13 @@ export class DashboardSummaryDto {
 
 export class RepairKpiDto {
   @ApiProperty() total!: number;
-  @ApiProperty({ description: 'REPAIR_REQUESTED' }) pending!: number;
+  @ApiProperty({ description: 'REPAIR_REQUESTED (New)' }) pending!: number;
   @ApiProperty() received!: number;
-  @ApiProperty({ description: 'UNDER_REPAIR' }) inProgress!: number;
+  @ApiProperty({ description: 'DIAGNOSING' }) diagnosing!: number;
+  @ApiProperty({ description: 'UNDER_REPAIR (In Progress)' }) inProgress!: number;
   @ApiProperty() waitingParts!: number;
-  @ApiProperty() completed!: number;
+  @ApiProperty({ description: 'COMPLETED (repaired, not closed yet)' }) completed!: number;
+  @ApiProperty({ description: 'UNREPAIRABLE (not closed yet)' }) unrepairable!: number;
   @ApiProperty() closed!: number;
   @ApiProperty() overdue!: number;
 }

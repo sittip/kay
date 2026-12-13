@@ -7,7 +7,7 @@
 // Who may do what (permission + view access to the asset's warehouse):
 //   report      repair.request — any asset I can see (asset.read / repair.read), otherwise only assets I hold
 //   receive     repair.manage or repair.assign      assign   repair.assign
-//   start / wait for parts / complete / log         repair.manage
+//   diagnose / start / wait for parts / complete / log   repair.manage
 //   close       repair.close                        cancel   repair.manage / repair.assign, or the reporter
 //                                                            while the request is not yet received
 //   read        repair.read (warehouses I can view), the reporter and the assigned technician
@@ -23,15 +23,18 @@ import { REPAIRABLE_FROM, serviceStatus, type AssetCondition, type AssetStatus }
 import { TODAY_BKK, Where } from '../assets/assets.service';
 import { assertActiveRef, iso, notFound } from '../master-data/shared';
 import { NotificationsService } from '../notifications/notifications.module';
+import { StockDocumentsService } from '../stock/stock-documents.service';
+import { StockMovementsService } from '../stock/stock-movements.service';
 import type { Queryable } from '../stock/stock-rules';
 import {
   ACTIVE_REPAIR_STATUSES,
   assetStatusFor,
+  PARTS_ISSUE_STATUSES,
   canApply,
   isActiveRepair,
   parseSlaHours,
-  REPAIR_ACTIONS,
   REPAIR_STATUSES,
+  targetStatus,
   type RepairAction,
   type RepairOutcome,
   type RepairPriority,
@@ -44,6 +47,11 @@ import {
   CompleteRepairDto,
   CreateRepairDto,
   CreateRepairLogDto,
+  IssuedPartDto,
+  IssuePartsDto,
+  PartDocumentDto,
+  RepairPartsResultDto,
+  ReturnPartsDto,
   ListRepairsQueryDto,
   ReceiveRepairDto,
   RepairActionsDto,
@@ -90,7 +98,7 @@ const REPAIR_COLUMNS = `
   p.name AS product_name, p.name_th AS product_name_th, r.warehouse_id, w.code::text AS warehouse_code, r.reporter_id,
   rp.full_name AS reporter_name, r.department_id, d.name AS department_name, r.assigned_technician_id, tc.full_name AS technician_name,
   r.outcome, r.result, r.condition_after, r.vendor_name, r.supplier_id, s.name AS supplier_name, r.is_warranty_claim,
-  r.reported_at, r.due_at, (r.status IN ${ACTIVE_SQL} AND r.due_at < now()) AS overdue, r.received_at, r.started_at,
+  r.reported_at, r.due_at, (r.status IN ${ACTIVE_SQL} AND r.due_at < now()) AS overdue, r.received_at, r.diagnosed_at, r.started_at,
   r.completed_at, r.closed_at, cl.full_name AS closed_by_name, r.cancelled_at, r.cancel_reason, r.version::text AS version`;
 
 interface RepairRow {
@@ -130,6 +138,7 @@ interface RepairRow {
   due_at: Date;
   overdue: boolean;
   received_at: Date | null;
+  diagnosed_at: Date | null;
   started_at: Date | null;
   completed_at: Date | null;
   closed_at: Date | null;
@@ -164,6 +173,12 @@ interface LockedRepair {
 }
 
 /** SQL: the role `r` holds the permission given as a literal or parameter. */
+/** The user may move stock in at least one warehouse. */
+const operatesSomewhere = (user: AuthUser) => {
+  const ids = accessibleWarehouseIds(user, 'operate');
+  return ids === 'ALL' || ids.length > 0;
+};
+
 const roleHas = (permission: string) =>
   `EXISTS (SELECT 1 FROM role_permissions rp WHERE rp.role_id = r.id AND rp.permission_code = ${permission})`;
 
@@ -173,6 +188,8 @@ export class RepairsService {
     private readonly db: DatabaseService,
     private readonly audit: AuditService,
     private readonly notifications: NotificationsService,
+    private readonly stockDocuments: StockDocumentsService,
+    private readonly stockMovements: StockMovementsService,
   ) {}
 
   // ------------------------------------------------------------------------------------------- queries
@@ -248,7 +265,7 @@ export class RepairsService {
 
   async findOne(user: AuthUser, id: string): Promise<RepairDetailDto> {
     const row = await this.requireReadable(user, id);
-    const [{ rows: history }, logs] = await Promise.all([
+    const [{ rows: history }, logs, { parts, documents }] = await Promise.all([
       this.db.query<{ id: string; from_status: RepairStatus | null; to_status: RepairStatus; remark: string | null; changed_by_name: string; changed_at: Date }>(
         `SELECT h.id, h.from_status, h.to_status, h.remark, u.full_name AS changed_by_name, h.changed_at
            FROM repair_status_history h JOIN users u ON u.id = h.changed_by
@@ -256,7 +273,14 @@ export class RepairsService {
         [id],
       ),
       this.logs(id),
+      this.parts(id),
     ]);
+    const actions = this.actions(user, row);
+    actions.returnParts =
+      hasPermission(user, 'stock.return.create') &&
+      row.warehouse_id !== null &&
+      canAccessWarehouse(user, row.warehouse_id, 'view') &&
+      parts.some((p) => p.documentStatus === 'POSTED' && Number(p.quantity) > Number(p.returnedQuantity));
     return {
       ...toRepairDto(row),
       statusHistory: history.map(
@@ -270,7 +294,9 @@ export class RepairsService {
         }),
       ),
       logs,
-      actions: this.actions(user, row),
+      parts,
+      partDocuments: documents,
+      actions,
     };
   }
 
@@ -397,6 +423,12 @@ export class RepairsService {
     });
   }
 
+  async diagnose(actor: AuthUser, id: string, dto: RepairRemarkDto): Promise<RepairDetailDto> {
+    return this.transition(actor, id, 'diagnose', dto.remark, async (_client, repair) => ({
+      set: { diagnosed_at: NOW, ...(repair.assigned_technician_id ? {} : { assigned_technician_id: actor.id }) },
+    }));
+  }
+
   async start(actor: AuthUser, id: string, dto: StartRepairDto): Promise<RepairDetailDto> {
     return this.transition(actor, id, 'start', dto.remark, async (client, repair) => {
       const supplierId = dto.supplierId ? (await assertActiveRef(client, 'suppliers', dto.supplierId, 'supplierId')).id : undefined;
@@ -473,8 +505,14 @@ export class RepairsService {
   // -------------------------------------------------------------------------------------------- logs
 
   async addLog(actor: AuthUser, id: string, dto: CreateRepairLogDto): Promise<RepairDetailDto> {
-    if (![dto.findings, dto.actionTaken, dto.result, dto.remarks].some((v) => v) && !dto.parts?.length) {
-      throw new AppException('VALIDATION_ERROR', { details: [{ field: 'findings', messages: ['a repair log needs findings, action, result, remarks or parts'] }] });
+    // Business rule 12: spare parts move real stock, so a log can no longer list parts by hand.
+    if (dto.parts?.length) {
+      throw new AppException('VALIDATION_ERROR', {
+        details: [{ field: 'parts', messages: ['spare parts are issued from stock with POST /repairs/{id}/parts; a log only records the work'] }],
+      });
+    }
+    if (![dto.findings, dto.actionTaken, dto.result, dto.remarks].some((v) => v)) {
+      throw new AppException('VALIDATION_ERROR', { details: [{ field: 'findings', messages: ['a repair log needs findings, action, result or remarks'] }] });
     }
     await this.db.withTransaction(async (client) => {
       const { repair } = await this.lock(client, actor, id);
@@ -517,6 +555,95 @@ export class RepairsService {
     return this.findOne(actor, id);
   }
 
+  // ------------------------------------------------------------------------------------- spare parts
+
+  /**
+   * Business rule 12: spare parts leave the stock through a normal STOCK_OUT linked to the repair (lot FIFO or
+   * chosen, stock never negative), issued to the assigned technician (else the caller). Needs stock.out.create
+   * and operate access to the parts warehouse; the request must still be worked on.
+   */
+  async issueParts(actor: AuthUser, id: string, dto: IssuePartsDto, idempotencyKey: string): Promise<{ result: RepairPartsResultDto; replayed: boolean }> {
+    const row = await this.requireReadable(actor, id);
+    this.requireWarehouseView(actor, row);
+    const productIds = dto.lines.map((l) => l.productId.toLowerCase());
+    const out = await this.stockDocuments.createStockOut(
+      actor,
+      {
+        warehouseId: dto.warehouseId,
+        requesterId: row.assigned_technician_id ?? actor.id,
+        purpose: `อะไหล่ซ่อม ${row.repair_no}`,
+        referenceDocNo: row.repair_no,
+        remarks: dto.remarks ?? null,
+        lines: dto.lines.map((l) => ({ productId: l.productId, fromLocationId: l.fromLocationId, quantity: l.quantity, lotId: l.lotId ?? null, remarks: l.remarks ?? null })),
+      },
+      idempotencyKey,
+      {
+        repairId: row.id,
+        check: async (client) => {
+          const { rows } = await client.query<{ status: RepairStatus }>('SELECT status FROM repair_requests WHERE id = $1 FOR UPDATE', [row.id]);
+          if (!PARTS_ISSUE_STATUSES.includes(rows[0].status)) throw this.invalid({ repair_no: row.repair_no, status: rows[0].status }, 'issueParts');
+          const { rows: serialized } = await client.query<{ id: string }>(
+            `SELECT id FROM products WHERE id = ANY($1::uuid[]) AND tracking_type = 'SERIALIZED'`,
+            [productIds],
+          );
+          if (serialized.length) {
+            throw new AppException('VALIDATION_ERROR', {
+              details: productIds
+                .map((p, i) => ({ p, i }))
+                .filter(({ p }) => serialized.some((x) => x.id === p))
+                .map(({ i }) => ({ field: `lines.${i}.productId`, messages: ['spare parts must be quantity-tracked products (serialized items are assets)'] })),
+            });
+          }
+        },
+      },
+    );
+    return {
+      result: { transactionId: out.document.id, transactionNo: out.document.transactionNo, repair: await this.findOne(actor, id) },
+      replayed: out.replayed,
+    };
+  }
+
+  /** Unused parts go back through a normal RETURN of the issued lines (stock.return.create, operate access). */
+  async returnParts(actor: AuthUser, id: string, dto: ReturnPartsDto, idempotencyKey: string): Promise<{ result: RepairPartsResultDto; replayed: boolean }> {
+    const row = await this.requireReadable(actor, id);
+    this.requireWarehouseView(actor, row);
+    const refIds = dto.lines.map((l) => l.referenceItemId.toLowerCase());
+    const issuedHere = async (client: Queryable) => {
+      const { rows } = await client.query<{ id: string; requester_id: string }>(
+        `SELECT i.id, t.requester_id FROM stock_transaction_items i JOIN stock_transactions t ON t.id = i.transaction_id
+          WHERE i.id = ANY($1::uuid[]) AND t.repair_id = $2 AND t.transaction_type = 'STOCK_OUT'`,
+        [refIds, row.id],
+      );
+      const issues = refIds
+        .map((ref, i) => ({ ref, i }))
+        .filter(({ ref }) => !rows.some((r) => r.id === ref))
+        .map(({ i }) => ({ field: `lines.${i}.referenceItemId`, messages: ['referenceItemId is not a spare part issued for this repair'] }));
+      if (issues.length) throw new AppException('VALIDATION_ERROR', { details: issues });
+      const holders = [...new Set(rows.map((r) => r.requester_id))];
+      if (holders.length > 1) {
+        throw new AppException('VALIDATION_ERROR', { details: [{ field: 'lines', messages: ['return the parts of one technician at a time'] }] });
+      }
+      return holders[0];
+    };
+    const requesterId = await issuedHere(this.db);
+    const back = await this.stockMovements.createReturn(
+      actor,
+      {
+        warehouseId: dto.warehouseId,
+        requesterId,
+        referenceDocNo: row.repair_no,
+        remarks: dto.remarks ?? null,
+        lines: dto.lines.map((l) => ({ referenceItemId: l.referenceItemId, toLocationId: l.toLocationId, quantity: l.quantity, condition: 'GOOD' as const })),
+      },
+      idempotencyKey,
+      { repairId: row.id, check: async (client) => void (await issuedHere(client)) },
+    );
+    return {
+      result: { transactionId: back.document.id, transactionNo: back.document.transactionNo, repair: await this.findOne(actor, id) },
+      replayed: back.replayed,
+    };
+  }
+
   // ------------------------------------------------------------------------------------- attachments
 
   /** The request as an attachment owner; `write` checks the right to add / remove files. */
@@ -541,12 +668,16 @@ export class RepairsService {
     return {
       receive: (manage || assign) && canApply('receive', row.status),
       assign: assign && isActiveRepair(row.status),
+      diagnose: manage && canApply('diagnose', row.status),
       start: manage && canApply('start', row.status),
       waitParts: manage && canApply('waitParts', row.status),
       complete: manage && canApply('complete', row.status),
       close: view && hasPermission(user, 'repair.close') && canApply('close', row.status),
       cancel: canApply('cancel', row.status) && (manage || assign || (reporter && row.status === 'REPAIR_REQUESTED')),
       log: manage && open,
+      issueParts:
+        view && hasPermission(user, 'stock.out.create') && PARTS_ISSUE_STATUSES.includes(row.status) && operatesSomewhere(user),
+      returnParts: false,
       attach: open && (manage || assign || reporter),
     };
   }
@@ -594,9 +725,9 @@ export class RepairsService {
       if (action !== 'cancel') this.requireWarehouseView(actor, repair);
       if (!canApply(action, repair.status)) throw this.invalid(repair, action);
 
-      const to = REPAIR_ACTIONS[action].to;
       const change = await apply(client, repair);
       const outcome = change.outcome ?? repair.outcome;
+      const to = targetStatus(action, change.outcome);
       const condition = change.condition ?? asset.condition;
       const nextAsset = assetStatusFor(to, serviceStatus(asset.current_holder_id, condition), outcome);
 
@@ -748,6 +879,74 @@ export class RepairsService {
     return rows.map((r) => r.id);
   }
 
+  private async parts(repairId: string): Promise<{ parts: IssuedPartDto[]; documents: PartDocumentDto[] }> {
+    const [{ rows: parts }, { rows: documents }] = await Promise.all([
+      this.db.query<{
+        item_id: string;
+        transaction_id: string;
+        transaction_no: string;
+        status: string;
+        posted_at: Date | null;
+        warehouse_id: string;
+        warehouse_code: string;
+        location_code: string | null;
+        product_id: string;
+        sku: string;
+        name: string;
+        name_th: string | null;
+        unit_code: string;
+        lot_id: string | null;
+        lot_no: string | null;
+        quantity: string;
+        returned: string;
+        used: string;
+      }>(
+        `SELECT i.id AS item_id, t.id AS transaction_id, t.transaction_no, t.status, t.posted_at, t.warehouse_id, w.code::text AS warehouse_code,
+                l.full_code::text AS location_code, p.id AS product_id, p.sku::text AS sku, p.name, p.name_th, u.code::text AS unit_code,
+                lt.id AS lot_id, lt.lot_no::text AS lot_no, trim_scale(i.quantity)::text AS quantity, trim_scale(i.returned_quantity)::text AS returned,
+                trim_scale(CASE WHEN t.status = 'POSTED' THEN i.quantity - i.returned_quantity ELSE 0 END)::text AS used
+           FROM stock_transactions t
+           JOIN stock_transaction_items i ON i.transaction_id = t.id
+           JOIN warehouses w ON w.id = t.warehouse_id
+           JOIN products p ON p.id = i.product_id
+           JOIN units u ON u.id = p.unit_id
+           LEFT JOIN warehouse_locations l ON l.id = i.from_location_id
+           LEFT JOIN LATERAL (SELECT lg.lot_id FROM stock_ledger lg WHERE lg.transaction_item_id = i.id AND lg.lot_id IS NOT NULL LIMIT 1) il ON true
+           LEFT JOIN lots lt ON lt.id = il.lot_id
+          WHERE t.repair_id = $1 AND t.transaction_type = 'STOCK_OUT'
+          ORDER BY t.posted_at, t.transaction_no, i.line_no`,
+        [repairId],
+      ),
+      this.db.query<{ id: string; transaction_no: string; transaction_type: string; status: string; posted_at: Date | null }>(
+        `SELECT id, transaction_no, transaction_type, status, posted_at FROM stock_transactions WHERE repair_id = $1 ORDER BY posted_at, transaction_no`,
+        [repairId],
+      ),
+    ]);
+    return {
+      parts: parts.map((r) => ({
+        itemId: r.item_id,
+        transactionId: r.transaction_id,
+        transactionNo: r.transaction_no,
+        documentStatus: r.status,
+        postedAt: iso(r.posted_at),
+        warehouseId: r.warehouse_id,
+        warehouseCode: r.warehouse_code,
+        locationCode: r.location_code,
+        productId: r.product_id,
+        sku: r.sku,
+        productName: r.name,
+        productNameTh: r.name_th,
+        unitCode: r.unit_code,
+        lotId: r.lot_id,
+        lotNo: r.lot_no,
+        quantity: r.quantity,
+        returnedQuantity: r.returned,
+        usedQuantity: r.used,
+      })),
+      documents: documents.map((d) => ({ id: d.id, transactionNo: d.transaction_no, type: d.transaction_type, status: d.status, postedAt: iso(d.posted_at) })),
+    };
+  }
+
   private async logs(repairId: string): Promise<RepairLogDto[]> {
     const { rows } = await this.db.query<{
       id: string;
@@ -783,9 +982,11 @@ export class RepairsService {
 const STATUS_TH: Record<RepairStatus, string> = {
   REPAIR_REQUESTED: 'แจ้งซ่อมแล้ว',
   RECEIVED: 'รับเรื่องแล้ว',
-  UNDER_REPAIR: 'กำลังซ่อม',
+  DIAGNOSING: 'กำลังตรวจสอบ',
+  UNDER_REPAIR: 'กำลังดำเนินการ',
   WAITING_PARTS: 'รออะไหล่',
   COMPLETED: 'ซ่อมเสร็จแล้ว',
+  UNREPAIRABLE: 'ซ่อมไม่ได้',
   CLOSED: 'ปิดงานแล้ว',
   CANCELLED: 'ยกเลิก',
 };
@@ -873,6 +1074,7 @@ function toRepairDto(r: RepairRow): RepairDto {
     dueAt: r.due_at.toISOString(),
     overdue: r.overdue,
     receivedAt: iso(r.received_at),
+    diagnosedAt: iso(r.diagnosed_at),
     startedAt: iso(r.started_at),
     completedAt: iso(r.completed_at),
     closedAt: iso(r.closed_at),

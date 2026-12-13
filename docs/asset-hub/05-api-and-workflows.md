@@ -60,21 +60,34 @@ sequenceDiagram
 
 ```mermaid
 stateDiagram-v2
-  [*] --> REPAIR_REQUESTED: POST /repairs (product.repair_enabled เท่านั้น)
+  [*] --> REPAIR_REQUESTED: POST /repairs (New · product.repair_enabled เท่านั้น)
   REPAIR_REQUESTED --> RECEIVED: receive
-  RECEIVED --> UNDER_REPAIR: start (asset → UNDER_REPAIR)
+  RECEIVED --> DIAGNOSING: diagnose (asset → UNDER_REPAIR)
+  RECEIVED --> UNDER_REPAIR: start (In Progress; ข้าม Diagnosing ได้)
+  DIAGNOSING --> UNDER_REPAIR: start
+  DIAGNOSING --> WAITING_PARTS: wait-parts
   UNDER_REPAIR --> WAITING_PARTS: wait-parts
   WAITING_PARTS --> UNDER_REPAIR: start
-  UNDER_REPAIR --> COMPLETED: complete (outcome REPAIRED / NOT_REPAIRED)
-  WAITING_PARTS --> COMPLETED: complete
-  COMPLETED --> CLOSED: close (คืนอุปกรณ์ให้ผู้ถือ หรือเข้าคลัง)
-  REPAIR_REQUESTED --> CANCELLED: cancel (ต้องมีเหตุผล)
-  RECEIVED --> CANCELLED: cancel
-  UNDER_REPAIR --> CANCELLED: cancel
-  WAITING_PARTS --> CANCELLED: cancel
+  DIAGNOSING --> COMPLETED: complete (REPAIRED)
+  UNDER_REPAIR --> COMPLETED: complete (REPAIRED)
+  WAITING_PARTS --> COMPLETED: complete (REPAIRED)
+  DIAGNOSING --> UNREPAIRABLE: complete (NOT_REPAIRED)
+  UNDER_REPAIR --> UNREPAIRABLE: complete (NOT_REPAIRED)
+  WAITING_PARTS --> UNREPAIRABLE: complete (NOT_REPAIRED)
+  COMPLETED --> CLOSED: close (คืนผู้ถือ หรือเข้าคลัง)
+  UNREPAIRABLE --> CLOSED: close
+  REPAIR_REQUESTED --> CANCELLED: cancel (ต้องมีเหตุผล; ได้จากทุกสถานะ active)
 ```
 
-แผน Phase 5 ให้ตรง spec: เพิ่ม `DIAGNOSING`, เปลี่ยนชื่อเป็น New / In Progress, แยก `UNREPAIRABLE` เป็นสถานะ และตัดสต็อกอะไหล่จริงตาม Lot
+อะไหล่ (กฎข้อ 12, Phase 5):
+
+| Endpoint | สิทธิ์ | ผล |
+|---|---|---|
+| `POST /repairs/{id}/parts` + `Idempotency-Key` | `stock.out.create` + operate คลังที่เบิก + มองเห็นคลังของงานซ่อม | STOCK_OUT (`repair_id`, ผู้เบิก = ช่างที่รับผิดชอบหรือผู้บันทึก, `purpose` = "อะไหล่ซ่อม REP-…") สินค้าแบบนับจำนวนเท่านั้น, Lot FIFO หรือเลือก; งานต้อง RECEIVED / DIAGNOSING / UNDER_REPAIR / WAITING_PARTS (`REPAIR_INVALID_STATUS`) |
+| `POST /repairs/{id}/parts/return` + `Idempotency-Key` | `stock.return.create` + operate | RETURN อ้างรายการเบิกของงานนี้ (`referenceItemId`), สภาพ GOOD, กลับ Lot เดิม; ได้ทุกสถานะ (คืนหลังปิดงานได้) |
+| `GET /repairs/{id}` | อ่านงานซ่อม | `parts[]` (เบิก / คืน / ใช้จริง ต่อบรรทัดและ Lot; เอกสารที่ยกเลิก = ใช้ 0), `partDocuments[]`, `actions.issueParts / returnParts` |
+
+บันทึกการซ่อม (`POST /repairs/{id}/logs`) ไม่รับ `parts` อีกต่อไป (400 `VALIDATION_ERROR` field `parts`); อะไหล่ในบันทึกเดิมยังแสดงเป็น "บันทึกเดิม ไม่ตัดสต็อก"
 
 ### 3.3 จัดการ Role (Phase 2)
 

@@ -23,7 +23,7 @@
 |---|---|---|---|
 | D1 | สร้างใหม่ หรือ ต่อยอด IAMS | **ต่อยอด IAMS และเปลี่ยนชื่อเป็น ASSET HUB** | IAMS ครอบคลุม requirement ส่วนใหญ่แล้ว พร้อม test 233 integration + 28 E2E; เขียนใหม่จะเสียของที่ทดสอบแล้ว |
 | D2 | Lot (spec ข้อ 8–9) | **สร้าง Lot อัตโนมัติจากบรรทัดรับเข้า** (1 บรรทัด = 1 lot) ทำใน Phase 3 | ประวัติ ledger ไม่ถูกแก้ (ledger เป็น immutable); dry run ผ่านแล้ว ดู 06-roadmap |
-| D3 | Status ของ Asset / Repair ไม่ตรง spec | **ปรับให้ตรง spec**: ครุภัณฑ์ ✅ Phase 4 (ทางเลือก A: คง enum, แสดงชื่อตาม spec, เพิ่ม `DAMAGED`), งานซ่อม Phase 5 | ต้องเปลี่ยน enum + state machine trigger + UI; ทำพร้อม module ที่เกี่ยวข้อง ไม่ทำใน Foundation |
+| D3 | Status ของ Asset / Repair ไม่ตรง spec | **ปรับให้ตรง spec**: ครุภัณฑ์ ✅ Phase 4 (ทางเลือก A: คง enum, แสดงชื่อตาม spec, เพิ่ม `DAMAGED`), งานซ่อม ✅ Phase 5 (ทางเลือก A: เพิ่ม `DIAGNOSING`, `UNREPAIRABLE`) | ต้องเปลี่ยน enum + state machine trigger + UI; ทำพร้อม module ที่เกี่ยวข้อง ไม่ทำใน Foundation |
 | D4 | `user_roles` (หลาย role ต่อผู้ใช้) | **คง 1 role ต่อผู้ใช้** (`users.role_id`) | ต่างจากรายชื่อตารางใน spec; สร้าง custom role ที่รวมสิทธิ์ได้แทน; เปลี่ยนภายหลังได้โดยไม่กระทบ API ของ permission |
 | D5 | ORM | **คง raw `pg` + SQL migration** | constraint/trigger ทั้งหมดอยู่ใน DB จึงบังคับกฎได้แม้เรียก SQL ตรง |
 | D6 | ราคา/ต้นทุน | **ไม่เก็บ** (ตาม spec) | มี test `financial-guard` ทั้ง backend และ frontend ป้องกันไว้ |

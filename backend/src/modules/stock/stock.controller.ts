@@ -263,6 +263,6 @@ export class InventoryController {
     StockAttachmentsService,
     InventoryService,
   ],
-  exports: [StockEngine, StockSupport, StockDocumentsService, StockAttachmentsService],
+  exports: [StockEngine, StockSupport, StockDocumentsService, StockMovementsService, StockAttachmentsService],
 })
 export class StockModule {}

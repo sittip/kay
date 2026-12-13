@@ -248,18 +248,23 @@ flowchart LR
 
 ```mermaid
 stateDiagram-v2
-  [*] --> REPAIR_REQUESTED : แจ้งซ่อม (repair.request)
+  [*] --> REPAIR_REQUESTED : ใหม่ (repair.request)
   REPAIR_REQUESTED --> RECEIVED : รับเรื่อง (repair.manage / repair.assign)
+  RECEIVED --> DIAGNOSING : ตรวจสอบอาการ (repair.manage, ไม่บังคับ)
   RECEIVED --> UNDER_REPAIR : เริ่มซ่อม (repair.manage)
+  DIAGNOSING --> UNDER_REPAIR : เริ่มซ่อม
+  DIAGNOSING --> WAITING_PARTS : รออะไหล่
   UNDER_REPAIR --> WAITING_PARTS : รออะไหล่
   WAITING_PARTS --> UNDER_REPAIR : อะไหล่มาแล้ว
-  UNDER_REPAIR --> COMPLETED : ซ่อมเสร็จ (REPAIRED / NOT_REPAIRED)
+  UNDER_REPAIR --> COMPLETED : ซ่อมเสร็จ (REPAIRED)
+  UNDER_REPAIR --> UNREPAIRABLE : ซ่อมไม่ได้ (NOT_REPAIRED)
+  DIAGNOSING --> COMPLETED
+  DIAGNOSING --> UNREPAIRABLE
   WAITING_PARTS --> COMPLETED
+  WAITING_PARTS --> UNREPAIRABLE
   COMPLETED --> CLOSED : ปิดงาน (repair.close)
-  REPAIR_REQUESTED --> CANCELLED : ยกเลิก (ผู้แจ้งได้เฉพาะสถานะนี้)
-  RECEIVED --> CANCELLED
-  UNDER_REPAIR --> CANCELLED
-  WAITING_PARTS --> CANCELLED
+  UNREPAIRABLE --> CLOSED : ปิดงาน (repair.close)
+  REPAIR_REQUESTED --> CANCELLED : ยกเลิก (ผู้แจ้งได้เฉพาะสถานะนี้; เจ้าหน้าที่ได้ทุกสถานะ active)
   CLOSED --> [*]
   CANCELLED --> [*]
 ```
@@ -267,10 +272,12 @@ stateDiagram-v2
 | สถานะใบแจ้งซ่อม | สถานะครุภัณฑ์ |
 |---|---|
 | REPAIR_REQUESTED, RECEIVED | REPAIR_REQUESTED |
-| UNDER_REPAIR | UNDER_REPAIR |
+| DIAGNOSING, UNDER_REPAIR | UNDER_REPAIR |
 | WAITING_PARTS | WAITING_PARTS |
-| COMPLETED + REPAIRED | REPAIRED (รอปิดงาน, โอนย้ายได้) |
-| COMPLETED + NOT_REPAIRED, CLOSED, CANCELLED | กลับผู้ถือครอง (`ASSIGNED`) หรือชั้นวาง (`IN_STOCK`) |
+| COMPLETED (REPAIRED) | REPAIRED (รอปิดงาน, โอนย้ายได้) |
+| UNREPAIRABLE, CLOSED, CANCELLED | กลับผู้ถือครอง (`ASSIGNED`) หรือชั้นวาง (`IN_STOCK` / `DAMAGED` ตามสภาพ) |
+
+**อะไหล่ซ่อม (Phase 5, กฎข้อ 12)**: ระหว่าง RECEIVED / DIAGNOSING / UNDER_REPAIR / WAITING_PARTS ผู้มี `stock.out.create` เบิกอะไหล่ได้ที่หน้างานซ่อม → เอกสาร STOCK_OUT ผูก `repair_id` (ผู้เบิก = ช่างที่รับผิดชอบ, Lot FIFO หรือเลือก, ตัดสต็อกใน transaction เดียว, ไม่ติดลบ) → อะไหล่ที่ไม่ได้ใช้คืนด้วย RETURN ของบรรทัดเดิม (กลับ Lot เดิม, ทำได้แม้ปิดงานแล้ว) → หน้างานซ่อมแสดง เบิก / คืน / ใช้จริง ต่อบรรทัด; ไม่มีราคา
 
 1. **แจ้งซ่อม** `POST /repairs`: ล็อก asset → ต้อง IN_STOCK / ASSIGNED (ไม่งั้น `REPAIR_ALREADY_OPEN` / `INVALID_ASSET_TRANSITION`) → ผู้แจ้งต้องเป็นผู้ถือครอง หรือเจ้าหน้าที่ที่ดูคลังนั้นได้ (นอกขอบเขต = 404) → เลข `REP-YYYY-######` (ปีไทย-กรุงเทพ, ต่อเนื่องทั้งปี) → `due_at` = เวลาแจ้ง + SLA ตามความเร่งด่วน (`repair.sla_hours`: URGENT 24 / HIGH 72 / NORMAL 168 / LOW 336 ชม.) → status history + asset history `REPAIR_REQUESTED` + audit → แจ้งเตือนผู้มี `repair.manage / repair.assign` ของคลังนั้น
 2. ใบแจ้งซ่อมที่ยัง active มีได้ใบเดียวต่อ asset (`uq_repair_active_asset`) — แจ้งพร้อมกัน 10 คำขอสำเร็จ 1

@@ -62,6 +62,7 @@ const TRIGGER_HINT_CODES: readonly ErrorCode[] = [
   'LOT_ASSET_MISMATCH',
   'LOT_IMMUTABLE',
   'LOT_BALANCE_MISMATCH',
+  'REPAIR_INVALID_STATUS',
 ];
 
 const TRANSIENT_CODES: string[] = [

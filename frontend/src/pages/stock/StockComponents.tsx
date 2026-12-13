@@ -48,19 +48,21 @@ export function useAssetOnly(stockPermission: string): boolean {
   return !can(stockPermission) && can('asset.issue');
 }
 
-/** Search by SKU / name / barcode, or scan a barcode. `serializedOnly` hides quantity products. */
+/** Search by SKU / name / barcode, or scan a barcode. `serializedOnly` hides quantity products, `quantityOnly` serialized ones. */
 export function ProductPicker({
   value,
   onChange,
   invalid,
   label,
   serializedOnly = false,
+  quantityOnly = false,
 }: {
   value: ProductLite | null;
   onChange: (p: ProductLite | null) => void;
   invalid?: boolean;
   label: string;
   serializedOnly?: boolean;
+  quantityOnly?: boolean;
 }) {
   const { t, pick } = useI18n();
   const listId = useId();
@@ -77,7 +79,7 @@ export function ProductPicker({
   const results = useProducts({
     search: search || undefined,
     isActive: true,
-    ...(serializedOnly ? { trackingType: 'SERIALIZED' as const } : {}),
+    ...(serializedOnly ? { trackingType: 'SERIALIZED' as const } : quantityOnly ? { trackingType: 'QUANTITY' as const } : {}),
     page: 1,
     pageSize: 8,
     sort: 'sku:asc',
@@ -91,6 +93,7 @@ export function ProductPicker({
       const product = await lookupProduct(scan.code);
       if (!product.isActive) toast.error(t('stock.productInactive', { sku: product.sku }));
       else if (serializedOnly && product.trackingType !== 'SERIALIZED') toast.error(t('stock.assetOnlyProduct', { sku: product.sku }));
+      else if (quantityOnly && product.trackingType !== 'QUANTITY') toast.error(t('stock.quantityOnlyProduct', { sku: product.sku }));
       else {
         onChange(toProductLite(product));
         setScanning(false);

@@ -22,13 +22,25 @@ export type CreateRepairBody = Schemas['CreateRepairDto'];
 export type StartRepairBody = Schemas['StartRepairDto'];
 export type CompleteRepairBody = Schemas['CompleteRepairDto'];
 export type RepairLogBody = Schemas['CreateRepairLogDto'];
-export type RepairPartBody = Schemas['RepairPartDto'];
+export type IssuedPart = Schemas['IssuedPartDto'];
+export type IssuePartsBody = Schemas['IssuePartsDto'];
+export type ReturnPartsBody = Schemas['ReturnPartsDto'];
 export type RepairAttachment = Schemas['AttachmentDto'];
 export type AttachmentTag = NonNullable<RepairAttachment['tag']>;
 export type RepairListParams = NonNullable<paths['/api/v1/repairs']['get']['parameters']['query']>;
 
-export const REPAIR_STATUSES: RepairStatus[] = ['REPAIR_REQUESTED', 'RECEIVED', 'UNDER_REPAIR', 'WAITING_PARTS', 'COMPLETED', 'CLOSED', 'CANCELLED'];
-export const ACTIVE_REPAIR_STATUSES: RepairStatus[] = ['REPAIR_REQUESTED', 'RECEIVED', 'UNDER_REPAIR', 'WAITING_PARTS'];
+export const REPAIR_STATUSES: RepairStatus[] = [
+  'REPAIR_REQUESTED',
+  'RECEIVED',
+  'DIAGNOSING',
+  'UNDER_REPAIR',
+  'WAITING_PARTS',
+  'COMPLETED',
+  'UNREPAIRABLE',
+  'CLOSED',
+  'CANCELLED',
+];
+export const ACTIVE_REPAIR_STATUSES: RepairStatus[] = ['REPAIR_REQUESTED', 'RECEIVED', 'DIAGNOSING', 'UNDER_REPAIR', 'WAITING_PARTS'];
 export const REPAIR_PRIORITIES: RepairPriority[] = ['URGENT', 'HIGH', 'NORMAL', 'LOW'];
 export const REPAIR_PROBLEM_TYPES: RepairProblemType[] = [
   'POWER_FAILURE',
@@ -42,7 +54,7 @@ export const REPAIR_PROBLEM_TYPES: RepairProblemType[] = [
 export const REPAIR_OUTCOMES: RepairOutcome[] = ['REPAIRED', 'NOT_REPAIRED'];
 
 /** Workflow steps with a plain remark body (the others have their own forms). */
-export type SimpleRepairAction = 'receive' | 'wait-parts' | 'close';
+export type SimpleRepairAction = 'receive' | 'diagnose' | 'wait-parts' | 'close';
 
 export const repairKeys = {
   all: ['repairs'] as const,
@@ -122,6 +134,7 @@ export function useSimpleRepairAction(id: string) {
       if (action === 'receive') {
         return unwrap(api.POST('/api/v1/repairs/{id}/receive', { params: { path: { id } }, body: { ...body, technicianId: technicianId || undefined } }));
       }
+      if (action === 'diagnose') return unwrap(api.POST('/api/v1/repairs/{id}/diagnose', { params: { path: { id } }, body }));
       if (action === 'wait-parts') return unwrap(api.POST('/api/v1/repairs/{id}/wait-parts', { params: { path: { id } }, body }));
       return unwrap(api.POST('/api/v1/repairs/{id}/close', { params: { path: { id } }, body }));
     },
@@ -158,6 +171,36 @@ export function useCancelRepair(id: string) {
   const invalidate = useRepairInvalidate();
   return useMutation({
     mutationFn: (reason: string) => unwrap(api.POST('/api/v1/repairs/{id}/cancel', { params: { path: { id } }, body: { reason } })),
+    onSuccess: invalidate,
+  });
+}
+
+/** Spare parts change stock too: balances, lots, documents and availability. */
+function usePartsInvalidate() {
+  const qc = useQueryClient();
+  const repair = useRepairInvalidate();
+  return () => {
+    repair();
+    void qc.invalidateQueries({ queryKey: ['stock'] }); // balances, lots, documents, availability
+  };
+}
+
+/** Issue spare parts (STOCK_OUT linked to the request): one Idempotency-Key per dialog, kept across retries. */
+export function useIssueRepairParts(id: string) {
+  const invalidate = usePartsInvalidate();
+  return useMutation({
+    mutationFn: ({ key, body }: { key: string; body: IssuePartsBody }) =>
+      unwrap(api.POST('/api/v1/repairs/{id}/parts', { params: { path: { id }, header: { 'Idempotency-Key': key } }, body })),
+    onSuccess: invalidate,
+  });
+}
+
+/** Return unused spare parts (RETURN of the issued lines). */
+export function useReturnRepairParts(id: string) {
+  const invalidate = usePartsInvalidate();
+  return useMutation({
+    mutationFn: ({ key, body }: { key: string; body: ReturnPartsBody }) =>
+      unwrap(api.POST('/api/v1/repairs/{id}/parts/return', { params: { path: { id }, header: { 'Idempotency-Key': key } }, body })),
     onSuccess: invalidate,
   });
 }

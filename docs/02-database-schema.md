@@ -66,7 +66,8 @@
 | `asset_assignments` | การจ่าย/คืนต่อครั้ง ผูกเอกสาร STOCK_OUT/RETURN | **partial unique `(asset_id) WHERE returned_at IS NULL` → 1 asset มีผู้ถือได้คนเดียว** |
 | `repair_requests` *(V3-C, แทน `asset_repairs`)* | ใบแจ้งซ่อม `REP-YYYY-######`: ผู้แจ้ง ประเภทปัญหา ความเร่งด่วน กำหนดเสร็จ (SLA) ช่าง ผู้ซ่อมภายนอก/เคลมประกัน ผลซ่อม; ใบเดิมเก็บเลข RPR ใน `legacy_no` | partial unique: ใบที่ active ได้ 1 ใบต่อ asset; CHECK ความสอดคล้องของเวลา/ผู้ทำตามสถานะ |
 | `repair_status_history` | ทุกการเปลี่ยนสถานะใบแจ้งซ่อม (append-only) | trigger immutable |
-| `repair_logs` / `repair_log_parts` | บันทึกการตรวจ/ซ่อม และอะไหล่ที่ใช้ (จำนวนอย่างเดียว ไม่มีราคา) | `quantity > 0` |
+| `repair_logs` / `repair_log_parts` | บันทึกการตรวจ/ซ่อม; `repair_log_parts` เป็นประวัติอะไหล่แบบพิมพ์เอง (ก่อน Phase 5, อ่านอย่างเดียวทาง API) | `quantity > 0` |
+| `stock_transactions.repair_id` *(0027)* | เอกสารเบิก/คืนอะไหล่ของงานซ่อม (กฎข้อ 12) | FK `repair_requests`; `chk_tx_repair_type` (STOCK_OUT / RETURN เท่านั้น); trigger `trg_tx_repair_parts_guard`: STOCK_OUT ต้องอ้างงานที่ RECEIVED / DIAGNOSING / UNDER_REPAIR / WAITING_PARTS |
 | `notifications` | แจ้งเตือนในระบบต่อผู้ใช้ (ใบแจ้งซ่อมใหม่, มอบหมาย, ซ่อมเสร็จ) | index `(user_id) WHERE read_at IS NULL` |
 | `asset_history` | timeline ทุกเหตุการณ์ (append-only) | trigger immutable |
 

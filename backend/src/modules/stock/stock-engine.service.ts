@@ -62,6 +62,8 @@ export interface EngineHeader {
   reversalOfId?: string | null;
   reversalReason?: string | null;
   remarks?: string | null;
+  /** STOCK_OUT / RETURN of spare parts: the repair request they belong to (migration 0027). */
+  repairId?: string | null;
   actorId: string;
 }
 
@@ -265,8 +267,8 @@ export class StockEngine {
     const { rows } = await client.query<{ id: string; transaction_no: string }>(
       `INSERT INTO stock_transactions(transaction_no, transaction_type, idempotency_key, request_hash, transaction_date, warehouse_id,
                                       to_warehouse_id, supplier_id, reference_doc_no, requester_id, requester_department_id, issued_by,
-                                      purpose, reference_transaction_id, reversal_of_id, reversal_reason, remarks, created_by, updated_by)
-       VALUES (fn_next_document_no($1, to_char($5::date, 'YYYY'), 6), $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $18)
+                                      purpose, reference_transaction_id, reversal_of_id, reversal_reason, remarks, created_by, updated_by, repair_id)
+       VALUES (fn_next_document_no($1, to_char($5::date, 'YYYY'), 6), $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $18, $19)
        RETURNING id, transaction_no`,
       [
         DOCUMENT_PREFIX[header.type],
@@ -287,6 +289,7 @@ export class StockEngine {
         header.reversalReason ?? null,
         header.remarks ?? null,
         header.actorId,
+        header.repairId ?? null,
       ],
     );
     return { id: rows[0].id, transactionNo: rows[0].transaction_no, type: header.type };

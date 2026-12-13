@@ -25,7 +25,12 @@
   - API: `assetsDamaged` ใน dashboard, คอลัมน์ "ชำรุด" ในรายงานสถานะครุภัณฑ์และรายงานคลัง, `assetCondition` ในใบแจ้งซ่อม
   - หน้าจอ: ชื่อสถานะตาม spec (พร้อมใช้งาน, ใช้งานอยู่, รอซ่อม, กำลังซ่อม, กำลังซ่อม · รออะไหล่, ชำรุด, ปลดระวาง, จำหน่าย), ช่อง "ชำรุด" ในหน้าครุภัณฑ์และ dashboard, แถบแจ้งเตือนในหน้าครุภัณฑ์ที่ชำรุด
 
+- **ASSET HUB Phase 5: งานซ่อมตาม spec + อะไหล่ตัดสต็อกจริง (กฎข้อ 12)**
+  - migration `0027`: สถานะงานซ่อม `DIAGNOSING` และ `UNREPAIRABLE` (rebuild enum `repair_request_status`; ใบเดิม COMPLETED + NOT_REPAIRED → UNREPAIRABLE พร้อม audit `REPAIR.STATUS_MIGRATED`), `repair_requests.diagnosed_at`, CHECK `chk_repair_outcome_status`; `stock_transactions.repair_id` + `chk_tx_repair_type` + trigger `trg_tx_repair_parts_guard`
+  - API: `POST /repairs/{id}/diagnose`, `POST /repairs/{id}/parts` (STOCK_OUT ผ่าน stock engine, Lot FIFO/เลือก, Idempotency-Key), `POST /repairs/{id}/parts/return` (RETURN กลับ Lot เดิม); `parts[]`, `partDocuments[]`, `diagnosedAt`, `actions.diagnose / issueParts / returnParts` ในรายละเอียดงานซ่อม; KPI `diagnosing`, `unrepairable` ใน dashboard และรายงานงานซ่อม
+  - หน้าจอ: ชื่อสถานะงานซ่อมตาม spec (ใหม่, รับเรื่องแล้ว, กำลังตรวจสอบ, กำลังดำเนินการ, รออะไหล่, ซ่อมเสร็จ, ซ่อมไม่ได้, ปิดงาน), ปุ่ม "ตรวจสอบอาการ", การ์ด "อะไหล่ที่เบิกใช้" พร้อม dialog เบิก (คลัง, สินค้า, ตำแหน่ง, Lot, จำนวน) และคืน
 ### Changed
+- **Breaking (API)**: complete ด้วย outcome `NOT_REPAIRED` ได้สถานะ `UNREPAIRABLE` (เดิม `COMPLETED`); `POST /repairs/{id}/logs` ไม่รับ `parts` (400) — เบิกอะไหล่ผ่าน `/repairs/{id}/parts`
 - รับคืนครุภัณฑ์สภาพชำรุด/เสีย ได้สถานะ `DAMAGED` (เดิม `IN_STOCK`); แก้สภาพของครุภัณฑ์บนชั้นวางเปลี่ยนสถานะ IN_STOCK ⇄ DAMAGED; ชื่อสถานะที่แสดงเปลี่ยนตาม spec (รหัส enum เดิม)
 - ใบรับเข้า: `warrantyEnd` ใช้กับทุกบรรทัด (เป็นประกันของ Lot) ไม่ใช่เฉพาะ Serialized; ไม่ส่งช่องว่างไปให้ API
 - การเบิกแบบไม่เลือก Lot ที่ต้องใช้หลาย Lot จะถูกแยกเป็นหลายบรรทัดในเอกสาร (จำนวนรวมเท่าเดิม)

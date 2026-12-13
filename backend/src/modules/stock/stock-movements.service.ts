@@ -12,7 +12,7 @@ import { DatabaseService, TxClient } from '../../database/database.service';
 import { fieldError } from '../master-data/shared';
 import { CreateAdjustmentDto, CreateReturnDto, CreateTransferDto, ReturnableItemDto, ReturnableQueryDto } from './dto/stock-movement.dto';
 import { StockWarningDto } from './dto/stock-document.dto';
-import { CreateResult, StockDocumentsService } from './stock-documents.service';
+import { CreateResult, StockDocumentsService, type RepairLink } from './stock-documents.service';
 import { balanceKey, EngineLine, StockEngine, touchedKeys } from './stock-engine.service';
 import { REPAIR_ASSET_STATUSES, SHELF_ASSET_STATUSES, shelfStatus, TRANSFERABLE_FROM } from '../assets/asset-rules';
 import { assertAssetLines, isSerialized, loadStockSettings, requestHash } from './stock-rules';
@@ -225,7 +225,7 @@ export class StockMovementsService {
 
   // -------------------------------------------------------------------------------------------- return
 
-  async createReturn(actor: AuthUser, dto: CreateReturnDto, idempotencyKey: string): Promise<CreateResult> {
+  async createReturn(actor: AuthUser, dto: CreateReturnDto, idempotencyKey: string, link?: RepairLink): Promise<CreateResult> {
     if (!canAccessWarehouse(actor, dto.warehouseId, 'operate')) throw new AppException('WAREHOUSE_ACCESS_DENIED');
     const hash = requestHash('RETURN', dto);
     const requesterId = dto.requesterId.toLowerCase();
@@ -233,6 +233,7 @@ export class StockMovementsService {
     const outcome = await this.db.withTransaction(async (client) => {
       const replayId = await this.engine.claimIdempotencyKey(client, idempotencyKey, hash, actor.id);
       if (replayId) return { id: replayId, replayed: true, warnings: [] as StockWarningDto[] };
+      if (link) await link.check(client);
 
       const settings = await loadStockSettings(client);
       const transactionDate = await this.support.resolveDate(client, dto.transactionDate, settings);
@@ -350,6 +351,7 @@ export class StockMovementsService {
         referenceTransactionId: issueDocs.size === 1 ? [...issueDocs][0] : null,
         referenceDocNo: dto.referenceDocNo ?? null,
         remarks: dto.remarks ?? null,
+        repairId: link?.repairId ?? null,
         actorId: actor.id,
       });
       const posted = await this.engine.postLines(client, header, actor.id, lines, balances);
@@ -401,6 +403,7 @@ export class StockMovementsService {
             transactionDate,
             requesterId,
             issues: [...issueDocs],
+            ...(link ? { repairId: link.repairId } : {}),
             lines: posted.lines.length,
             assetsReturned: history.length,
             totalQuantity: posted.totalQuantity,

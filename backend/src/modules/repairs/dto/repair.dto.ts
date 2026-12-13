@@ -5,6 +5,7 @@ import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform, Type } from 'class-transformer';
 import {
   ArrayMaxSize,
+  ArrayMinSize,
   IsArray,
   IsBoolean,
   IsIn,
@@ -20,6 +21,7 @@ import {
 import { PaginationQueryDto } from '../../../common/dto/pagination.dto';
 import { EmptyToNull, QueryBoolean, Trim } from '../../../common/dto/transforms';
 import { ASSET_CONDITIONS, ASSET_STATUSES, type AssetCondition, type AssetStatus } from '../../assets/asset-rules';
+import { LotIdProperty, MAX_DOCUMENT_LINES, Quantity } from '../../stock/dto/stock-document.dto';
 import {
   REPAIR_OUTCOMES,
   REPAIR_PRIORITIES,
@@ -258,7 +260,11 @@ export class CreateRepairLogDto {
   @OptionalText(1000)
   remarks?: string | null;
 
-  @ApiPropertyOptional({ type: [RepairPartDto], description: 'Parts replaced (max 50)' })
+  @ApiPropertyOptional({
+    type: [RepairPartDto],
+    deprecated: true,
+    description: 'No longer accepted (400): spare parts must move real stock — issue them with POST /repairs/{id}/parts. Kept for older clients; send nothing or [].',
+  })
   @IsOptional()
   @IsArray()
   @ArrayMaxSize(50)
@@ -308,6 +314,7 @@ export class RepairDto {
   @ApiProperty({ format: 'date-time' }) dueAt!: string;
   @ApiProperty({ description: 'Active and past its due time' }) overdue!: boolean;
   @ApiProperty({ nullable: true, type: String, format: 'date-time' }) receivedAt!: string | null;
+  @ApiProperty({ nullable: true, type: String, format: 'date-time' }) diagnosedAt!: string | null;
   @ApiProperty({ nullable: true, type: String, format: 'date-time' }) startedAt!: string | null;
   @ApiProperty({ nullable: true, type: String, format: 'date-time' }) completedAt!: string | null;
   @ApiProperty({ nullable: true, type: String, format: 'date-time' }) closedAt!: string | null;
@@ -349,18 +356,52 @@ export class RepairStatusChangeDto {
 export class RepairActionsDto {
   @ApiProperty() receive!: boolean;
   @ApiProperty() assign!: boolean;
+  @ApiProperty() diagnose!: boolean;
   @ApiProperty() start!: boolean;
   @ApiProperty() waitParts!: boolean;
   @ApiProperty() complete!: boolean;
   @ApiProperty() close!: boolean;
   @ApiProperty() cancel!: boolean;
   @ApiProperty({ description: 'Add a repair log' }) log!: boolean;
+  @ApiProperty({ description: 'Issue spare parts from stock (stock.out.create + operate access to a warehouse)' }) issueParts!: boolean;
+  @ApiProperty({ description: 'Return unused spare parts (stock.return.create, parts still out)' }) returnParts!: boolean;
   @ApiProperty({ description: 'Add or remove photos / files' }) attach!: boolean;
+}
+
+export class IssuedPartDto {
+  @ApiProperty({ format: 'uuid', description: 'The STOCK_OUT line (referenceItemId of a parts return)' }) itemId!: string;
+  @ApiProperty({ format: 'uuid' }) transactionId!: string;
+  @ApiProperty({ example: 'OUT-2026-000001' }) transactionNo!: string;
+  @ApiProperty({ enum: ['POSTED', 'REVERSED'], description: 'REVERSED issues count as nothing used' }) documentStatus!: string;
+  @ApiProperty({ nullable: true, type: String, format: 'date-time' }) postedAt!: string | null;
+  @ApiProperty({ format: 'uuid' }) warehouseId!: string;
+  @ApiProperty() warehouseCode!: string;
+  @ApiProperty({ nullable: true, type: String }) locationCode!: string | null;
+  @ApiProperty({ format: 'uuid' }) productId!: string;
+  @ApiProperty() sku!: string;
+  @ApiProperty() productName!: string;
+  @ApiProperty({ nullable: true, type: String }) productNameTh!: string | null;
+  @ApiProperty() unitCode!: string;
+  @ApiProperty({ nullable: true, type: String, format: 'uuid' }) lotId!: string | null;
+  @ApiProperty({ nullable: true, type: String }) lotNo!: string | null;
+  @ApiProperty({ example: '2' }) quantity!: string;
+  @ApiProperty({ example: '1', description: 'Returned unused so far' }) returnedQuantity!: string;
+  @ApiProperty({ example: '1', description: 'Used in the repair: quantity - returned (0 when the issue was reversed)' }) usedQuantity!: string;
+}
+
+export class PartDocumentDto {
+  @ApiProperty({ format: 'uuid' }) id!: string;
+  @ApiProperty() transactionNo!: string;
+  @ApiProperty({ enum: ['STOCK_OUT', 'RETURN'] }) type!: string;
+  @ApiProperty({ enum: ['POSTED', 'REVERSED'] }) status!: string;
+  @ApiProperty({ nullable: true, type: String, format: 'date-time' }) postedAt!: string | null;
 }
 
 export class RepairDetailDto extends RepairDto {
   @ApiProperty({ type: [RepairStatusChangeDto] }) statusHistory!: RepairStatusChangeDto[];
   @ApiProperty({ type: [RepairLogDto] }) logs!: RepairLogDto[];
+  @ApiProperty({ type: [IssuedPartDto], description: 'Spare parts issued from stock for this repair' }) parts!: IssuedPartDto[];
+  @ApiProperty({ type: [PartDocumentDto], description: 'Stock documents of the spare parts (issues and returns)' }) partDocuments!: PartDocumentDto[];
   @ApiProperty({ type: RepairActionsDto, description: 'What the current user may do now' }) actions!: RepairActionsDto;
 }
 
@@ -402,4 +443,83 @@ export class TechnicianDto {
   @ApiProperty() fullName!: string;
   @ApiProperty({ nullable: true, type: String }) employeeCode!: string | null;
   @ApiProperty({ description: 'Active requests assigned now' }) activeRepairs!: number;
+}
+
+// ------------------------------------------------------------------------------------------- spare parts
+
+export class IssuePartLineDto {
+  @ApiProperty({ format: 'uuid', description: 'A QUANTITY-tracked product (serialized items are assets, not spare parts)' })
+  @IsUUID()
+  productId!: string;
+
+  @ApiProperty({ format: 'uuid', description: 'SLOT of warehouseId to take the parts from' })
+  @IsUUID()
+  fromLocationId!: string;
+
+  @ApiProperty({ example: '2', description: 'Decimal string > 0' })
+  @Quantity()
+  quantity!: string;
+
+  @LotIdProperty()
+  lotId?: string | null;
+
+  @ApiPropertyOptional({ type: String, nullable: true, maxLength: 500 })
+  @OptionalText(500)
+  remarks?: string | null;
+}
+
+export class IssuePartsDto {
+  @ApiProperty({ format: 'uuid', description: 'Warehouse the parts come from (operate access needed)' })
+  @IsUUID()
+  warehouseId!: string;
+
+  @ApiPropertyOptional({ type: String, nullable: true, maxLength: 1000 })
+  @OptionalText(1000)
+  remarks?: string | null;
+
+  @ApiProperty({ type: [IssuePartLineDto] })
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(MAX_DOCUMENT_LINES)
+  @ValidateNested({ each: true })
+  @Type(() => IssuePartLineDto)
+  lines!: IssuePartLineDto[];
+}
+
+export class ReturnPartLineDto {
+  @ApiProperty({ format: 'uuid', description: 'itemId of an issued part of this repair' })
+  @IsUUID()
+  referenceItemId!: string;
+
+  @ApiProperty({ format: 'uuid', description: 'SLOT of warehouseId the unused parts go back to' })
+  @IsUUID()
+  toLocationId!: string;
+
+  @ApiProperty({ example: '1', description: 'At most what is still out on that line' })
+  @Quantity()
+  quantity!: string;
+}
+
+export class ReturnPartsDto {
+  @ApiProperty({ format: 'uuid' })
+  @IsUUID()
+  warehouseId!: string;
+
+  @ApiPropertyOptional({ type: String, nullable: true, maxLength: 1000 })
+  @OptionalText(1000)
+  remarks?: string | null;
+
+  @ApiProperty({ type: [ReturnPartLineDto] })
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(MAX_DOCUMENT_LINES)
+  @ValidateNested({ each: true })
+  @Type(() => ReturnPartLineDto)
+  lines!: ReturnPartLineDto[];
+}
+
+export class RepairPartsResultDto {
+  @ApiProperty({ format: 'uuid' }) transactionId!: string;
+  @ApiProperty({ example: 'OUT-2026-000001' }) transactionNo!: string;
+  @ApiProperty({ type: RepairDetailDto }) repair!: RepairDetailDto;
 }

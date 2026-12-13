@@ -55,6 +55,7 @@ export function DialogShell({
   pending,
   submitLabel,
   destructive,
+  wide,
   onSubmit,
   children,
 }: {
@@ -66,6 +67,8 @@ export function DialogShell({
   pending: boolean;
   submitLabel: string;
   destructive?: boolean;
+  /** Wider dialog for forms with line items. */
+  wide?: boolean;
   onSubmit: () => void;
   children: ReactNode;
 }) {
@@ -76,7 +79,7 @@ export function DialogShell({
   };
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent title={title} description={description} closeLabel={t('common.close')} className="max-w-lg">
+      <DialogContent title={title} description={description} closeLabel={t('common.close')} className={wide ? 'max-w-3xl' : 'max-w-lg'}>
         <form onSubmit={submit} className="space-y-4" noValidate>
           {error && <Alert variant="error">{error}</Alert>}
           {children}

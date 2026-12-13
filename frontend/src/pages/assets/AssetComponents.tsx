@@ -36,12 +36,14 @@ export function WarrantyBadge({ state, daysLeft }: { state: WarrantyState; daysL
   );
 }
 
-const REPAIR_VARIANT: Record<RepairStatus, 'warning' | 'success' | 'muted' | 'default' | 'outline'> = {
+const REPAIR_VARIANT: Record<RepairStatus, 'warning' | 'success' | 'muted' | 'default' | 'outline' | 'destructive'> = {
   REPAIR_REQUESTED: 'outline',
   RECEIVED: 'default',
+  DIAGNOSING: 'warning',
   UNDER_REPAIR: 'warning',
   WAITING_PARTS: 'warning',
   COMPLETED: 'success',
+  UNREPAIRABLE: 'destructive',
   CLOSED: 'muted',
   CANCELLED: 'muted',
 };
