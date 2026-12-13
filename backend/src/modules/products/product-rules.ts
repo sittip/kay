@@ -7,6 +7,9 @@ import type { TrackingType } from './dto/product.dto';
 export interface ProductRuleState {
   trackingType: TrackingType;
   isAsset: boolean;
+  /** Item type of the product's category. */
+  itemType: string;
+  repairEnabled: boolean;
   unitAllowDecimal: boolean;
   minStock: string;
   maxStock: string | null;
@@ -18,6 +21,9 @@ export interface RuleViolation {
   field: string;
   message: string;
 }
+
+/** Business rules 13/14: only serialized electronic equipment may be enabled for repair (DB: chk_products_repair_enabled). */
+export const REPAIRABLE_ITEM_TYPES: readonly string[] = ['IT_EQUIPMENT', 'ELECTRONIC_EQUIPMENT'];
 
 export const SPEC_MAX_KEYS = 50;
 export const SPEC_MAX_KEY_LENGTH = 100;
@@ -50,6 +56,9 @@ export function productRuleViolations(s: ProductRuleState): RuleViolation[] {
   const out: RuleViolation[] = [];
   if (s.isAsset && s.trackingType !== 'SERIALIZED') {
     out.push({ field: 'isAsset', message: 'an asset product must use trackingType SERIALIZED' });
+  }
+  if (s.repairEnabled && (s.trackingType !== 'SERIALIZED' || !REPAIRABLE_ITEM_TYPES.includes(s.itemType))) {
+    out.push({ field: 'repairEnabled', message: 'repair can only be enabled for SERIALIZED IT or electronic equipment' });
   }
   if (s.trackingType === 'SERIALIZED' && s.unitAllowDecimal) {
     out.push({ field: 'unitId', message: 'a SERIALIZED product needs a unit that does not allow decimals' });

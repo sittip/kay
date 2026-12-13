@@ -574,6 +574,9 @@ export class ProductsExcelService {
         for (const v of productRuleViolations({
           trackingType: (dto.trackingType ?? 'QUANTITY') as TrackingType,
           isAsset: dto.isAsset ?? false,
+          // Repair is switched on in the product form only; the import keeps the stored flag (the DB CHECK backs this up).
+          itemType: category?.item_type ?? '',
+          repairEnabled: false,
           unitAllowDecimal: unit.allow_decimal,
           minStock: dto.minStock,
           maxStock: dto.maxStock,

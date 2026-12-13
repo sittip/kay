@@ -3,7 +3,7 @@ import { Inject, Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { AuditService } from '../../common/audit/audit.service';
 import { AuthUser, WarehouseAccessFlags } from '../../common/auth/auth-user';
-import { isRoleCode, ROLE_WAREHOUSE_SCOPE } from '../../common/authz/permissions';
+import type { WarehouseScope } from '../../common/authz/permissions';
 import { AppException } from '../../common/errors/app-exception';
 import type { Locale } from '../../common/i18n/locale';
 import type { EnvironmentVariables } from '../../config/env.validation';
@@ -23,13 +23,15 @@ interface PrincipalRow {
   role_id: string;
   role_code: string;
   permissions: string[];
+  warehouse_scope: WarehouseScope;
   department_id: string | null;
   warehouse_access: Array<{ warehouseId: string } & WarehouseAccessFlags>;
 }
 
 const PRINCIPAL_SQL = `
   SELECT u.id, u.auth_user_id, u.email, u.full_name, u.full_name_th, u.locale, u.is_active,
-         u.role_id, r.code AS role_code, r.permissions, u.department_id,
+         u.role_id, r.code AS role_code, r.warehouse_scope, u.department_id,
+         ARRAY(SELECT rp.permission_code FROM role_permissions rp WHERE rp.role_id = r.id) AS permissions,
          COALESCE((
            SELECT json_agg(json_build_object(
                     'warehouseId', a.warehouse_id,
@@ -43,9 +45,6 @@ const PRINCIPAL_SQL = `
    WHERE u.auth_user_id = $1`;
 
 export function toAuthUser(row: PrincipalRow): AuthUser {
-  if (!isRoleCode(row.role_code)) {
-    throw new Error(`Unknown role code ${row.role_code}`);
-  }
   return {
     id: row.id,
     authUserId: row.auth_user_id,
@@ -57,7 +56,7 @@ export function toAuthUser(row: PrincipalRow): AuthUser {
     roleCode: row.role_code,
     departmentId: row.department_id,
     permissions: new Set(row.permissions),
-    warehouseScope: ROLE_WAREHOUSE_SCOPE[row.role_code],
+    warehouseScope: row.warehouse_scope,
     warehouseAccess: new Map(
       row.warehouse_access.map((a) => [
         a.warehouseId,

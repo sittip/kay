@@ -146,15 +146,15 @@ export async function seedMasterData(client: TxClient): Promise<MasterDataIds> {
         client,
         `INSERT INTO products(sku, barcode, name, name_th, category_id, item_type, unit_id, tracking_type, is_asset,
                               brand, model, specifications, min_stock, max_stock, warranty_months,
-                              default_supplier_id, created_by, updated_by)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12::jsonb, $13, $14, $15, $16, $17, $17)
+                              default_supplier_id, created_by, updated_by, repair_enabled)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12::jsonb, $13, $14, $15, $16, $17, $17, $18)
          ON CONFLICT (sku) DO UPDATE
            SET barcode = EXCLUDED.barcode, name = EXCLUDED.name, name_th = EXCLUDED.name_th,
                category_id = EXCLUDED.category_id, item_type = EXCLUDED.item_type, unit_id = EXCLUDED.unit_id,
                brand = EXCLUDED.brand, model = EXCLUDED.model, specifications = EXCLUDED.specifications,
                min_stock = EXCLUDED.min_stock, max_stock = EXCLUDED.max_stock,
                warranty_months = EXCLUDED.warranty_months, default_supplier_id = EXCLUDED.default_supplier_id,
-               updated_by = EXCLUDED.updated_by
+               repair_enabled = EXCLUDED.repair_enabled, updated_by = EXCLUDED.updated_by
          RETURNING id`,
         [
           p.sku,
@@ -174,6 +174,7 @@ export async function seedMasterData(client: TxClient): Promise<MasterDataIds> {
           p.warrantyMonths ?? null,
           p.defaultSupplierCode ? requireId(suppliers, p.defaultSupplierCode, 'supplier') : null,
           adminId,
+          p.repairEnabled ?? (p.trackingType === 'SERIALIZED' && p.itemType === 'IT_EQUIPMENT'),
         ],
       ),
     );

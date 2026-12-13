@@ -152,7 +152,8 @@ export interface paths {
         /** List roles with their permissions */
         get: operations["RolesController_list"];
         put?: never;
-        post?: never;
+        /** Create a custom role (code, warehouse scope and permissions) */
+        post: operations["RolesController_create"];
         delete?: never;
         options?: never;
         head?: never;
@@ -187,10 +188,11 @@ export interface paths {
         get: operations["RolesController_findOne"];
         put?: never;
         post?: never;
-        delete?: never;
+        /** Delete a custom role that no user holds */
+        delete: operations["RolesController_remove"];
         options?: never;
         head?: never;
-        /** Edit a role. SUPER_ADMIN permissions and system role names are locked. */
+        /** Edit a role. SUPER_ADMIN permissions, system role names and system role scopes are locked. */
         patch: operations["RolesController_update"];
         trace?: never;
     };
@@ -1236,6 +1238,74 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/audit-logs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Audit trail (newest first): who changed what and when. Read-only. */
+        get: operations["SystemController_auditLogs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/audit-logs/facets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Distinct actions and entity types (filter options) */
+        get: operations["SystemController_auditFacets"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** All system settings */
+        get: operations["SystemController_settings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/settings/{key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Change one setting; the value is validated per key and audited */
+        patch: operations["SystemController_updateSetting"];
+        trace?: never;
+    };
     "/api/v1/assets": {
         parameters: {
             query?: never;
@@ -1999,7 +2069,7 @@ export interface components {
              * @example DUPLICATE_EMAIL
              * @enum {string}
              */
-            code: "VALIDATION_ERROR" | "MALFORMED_REQUEST" | "UNAUTHENTICATED" | "TOKEN_EXPIRED" | "USER_NOT_PROVISIONED" | "USER_INACTIVE" | "FORBIDDEN" | "WAREHOUSE_ACCESS_DENIED" | "NOT_FOUND" | "ROUTE_NOT_FOUND" | "DUPLICATE_VALUE" | "DUPLICATE_EMAIL" | "DUPLICATE_EMPLOYEE_CODE" | "DUPLICATE_CODE" | "DUPLICATE_SKU" | "DUPLICATE_BARCODE" | "CATEGORY_CYCLE" | "CATEGORY_ITEM_TYPE_MISMATCH" | "DEPARTMENT_CYCLE" | "IN_USE" | "PRODUCT_FIELD_LOCKED" | "PRODUCT_HAS_STOCK" | "WAREHOUSE_HAS_STOCK" | "LOCATION_HAS_STOCK" | "WAREHOUSE_INACTIVE" | "LOCATION_INACTIVE" | "LOCATION_PARENT_INACTIVE" | "LOCATION_STRUCTURE_LOCKED" | "LOCATION_LEVEL_FULL" | "WAREHOUSE_CODE_LOCKED" | "LOCATION_BULK_TOO_LARGE" | "INACTIVE_REFERENCE" | "IMPORT_INVALID" | "INVALID_FILE" | "STORAGE_ERROR" | "REFERENCE_CONSTRAINT" | "INVALID_STATE" | "BUSINESS_RULE_VIOLATION" | "INSUFFICIENT_STOCK" | "IDEMPOTENCY_KEY_REUSED" | "ASSET_NOT_AVAILABLE" | "DUPLICATE_SERIAL" | "SLOT_CAPACITY_EXCEEDED" | "DOCUMENT_DATE_OUT_OF_RANGE" | "INVALID_ASSET_TRANSITION" | "REPAIR_INVALID_STATUS" | "REPAIR_ALREADY_OPEN" | "ASSET_IN_REPAIR" | "ALREADY_REVERSED" | "REVERSAL_NOT_ALLOWED" | "RETURN_EXCEEDS_ISSUED" | "ASSET_NOT_RETURNABLE" | "BALANCE_CHANGED" | "COUNT_SCOPE_BUSY" | "COUNT_INVALID_STATUS" | "COUNT_INCOMPLETE" | "COUNT_ITEM_NOT_IN_SCOPE" | "REPORT_TOO_LARGE" | "REPORT_JOB_NOT_READY" | "SELF_SERVICE_ONLY" | "SELF_SERVICE_DISABLED" | "CANNOT_MODIFY_SELF" | "LAST_SUPER_ADMIN" | "SUPER_ADMIN_PERMISSIONS_LOCKED" | "SYSTEM_ROLE_NAME_LOCKED" | "EMAIL_LINKED" | "ALREADY_LINKED" | "EMAIL_REQUIRED" | "PRECONDITION_FAILED" | "PAYLOAD_TOO_LARGE" | "TOO_MANY_REQUESTS" | "INVITE_FAILED" | "SUPABASE_NOT_CONFIGURED" | "SERVICE_BUSY" | "INTERNAL_ERROR";
+            code: "VALIDATION_ERROR" | "MALFORMED_REQUEST" | "UNAUTHENTICATED" | "TOKEN_EXPIRED" | "USER_NOT_PROVISIONED" | "USER_INACTIVE" | "FORBIDDEN" | "WAREHOUSE_ACCESS_DENIED" | "NOT_FOUND" | "ROUTE_NOT_FOUND" | "DUPLICATE_VALUE" | "DUPLICATE_EMAIL" | "DUPLICATE_EMPLOYEE_CODE" | "DUPLICATE_CODE" | "DUPLICATE_SKU" | "DUPLICATE_BARCODE" | "CATEGORY_CYCLE" | "CATEGORY_ITEM_TYPE_MISMATCH" | "DEPARTMENT_CYCLE" | "IN_USE" | "PRODUCT_FIELD_LOCKED" | "PRODUCT_HAS_STOCK" | "WAREHOUSE_HAS_STOCK" | "LOCATION_HAS_STOCK" | "WAREHOUSE_INACTIVE" | "LOCATION_INACTIVE" | "LOCATION_PARENT_INACTIVE" | "LOCATION_STRUCTURE_LOCKED" | "LOCATION_LEVEL_FULL" | "WAREHOUSE_CODE_LOCKED" | "LOCATION_BULK_TOO_LARGE" | "INACTIVE_REFERENCE" | "IMPORT_INVALID" | "INVALID_FILE" | "STORAGE_ERROR" | "REFERENCE_CONSTRAINT" | "INVALID_STATE" | "BUSINESS_RULE_VIOLATION" | "INSUFFICIENT_STOCK" | "IDEMPOTENCY_KEY_REUSED" | "ASSET_NOT_AVAILABLE" | "DUPLICATE_SERIAL" | "SLOT_CAPACITY_EXCEEDED" | "DOCUMENT_DATE_OUT_OF_RANGE" | "INVALID_ASSET_TRANSITION" | "REPAIR_INVALID_STATUS" | "REPAIR_ALREADY_OPEN" | "ASSET_IN_REPAIR" | "ALREADY_REVERSED" | "REVERSAL_NOT_ALLOWED" | "RETURN_EXCEEDS_ISSUED" | "ASSET_NOT_RETURNABLE" | "BALANCE_CHANGED" | "COUNT_SCOPE_BUSY" | "COUNT_INVALID_STATUS" | "COUNT_INCOMPLETE" | "COUNT_ITEM_NOT_IN_SCOPE" | "REPORT_TOO_LARGE" | "REPORT_JOB_NOT_READY" | "SELF_SERVICE_ONLY" | "SELF_SERVICE_DISABLED" | "CANNOT_MODIFY_SELF" | "LAST_SUPER_ADMIN" | "SUPER_ADMIN_PERMISSIONS_LOCKED" | "SYSTEM_ROLE_NAME_LOCKED" | "SYSTEM_ROLE_LOCKED" | "REPAIR_NOT_ENABLED" | "REPAIR_ENABLED_NOT_ALLOWED" | "SETTING_READ_ONLY" | "ROLE_CODE_TAKEN" | "ROLE_IN_USE" | "EMAIL_LINKED" | "ALREADY_LINKED" | "EMAIL_REQUIRED" | "PRECONDITION_FAILED" | "PAYLOAD_TOO_LARGE" | "TOO_MANY_REQUESTS" | "INVITE_FAILED" | "SUPABASE_NOT_CONFIGURED" | "SERVICE_BUSY" | "INTERNAL_ERROR";
             /** @example อีเมลนี้ถูกใช้แล้ว */
             message: string;
             /**
@@ -2259,8 +2329,11 @@ export interface components {
             isSystem: boolean;
             /** @description Number of users (active and inactive) with this role */
             userCount: number;
-            /** @enum {string|null} */
-            warehouseScope: "ALL" | "VIEW_ALL" | "ASSIGNED" | null;
+            /**
+             * @description ALL: every warehouse; VIEW_ALL: view all, operate where granted; ASSIGNED: granted warehouses only
+             * @enum {string}
+             */
+            warehouseScope: "ALL" | "VIEW_ALL" | "ASSIGNED";
             /** Format: date-time */
             updatedAt: string;
             version: string;
@@ -2274,6 +2347,19 @@ export interface components {
              */
             group: string;
         };
+        CreateRoleDto: {
+            /**
+             * @description Permanent: upper case letters, digits and _
+             * @example STORE_SUPERVISOR
+             */
+            code: string;
+            name: string;
+            nameTh?: string | null;
+            description?: string | null;
+            /** @enum {string} */
+            warehouseScope: "ALL" | "VIEW_ALL" | "ASSIGNED";
+            permissions: ("user.read" | "user.manage" | "role.manage" | "settings.manage" | "audit.read" | "master.read" | "master.manage" | "product.read" | "product.manage" | "product.import" | "warehouse.read" | "warehouse.manage" | "location.manage" | "inventory.read" | "stock.in.create" | "stock.out.create" | "stock.out.self" | "stock.transfer.create" | "stock.return.create" | "stock.adjust.create" | "stock.reverse" | "stock.count.manage" | "stock.count.post" | "asset.read" | "asset.read.own" | "asset.manage" | "asset.issue" | "asset.dispose" | "asset.override" | "repair.request" | "repair.read" | "repair.manage" | "repair.assign" | "repair.close" | "dashboard.read" | "report.read" | "report.export")[];
+        };
         UpdateRoleDto: {
             /** @description Locked for system roles */
             name?: string;
@@ -2281,6 +2367,11 @@ export interface components {
             description?: string | null;
             /** @description Replaces the whole permission set. Locked for SUPER_ADMIN. */
             permissions?: ("user.read" | "user.manage" | "role.manage" | "settings.manage" | "audit.read" | "master.read" | "master.manage" | "product.read" | "product.manage" | "product.import" | "warehouse.read" | "warehouse.manage" | "location.manage" | "inventory.read" | "stock.in.create" | "stock.out.create" | "stock.out.self" | "stock.transfer.create" | "stock.return.create" | "stock.adjust.create" | "stock.reverse" | "stock.count.manage" | "stock.count.post" | "asset.read" | "asset.read.own" | "asset.manage" | "asset.issue" | "asset.dispose" | "asset.override" | "repair.request" | "repair.read" | "repair.manage" | "repair.assign" | "repair.close" | "dashboard.read" | "report.read" | "report.export")[];
+            /**
+             * @description Custom roles only
+             * @enum {string}
+             */
+            warehouseScope?: "ALL" | "VIEW_ALL" | "ASSIGNED";
         };
         DepartmentDto: {
             /** Format: uuid */
@@ -2675,7 +2766,7 @@ export interface components {
             sortOrder?: number;
         };
         /** @enum {string} */
-        ItemType: "IT_EQUIPMENT" | "SPARE_PART" | "OFFICE_SUPPLY" | "CONSUMABLE" | "TOOL_EQUIPMENT";
+        ItemType: "IT_EQUIPMENT" | "ELECTRONIC_EQUIPMENT" | "SPARE_PART" | "OFFICE_SUPPLY" | "CONSUMABLE" | "TOOL_EQUIPMENT" | "GENERAL_ASSET";
         CategoryDto: {
             /** Format: uuid */
             id: string;
@@ -2912,6 +3003,8 @@ export interface components {
             warrantyMonths: number | null;
             /** @description Each received unit becomes an asset (requires SERIALIZED) */
             isAsset: boolean;
+            /** @description Assets of this product can be reported for repair (SERIALIZED IT / electronic equipment only) */
+            repairEnabled: boolean;
             isActive: boolean;
             hasImage: boolean;
             /**
@@ -2995,6 +3088,8 @@ export interface components {
             warrantyMonths: number | null;
             /** @description Each received unit becomes an asset (requires SERIALIZED) */
             isAsset: boolean;
+            /** @description Assets of this product can be reported for repair (SERIALIZED IT / electronic equipment only) */
+            repairEnabled: boolean;
             isActive: boolean;
             hasImage: boolean;
             /**
@@ -3065,6 +3160,11 @@ export interface components {
              * @default false
              */
             isAsset: boolean;
+            /**
+             * @description Allow repair requests (SERIALIZED IT / electronic equipment only)
+             * @default false
+             */
+            repairEnabled: boolean;
         };
         UpdateProductDto: {
             /** @example NB-LEN-T14 */
@@ -3110,6 +3210,11 @@ export interface components {
              * @default false
              */
             isAsset: boolean;
+            /**
+             * @description Allow repair requests (SERIALIZED IT / electronic equipment only)
+             * @default false
+             */
+            repairEnabled: boolean;
         };
         LocationStockDto: {
             /** Format: uuid */
@@ -3984,6 +4089,63 @@ export interface components {
             balanceQtyAfter: string;
             createdByName: string;
         };
+        AuditLogDto: {
+            /** Format: uuid */
+            id: string;
+            /** Format: date-time */
+            occurredAt: string;
+            /** Format: uuid */
+            actorId: string | null;
+            actorEmail: string | null;
+            actorName: string | null;
+            /** @example ROLE.UPDATE */
+            action: string;
+            /** @example roles */
+            entityType: string;
+            /** Format: uuid */
+            entityId: string | null;
+            /** Format: uuid */
+            warehouseId: string | null;
+            warehouseCode: string | null;
+            /** @description Values before the change (secrets redacted) */
+            oldValues: {
+                [key: string]: unknown;
+            } | null;
+            /** @description Values after the change (secrets redacted) */
+            newValues: {
+                [key: string]: unknown;
+            } | null;
+            ipAddress: string | null;
+            requestId: string | null;
+        };
+        AuditFacetsDto: {
+            actions: string[];
+            entityTypes: string[];
+        };
+        SystemSettingDto: {
+            /** @example stock.allow_backdate_days */
+            key: string;
+            /** @description JSON value */
+            value: string | number | boolean | {
+                [key: string]: unknown;
+            };
+            /** @enum {string} */
+            valueType: "STRING" | "NUMBER" | "BOOLEAN" | "JSON";
+            description: string | null;
+            isPublic: boolean;
+            /** @description Can be changed through the API */
+            editable: boolean;
+            /** Format: date-time */
+            updatedAt: string;
+            updatedByName: string | null;
+            version: string;
+        };
+        UpdateSettingDto: {
+            /** @description New JSON value (type and bounds depend on the key) */
+            value: string | number | boolean | {
+                [key: string]: unknown;
+            };
+        };
         /** @enum {string} */
         WarrantyState: "NONE" | "ACTIVE" | "EXPIRING" | "EXPIRED";
         /** @enum {string} */
@@ -4820,7 +4982,7 @@ export interface components {
              */
             categoryId?: string;
             /** @enum {string} */
-            itemType?: "IT_EQUIPMENT" | "SPARE_PART" | "OFFICE_SUPPLY" | "CONSUMABLE" | "TOOL_EQUIPMENT";
+            itemType?: "IT_EQUIPMENT" | "ELECTRONIC_EQUIPMENT" | "SPARE_PART" | "OFFICE_SUPPLY" | "CONSUMABLE" | "TOOL_EQUIPMENT" | "GENERAL_ASSET";
             /** Format: uuid */
             supplierId?: string;
             /**
@@ -4940,7 +5102,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorDto"];
                 };
             };
-            /** @description Login not provisioned in IAMS, or user inactive */
+            /** @description Login not provisioned in ASSET HUB, or user inactive */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -4981,7 +5143,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorDto"];
                 };
             };
-            /** @description Login not provisioned in IAMS, or user inactive */
+            /** @description Login not provisioned in ASSET HUB, or user inactive */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -5018,7 +5180,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorDto"];
                 };
             };
-            /** @description Login not provisioned in IAMS, or user inactive */
+            /** @description Login not provisioned in ASSET HUB, or user inactive */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -5384,6 +5546,46 @@ export interface operations {
             };
         };
     };
+    RolesController_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateRoleDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoleDto"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            /** @description ROLE_CODE_TAKEN */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
     RolesController_permissions: {
         parameters: {
             query?: never;
@@ -5431,6 +5633,52 @@ export interface operations {
                 };
             };
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    RolesController_remove: {
+        parameters: {
+            query?: never;
+            header?: {
+                "If-Match"?: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            /** @description SYSTEM_ROLE_LOCKED / ROLE_IN_USE */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            412: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -8721,6 +8969,166 @@ export interface operations {
             };
         };
     };
+    SystemController_auditLogs: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description field:dir[,field:dir] e.g. fullName:asc,createdAt:desc */
+                sort?: string;
+                /** @description Free-text search */
+                search?: string;
+                /** @description Exact action, or a prefix ending with "." (e.g. ROLE.) */
+                action?: string;
+                entityType?: string;
+                entityId?: string;
+                actorId?: string;
+                /** @description From this day (Asia/Bangkok), inclusive */
+                from?: string;
+                /** @description To this day (Asia/Bangkok), inclusive */
+                to?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["AuditLogDto"][];
+                        meta: components["schemas"]["PageMetaDto"];
+                    };
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    SystemController_auditFacets: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuditFacetsDto"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    SystemController_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SystemSettingDto"][];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    SystemController_updateSetting: {
+        parameters: {
+            query?: never;
+            header?: {
+                "If-Match"?: string;
+            };
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateSettingDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SystemSettingDto"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            /** @description SETTING_READ_ONLY */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
     AssetsController_list: {
         parameters: {
             query?: {
@@ -10367,7 +10775,7 @@ export interface operations {
                 productId?: string;
                 /** @description Includes sub-categories */
                 categoryId?: string;
-                itemType?: "IT_EQUIPMENT" | "SPARE_PART" | "OFFICE_SUPPLY" | "CONSUMABLE" | "TOOL_EQUIPMENT";
+                itemType?: "IT_EQUIPMENT" | "ELECTRONIC_EQUIPMENT" | "SPARE_PART" | "OFFICE_SUPPLY" | "CONSUMABLE" | "TOOL_EQUIPMENT" | "GENERAL_ASSET";
                 supplierId?: string;
                 /** @description Requester (stock-out / employee-issues) or holder (assets) */
                 employeeId?: string;
@@ -10442,7 +10850,7 @@ export interface operations {
                 productId?: string;
                 /** @description Includes sub-categories */
                 categoryId?: string;
-                itemType?: "IT_EQUIPMENT" | "SPARE_PART" | "OFFICE_SUPPLY" | "CONSUMABLE" | "TOOL_EQUIPMENT";
+                itemType?: "IT_EQUIPMENT" | "ELECTRONIC_EQUIPMENT" | "SPARE_PART" | "OFFICE_SUPPLY" | "CONSUMABLE" | "TOOL_EQUIPMENT" | "GENERAL_ASSET";
                 supplierId?: string;
                 /** @description Requester (stock-out / employee-issues) or holder (assets) */
                 employeeId?: string;

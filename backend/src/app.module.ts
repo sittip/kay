@@ -23,6 +23,7 @@ import { NotificationsModule } from './modules/notifications/notifications.modul
 import { RepairsModule } from './modules/repairs/repairs.controller';
 import { StorageModule } from './modules/storage/storage.service';
 import { SuppliersModule } from './modules/suppliers/suppliers.controller';
+import { SystemModule } from './modules/system/system.controller';
 import { UnitsModule } from './modules/units/units.controller';
 import { UsersModule } from './modules/users/users.module';
 import { WarehousesModule } from './modules/warehouses/warehouses.controller';
@@ -56,6 +57,7 @@ import { WarehousesModule } from './modules/warehouses/warehouses.controller';
     SuppliersModule,
     ProductsModule,
     StockModule,
+    SystemModule,
     AssetsModule,
     RepairsModule,
     NotificationsModule,

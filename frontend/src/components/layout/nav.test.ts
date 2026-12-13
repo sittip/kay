@@ -33,6 +33,12 @@ describe('sidebar navigation', () => {
     expect(officer).not.toContain('/adjustments');
   });
 
+  it('shows Audit logs to audit.read holders and System settings to settings.manage holders only', () => {
+    expect(paths(['audit.read'])).toEqual(['/', '/audit-logs']);
+    expect(paths(['settings.manage'])).toEqual(['/', '/settings']);
+    expect(paths(['user.read', 'warehouse.read'])).not.toEqual(expect.arrayContaining(['/audit-logs']));
+  });
+
   it('shows reports to report readers and to employees (their own issue history)', () => {
     expect(paths(['report.read'])).toEqual(['/', '/reports']);
     expect(paths(['stock.out.self'])).toContain('/reports');

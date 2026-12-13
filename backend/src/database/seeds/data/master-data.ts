@@ -1,5 +1,5 @@
 // File: backend/src/database/seeds/data/master-data.ts
-export type ItemType = 'IT_EQUIPMENT' | 'SPARE_PART' | 'OFFICE_SUPPLY' | 'CONSUMABLE' | 'TOOL_EQUIPMENT';
+export type ItemType = 'IT_EQUIPMENT' | 'ELECTRONIC_EQUIPMENT' | 'SPARE_PART' | 'OFFICE_SUPPLY' | 'CONSUMABLE' | 'TOOL_EQUIPMENT' | 'GENERAL_ASSET';
 
 export interface DepartmentSeed {
   code: string;

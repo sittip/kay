@@ -5,7 +5,7 @@
 //   * default system settings (inserted once; never overwritten)
 //   * optionally the first Super Admin (only while no active Super Admin exists)
 import type { TxClient } from '../database.service';
-import { PERMISSIONS } from '../../common/authz/permissions';
+import { PERMISSIONS, ROLE_WAREHOUSE_SCOPE } from '../../common/authz/permissions';
 import { permissionsOf, ROLES } from '../seeds/data/roles';
 import { SETTINGS } from '../seeds/data/settings';
 
@@ -28,20 +28,49 @@ export interface BootstrapResult {
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
+/**
+ * Upserts the permission catalogue (permissions table) from the API's PERMISSIONS list, so codes
+ * introduced by a new API version exist before roles reference them. Codes are never deleted here.
+ */
+export async function ensurePermissionCatalogue(client: TxClient): Promise<string[]> {
+  const { rows } = await client.query<{ code: string }>(
+    `INSERT INTO permissions(code, module)
+     SELECT c, split_part(c, '.', 1) FROM unnest($1::text[]) AS c
+     ON CONFLICT (code) DO NOTHING
+     RETURNING code`,
+    [[...PERMISSIONS]],
+  );
+  return rows.map((r) => r.code);
+}
+
 export async function ensureSystemRoles(client: TxClient): Promise<string[]> {
+  await ensurePermissionCatalogue(client);
   const inserted: string[] = [];
   for (const r of ROLES) {
-    const { rowCount } = await client.query(
-      `INSERT INTO roles(code, name, name_th, description, permissions, is_system)
-       VALUES ($1, $2, $3, $4, $5::jsonb, true)
-       ON CONFLICT (code) DO NOTHING`,
-      [r.code, r.name, r.nameTh, r.description, JSON.stringify(permissionsOf(r.code))],
+    const { rows } = await client.query<{ id: string }>(
+      `INSERT INTO roles(code, name, name_th, description, warehouse_scope, is_system)
+       VALUES ($1, $2, $3, $4, $5::warehouse_scope, true)
+       ON CONFLICT (code) DO NOTHING
+       RETURNING id`,
+      [r.code, r.name, r.nameTh, r.description, ROLE_WAREHOUSE_SCOPE[r.code]],
     );
-    if (rowCount) inserted.push(r.code);
+    if (rows[0]) {
+      // Default grants only for a newly created role: existing roles keep administrator customisations.
+      await client.query(
+        `INSERT INTO role_permissions(role_id, permission_code) SELECT $1, unnest($2::text[])`,
+        [rows[0].id, [...permissionsOf(r.code)]],
+      );
+      inserted.push(r.code);
+    }
   }
-  await client.query(`UPDATE roles SET permissions = $1::jsonb, is_system = true WHERE code = 'SUPER_ADMIN' AND permissions <> $1::jsonb`, [
-    JSON.stringify(PERMISSIONS),
-  ]);
+  // Lock-out protection: SUPER_ADMIN always holds the full catalogue.
+  await client.query(
+    `INSERT INTO role_permissions(role_id, permission_code)
+     SELECT r.id, p.code FROM roles r CROSS JOIN permissions p
+      WHERE r.code = 'SUPER_ADMIN'
+     ON CONFLICT DO NOTHING`,
+  );
+  await client.query(`UPDATE roles SET is_system = true, warehouse_scope = 'ALL' WHERE code = 'SUPER_ADMIN' AND (NOT is_system OR warehouse_scope <> 'ALL')`);
   return inserted;
 }
 

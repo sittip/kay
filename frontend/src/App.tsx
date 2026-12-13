@@ -31,6 +31,8 @@ import { StockDocumentsPage } from '@/pages/stock/StockDocumentsPage';
 import { StockInPage } from '@/pages/stock/StockInPage';
 import { StockOutPage } from '@/pages/stock/StockOutPage';
 import { TransferPage } from '@/pages/stock/TransferPage';
+import { AuditLogsPage } from '@/pages/system/AuditLogsPage';
+import { SettingsPage } from '@/pages/system/SettingsPage';
 import { UserDetailPage } from '@/pages/users/UserDetailPage';
 import { UsersPage } from '@/pages/users/UsersPage';
 import { LabelsPage } from '@/pages/warehouses/LabelsPage';
@@ -271,6 +273,22 @@ export function App() {
             element={
               <RequirePermission any={['user.read', 'role.manage']}>
                 <RolesPage />
+              </RequirePermission>
+            }
+          />
+          <Route
+            path="audit-logs"
+            element={
+              <RequirePermission any={['audit.read']}>
+                <AuditLogsPage />
+              </RequirePermission>
+            }
+          />
+          <Route
+            path="settings"
+            element={
+              <RequirePermission any={['settings.manage']}>
+                <SettingsPage />
               </RequirePermission>
             }
           />

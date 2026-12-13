@@ -1,6 +1,6 @@
 // File: backend/src/common/auth/auth-user.ts
 // The authenticated principal attached to every request by JwtAuthGuard.
-import type { RoleCode, WarehouseScope } from '../authz/permissions';
+import type { WarehouseScope } from '../authz/permissions';
 import type { Locale } from '../i18n/locale';
 
 export interface WarehouseAccessFlags {
@@ -20,7 +20,8 @@ export interface AuthUser {
   fullNameTh: string | null;
   locale: Locale;
   roleId: string;
-  roleCode: RoleCode;
+  /** System role code (SUPER_ADMIN, ...) or the code of a custom role. */
+  roleCode: string;
   departmentId: string | null;
   permissions: ReadonlySet<string>;
   warehouseScope: WarehouseScope;

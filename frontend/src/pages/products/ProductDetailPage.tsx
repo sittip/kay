@@ -231,6 +231,7 @@ function InfoCard({ product: p }: { product: Product }) {
             <span className="flex flex-wrap gap-1">
               <Badge variant="outline">{t(`tracking.${p.trackingType}`)}</Badge>
               {p.isAsset && <Badge>{t('product.asset')}</Badge>}
+              {p.repairEnabled && <Badge variant="outline">{t('product.repairable')}</Badge>}
             </span>
           </Field>
           <Field label={`${t('product.brand')} / ${t('product.model')}`}>{[p.brand, p.model].filter(Boolean).join(' · ') || '—'}</Field>

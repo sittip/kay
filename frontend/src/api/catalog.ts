@@ -6,7 +6,15 @@ import type { paths } from './schema';
 import { queryKeys } from './hooks';
 
 export type ItemType = Schemas['CategoryDto']['itemType'];
-export const ITEM_TYPES: ItemType[] = ['IT_EQUIPMENT', 'SPARE_PART', 'OFFICE_SUPPLY', 'CONSUMABLE', 'TOOL_EQUIPMENT'];
+export const ITEM_TYPES: ItemType[] = [
+  'IT_EQUIPMENT',
+  'ELECTRONIC_EQUIPMENT',
+  'SPARE_PART',
+  'OFFICE_SUPPLY',
+  'CONSUMABLE',
+  'TOOL_EQUIPMENT',
+  'GENERAL_ASSET',
+];
 export type StockStatus = Schemas['ProductDto']['stockStatus'];
 export const STOCK_STATUSES: StockStatus[] = ['OUT_OF_STOCK', 'LOW_STOCK', 'NORMAL'];
 

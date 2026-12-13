@@ -1972,4 +1972,92 @@ UPDATE roles SET permissions = (permissions - 'asset.repair') || '["repair.reque
 UPDATE roles SET permissions = (SELECT jsonb_agg(DISTINCT p) FROM jsonb_array_elements_text(permissions) p)
  WHERE jsonb_array_length(permissions) > 0;
 
+-- =============================================================================
+-- 19. ASSET HUB: RBAC CATALOGUE (migration 0022)
+--   permission catalogue + role_permissions (replaces roles.permissions jsonb), roles.warehouse_scope
+-- =============================================================================
+CREATE TYPE warehouse_scope AS ENUM ('ALL', 'VIEW_ALL', 'ASSIGNED');
+
+CREATE TABLE permissions (
+  code         text PRIMARY KEY,
+  module       text NOT NULL,
+  description  text,
+  created_at   timestamptz NOT NULL DEFAULT now(),
+  CONSTRAINT chk_permissions_code CHECK (code ~ '^[a-z]+(\.[a-z]+)+$'),
+  CONSTRAINT chk_permissions_module CHECK (module = split_part(code, '.', 1))
+);
+
+INSERT INTO permissions(code, module)
+SELECT c, split_part(c, '.', 1)
+  FROM unnest(ARRAY[
+    'user.read', 'user.manage', 'role.manage', 'settings.manage', 'audit.read',
+    'master.read', 'master.manage', 'product.read', 'product.manage', 'product.import',
+    'warehouse.read', 'warehouse.manage', 'location.manage', 'inventory.read',
+    'stock.in.create', 'stock.out.create', 'stock.out.self', 'stock.transfer.create', 'stock.return.create',
+    'stock.adjust.create', 'stock.reverse', 'stock.count.manage', 'stock.count.post',
+    'asset.read', 'asset.read.own', 'asset.manage', 'asset.issue', 'asset.dispose', 'asset.override',
+    'repair.request', 'repair.read', 'repair.manage', 'repair.assign', 'repair.close',
+    'dashboard.read', 'report.read', 'report.export'
+  ]) AS c;
+
+CREATE TABLE role_permissions (
+  role_id          uuid NOT NULL REFERENCES roles(id) ON DELETE CASCADE,
+  permission_code  text NOT NULL REFERENCES permissions(code) ON UPDATE CASCADE ON DELETE RESTRICT,
+  granted_at       timestamptz NOT NULL DEFAULT now(),
+  granted_by       uuid REFERENCES users(id) ON DELETE SET NULL,
+  PRIMARY KEY (role_id, permission_code)
+);
+CREATE INDEX idx_role_permissions_permission ON role_permissions(permission_code);
+
+-- Existing grants move over as they are; an unknown code fails the migration instead of being dropped.
+INSERT INTO role_permissions(role_id, permission_code)
+SELECT r.id, p.code
+  FROM roles r CROSS JOIN LATERAL jsonb_array_elements_text(r.permissions) AS p(code);
+
+ALTER TABLE roles ADD COLUMN warehouse_scope warehouse_scope NOT NULL DEFAULT 'ASSIGNED';
+UPDATE roles SET warehouse_scope = CASE code::text
+  WHEN 'SUPER_ADMIN' THEN 'ALL'
+  WHEN 'INVENTORY_ADMIN' THEN 'ALL'
+  WHEN 'ASSET_OFFICER' THEN 'VIEW_ALL'
+  WHEN 'TECHNICIAN' THEN 'VIEW_ALL'
+  WHEN 'VIEWER' THEN 'VIEW_ALL'
+  ELSE 'ASSIGNED' END::warehouse_scope;
+
+ALTER TABLE roles ADD COLUMN created_by uuid REFERENCES users(id) ON DELETE SET NULL;
+ALTER TABLE roles ADD CONSTRAINT chk_roles_code CHECK (code ~ '^[A-Z][A-Z0-9_]{1,49}$');
+
+ALTER TABLE roles DROP CONSTRAINT chk_roles_permissions_array;
+ALTER TABLE roles DROP COLUMN permissions;
+
+-- =============================================================================
+-- 20. ASSET HUB: REPAIR-ENABLED PRODUCTS (migration 0023)
+--   item types ELECTRONIC_EQUIPMENT / GENERAL_ASSET, products.repair_enabled, repair request trigger
+-- =============================================================================
+ALTER TYPE item_type ADD VALUE IF NOT EXISTS 'ELECTRONIC_EQUIPMENT';
+ALTER TYPE item_type ADD VALUE IF NOT EXISTS 'GENERAL_ASSET';
+
+ALTER TABLE products ADD COLUMN repair_enabled boolean NOT NULL DEFAULT false;
+-- item_type is compared as text: a value added by ALTER TYPE cannot be used as an enum in the same transaction.
+ALTER TABLE products ADD CONSTRAINT chk_products_repair_enabled CHECK (
+  NOT repair_enabled
+  OR (tracking_type = 'SERIALIZED' AND item_type::text IN ('IT_EQUIPMENT', 'ELECTRONIC_EQUIPMENT')));
+UPDATE products SET repair_enabled = true WHERE tracking_type = 'SERIALIZED' AND item_type = 'IT_EQUIPMENT';
+CREATE INDEX idx_products_repair_enabled ON products(id) WHERE repair_enabled;
+
+CREATE FUNCTION fn_repair_request_product_enabled() RETURNS trigger
+LANGUAGE plpgsql AS $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM assets a JOIN products p ON p.id = a.product_id
+     WHERE a.id = NEW.asset_id AND p.repair_enabled
+  ) THEN
+    RAISE EXCEPTION 'Asset % belongs to a product that is not enabled for repair', NEW.asset_id
+      USING ERRCODE = 'check_violation', HINT = 'REPAIR_NOT_ENABLED';
+  END IF;
+  RETURN NEW;
+END $$;
+CREATE TRIGGER trg_repair_request_product_enabled
+  BEFORE INSERT OR UPDATE OF asset_id ON repair_requests
+  FOR EACH ROW EXECUTE FUNCTION fn_repair_request_product_enabled();
+
 COMMIT;

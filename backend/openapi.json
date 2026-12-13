@@ -27,7 +27,7 @@
             }
           },
           "403": {
-            "description": "Login not provisioned in IAMS, or user inactive",
+            "description": "Login not provisioned in ASSET HUB, or user inactive",
             "content": {
               "application/json": {
                 "schema": {
@@ -82,7 +82,7 @@
             }
           },
           "403": {
-            "description": "Login not provisioned in IAMS, or user inactive",
+            "description": "Login not provisioned in ASSET HUB, or user inactive",
             "content": {
               "application/json": {
                 "schema": {
@@ -132,7 +132,7 @@
             }
           },
           "403": {
-            "description": "Login not provisioned in IAMS, or user inactive",
+            "description": "Login not provisioned in ASSET HUB, or user inactive",
             "content": {
               "application/json": {
                 "schema": {
@@ -742,6 +742,61 @@
         "tags": [
           "Roles"
         ]
+      },
+      "post": {
+        "operationId": "RolesController_create",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateRoleDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoleDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "ROLE_CODE_TAKEN",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Create a custom role (code, warehouse scope and permissions)",
+        "tags": [
+          "Roles"
+        ]
       }
     },
     "/api/v1/roles/permissions": {
@@ -906,7 +961,72 @@
             "bearer": []
           }
         ],
-        "summary": "Edit a role. SUPER_ADMIN permissions and system role names are locked.",
+        "summary": "Edit a role. SUPER_ADMIN permissions, system role names and system role scopes are locked.",
+        "tags": [
+          "Roles"
+        ]
+      },
+      "delete": {
+        "operationId": "RolesController_remove",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "SYSTEM_ROLE_LOCKED / ROLE_IN_USE",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Delete a custom role that no user holds",
         "tags": [
           "Roles"
         ]
@@ -6698,6 +6818,328 @@
         ]
       }
     },
+    "/api/v1/audit-logs": {
+      "get": {
+        "operationId": "SystemController_auditLogs",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "sort",
+            "required": false,
+            "in": "query",
+            "description": "field:dir[,field:dir] e.g. fullName:asc,createdAt:desc",
+            "schema": {
+              "example": "fullName:asc",
+              "type": "string"
+            }
+          },
+          {
+            "name": "search",
+            "required": false,
+            "in": "query",
+            "description": "Free-text search",
+            "schema": {
+              "maxLength": 100,
+              "type": "string"
+            }
+          },
+          {
+            "name": "action",
+            "required": false,
+            "in": "query",
+            "description": "Exact action, or a prefix ending with \".\" (e.g. ROLE.)",
+            "schema": {
+              "example": "ROLE.",
+              "type": "string"
+            }
+          },
+          {
+            "name": "entityType",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "example": "products",
+              "type": "string"
+            }
+          },
+          {
+            "name": "entityId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "actorId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "from",
+            "required": false,
+            "in": "query",
+            "description": "From this day (Asia/Bangkok), inclusive",
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "required": false,
+            "in": "query",
+            "description": "To this day (Asia/Bangkok), inclusive",
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/AuditLogDto"
+                      }
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/PageMetaDto"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Audit trail (newest first): who changed what and when. Read-only.",
+        "tags": [
+          "System"
+        ]
+      }
+    },
+    "/api/v1/audit-logs/facets": {
+      "get": {
+        "operationId": "SystemController_auditFacets",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuditFacetsDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Distinct actions and entity types (filter options)",
+        "tags": [
+          "System"
+        ]
+      }
+    },
+    "/api/v1/settings": {
+      "get": {
+        "operationId": "SystemController_settings",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SystemSettingDto"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "All system settings",
+        "tags": [
+          "System"
+        ]
+      }
+    },
+    "/api/v1/settings/{key}": {
+      "patch": {
+        "operationId": "SystemController_updateSetting",
+        "parameters": [
+          {
+            "name": "key",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateSettingDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SystemSettingDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "SETTING_READ_ONLY",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Change one setting; the value is validated per key and audited",
+        "tags": [
+          "System"
+        ]
+      }
+    },
     "/api/v1/assets": {
       "get": {
         "operationId": "AssetsController_list",
@@ -9723,10 +10165,12 @@
               "type": "string",
               "enum": [
                 "IT_EQUIPMENT",
+                "ELECTRONIC_EQUIPMENT",
                 "SPARE_PART",
                 "OFFICE_SUPPLY",
                 "CONSUMABLE",
-                "TOOL_EQUIPMENT"
+                "TOOL_EQUIPMENT",
+                "GENERAL_ASSET"
               ]
             }
           },
@@ -10127,10 +10571,12 @@
               "type": "string",
               "enum": [
                 "IT_EQUIPMENT",
+                "ELECTRONIC_EQUIPMENT",
                 "SPARE_PART",
                 "OFFICE_SUPPLY",
                 "CONSUMABLE",
-                "TOOL_EQUIPMENT"
+                "TOOL_EQUIPMENT",
+                "GENERAL_ASSET"
               ]
             }
           },
@@ -10459,7 +10905,7 @@
     }
   },
   "info": {
-    "title": "IAMS API",
+    "title": "ASSET HUB API",
     "description": "Enterprise Inventory & Asset Management System — REST API.\n\nAuthenticate with a Supabase access token: `Authorization: Bearer <token>`. Errors are `{ statusCode, code, message, details?, requestId }`; `message` follows `Accept-Language` (th default, en).",
     "version": "2.0.0",
     "contact": {}
@@ -10550,6 +10996,12 @@
               "LAST_SUPER_ADMIN",
               "SUPER_ADMIN_PERMISSIONS_LOCKED",
               "SYSTEM_ROLE_NAME_LOCKED",
+              "SYSTEM_ROLE_LOCKED",
+              "REPAIR_NOT_ENABLED",
+              "REPAIR_ENABLED_NOT_ALLOWED",
+              "SETTING_READ_ONLY",
+              "ROLE_CODE_TAKEN",
+              "ROLE_IN_USE",
               "EMAIL_LINKED",
               "ALREADY_LINKED",
               "EMAIL_REQUIRED",
@@ -11398,7 +11850,7 @@
               "VIEW_ALL",
               "ASSIGNED"
             ],
-            "nullable": true
+            "description": "ALL: every warehouse; VIEW_ALL: view all, operate where granted; ASSIGNED: granted warehouses only"
           },
           "updatedAt": {
             "type": "string",
@@ -11478,6 +11930,86 @@
           "group"
         ]
       },
+      "CreateRoleDto": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "example": "STORE_SUPERVISOR",
+            "description": "Permanent: upper case letters, digits and _"
+          },
+          "name": {
+            "type": "string"
+          },
+          "nameTh": {
+            "type": "string",
+            "nullable": true
+          },
+          "description": {
+            "type": "string",
+            "nullable": true
+          },
+          "warehouseScope": {
+            "type": "string",
+            "enum": [
+              "ALL",
+              "VIEW_ALL",
+              "ASSIGNED"
+            ]
+          },
+          "permissions": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "user.read",
+                "user.manage",
+                "role.manage",
+                "settings.manage",
+                "audit.read",
+                "master.read",
+                "master.manage",
+                "product.read",
+                "product.manage",
+                "product.import",
+                "warehouse.read",
+                "warehouse.manage",
+                "location.manage",
+                "inventory.read",
+                "stock.in.create",
+                "stock.out.create",
+                "stock.out.self",
+                "stock.transfer.create",
+                "stock.return.create",
+                "stock.adjust.create",
+                "stock.reverse",
+                "stock.count.manage",
+                "stock.count.post",
+                "asset.read",
+                "asset.read.own",
+                "asset.manage",
+                "asset.issue",
+                "asset.dispose",
+                "asset.override",
+                "repair.request",
+                "repair.read",
+                "repair.manage",
+                "repair.assign",
+                "repair.close",
+                "dashboard.read",
+                "report.read",
+                "report.export"
+              ]
+            }
+          }
+        },
+        "required": [
+          "code",
+          "name",
+          "warehouseScope",
+          "permissions"
+        ]
+      },
       "UpdateRoleDto": {
         "type": "object",
         "properties": {
@@ -11538,6 +12070,15 @@
                 "report.export"
               ]
             }
+          },
+          "warehouseScope": {
+            "type": "string",
+            "enum": [
+              "ALL",
+              "VIEW_ALL",
+              "ASSIGNED"
+            ],
+            "description": "Custom roles only"
           }
         }
       },
@@ -12665,10 +13206,12 @@
         "type": "string",
         "enum": [
           "IT_EQUIPMENT",
+          "ELECTRONIC_EQUIPMENT",
           "SPARE_PART",
           "OFFICE_SUPPLY",
           "CONSUMABLE",
-          "TOOL_EQUIPMENT"
+          "TOOL_EQUIPMENT",
+          "GENERAL_ASSET"
         ]
       },
       "CategoryDto": {
@@ -13387,6 +13930,10 @@
             "type": "boolean",
             "description": "Each received unit becomes an asset (requires SERIALIZED)"
           },
+          "repairEnabled": {
+            "type": "boolean",
+            "description": "Assets of this product can be reported for repair (SERIALIZED IT / electronic equipment only)"
+          },
           "isActive": {
             "type": "boolean"
           },
@@ -13437,6 +13984,7 @@
           "defaultSupplier",
           "warrantyMonths",
           "isAsset",
+          "repairEnabled",
           "isActive",
           "hasImage",
           "totalQuantity",
@@ -13644,6 +14192,10 @@
             "type": "boolean",
             "description": "Each received unit becomes an asset (requires SERIALIZED)"
           },
+          "repairEnabled": {
+            "type": "boolean",
+            "description": "Assets of this product can be reported for repair (SERIALIZED IT / electronic equipment only)"
+          },
           "isActive": {
             "type": "boolean"
           },
@@ -13730,6 +14282,7 @@
           "defaultSupplier",
           "warrantyMonths",
           "isAsset",
+          "repairEnabled",
           "isActive",
           "hasImage",
           "totalQuantity",
@@ -13850,6 +14403,11 @@
             "type": "boolean",
             "default": false,
             "description": "Requires trackingType SERIALIZED"
+          },
+          "repairEnabled": {
+            "type": "boolean",
+            "default": false,
+            "description": "Allow repair requests (SERIALIZED IT / electronic equipment only)"
           }
         },
         "required": [
@@ -13965,6 +14523,11 @@
             "type": "boolean",
             "default": false,
             "description": "Requires trackingType SERIALIZED"
+          },
+          "repairEnabled": {
+            "type": "boolean",
+            "default": false,
+            "description": "Allow repair requests (SERIALIZED IT / electronic equipment only)"
           }
         }
       },
@@ -16519,6 +17082,206 @@
           "quantityChange",
           "balanceQtyAfter",
           "createdByName"
+        ]
+      },
+      "AuditLogDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "occurredAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "actorId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "actorEmail": {
+            "type": "string",
+            "nullable": true
+          },
+          "actorName": {
+            "type": "string",
+            "nullable": true
+          },
+          "action": {
+            "type": "string",
+            "example": "ROLE.UPDATE"
+          },
+          "entityType": {
+            "type": "string",
+            "example": "roles"
+          },
+          "entityId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "warehouseId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "warehouseCode": {
+            "type": "string",
+            "nullable": true
+          },
+          "oldValues": {
+            "type": "object",
+            "nullable": true,
+            "additionalProperties": true,
+            "description": "Values before the change (secrets redacted)"
+          },
+          "newValues": {
+            "type": "object",
+            "nullable": true,
+            "additionalProperties": true,
+            "description": "Values after the change (secrets redacted)"
+          },
+          "ipAddress": {
+            "type": "string",
+            "nullable": true
+          },
+          "requestId": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "occurredAt",
+          "actorId",
+          "actorEmail",
+          "actorName",
+          "action",
+          "entityType",
+          "entityId",
+          "warehouseId",
+          "warehouseCode",
+          "oldValues",
+          "newValues",
+          "ipAddress",
+          "requestId"
+        ]
+      },
+      "AuditFacetsDto": {
+        "type": "object",
+        "properties": {
+          "actions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "entityTypes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "actions",
+          "entityTypes"
+        ]
+      },
+      "SystemSettingDto": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string",
+            "example": "stock.allow_backdate_days"
+          },
+          "value": {
+            "description": "JSON value",
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "object",
+                "additionalProperties": true
+              }
+            ]
+          },
+          "valueType": {
+            "type": "string",
+            "enum": [
+              "STRING",
+              "NUMBER",
+              "BOOLEAN",
+              "JSON"
+            ]
+          },
+          "description": {
+            "type": "string",
+            "nullable": true
+          },
+          "isPublic": {
+            "type": "boolean"
+          },
+          "editable": {
+            "type": "boolean",
+            "description": "Can be changed through the API"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedByName": {
+            "type": "string",
+            "nullable": true
+          },
+          "version": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "value",
+          "valueType",
+          "description",
+          "isPublic",
+          "editable",
+          "updatedAt",
+          "updatedByName",
+          "version"
+        ]
+      },
+      "UpdateSettingDto": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "description": "New JSON value (type and bounds depend on the key)",
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "object",
+                "additionalProperties": true
+              }
+            ]
+          }
+        },
+        "required": [
+          "value"
         ]
       },
       "WarrantyState": {
@@ -19660,10 +20423,12 @@
             "type": "string",
             "enum": [
               "IT_EQUIPMENT",
+              "ELECTRONIC_EQUIPMENT",
               "SPARE_PART",
               "OFFICE_SUPPLY",
               "CONSUMABLE",
-              "TOOL_EQUIPMENT"
+              "TOOL_EQUIPMENT",
+              "GENERAL_ASSET"
             ]
           },
           "supplierId": {

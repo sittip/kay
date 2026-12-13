@@ -48,7 +48,11 @@ function ProductForm({ product, onConflict }: { product?: Schemas['ProductDetail
   const save = useSaveProduct();
 
   const unitById = useMemo(() => new Map((units.data ?? []).map((u) => [u.id, u])), [units.data]);
-  const schema = useMemo(() => productFormSchema(t, (unitId) => unitById.get(unitId)), [t, unitById]);
+  const categoryById = useMemo(() => new Map((categories.data ?? []).map((c) => [c.id, c])), [categories.data]);
+  const schema = useMemo(
+    () => productFormSchema(t, (unitId) => unitById.get(unitId), (categoryId) => categoryById.get(categoryId)?.itemType),
+    [t, unitById, categoryById],
+  );
   const defaults = useMemo(() => (product ? productToForm(product) : emptyProductForm), [product]);
   const form = useForm({ resolver: zodResolver(schema), defaultValues: defaults });
   const { register, formState, reset, control, watch, setValue } = form;
@@ -172,6 +176,15 @@ function ProductForm({ product, onConflict }: { product?: Schemas['ProductDetail
               {errors.isAsset && (
                 <p role="alert" className="text-xs text-destructive">
                   {errors.isAsset.message}
+                </p>
+              )}
+              <label className="flex items-center gap-2 text-sm">
+                <Checkbox {...register('repairEnabled')} />
+                {t('product.repairEnabled')}
+              </label>
+              {errors.repairEnabled && (
+                <p role="alert" className="text-xs text-destructive">
+                  {errors.repairEnabled.message}
                 </p>
               )}
             </div>

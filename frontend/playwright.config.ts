@@ -19,7 +19,16 @@ export default defineConfig({
     locale: 'th-TH',
     timezoneId: 'Asia/Bangkok',
   },
-  projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
+  projects: [
+    {
+      name: 'chromium',
+      use: {
+        ...devices['Desktop Chrome'],
+        // Optional: a pre-installed Chromium when its revision differs from this Playwright's.
+        ...(process.env.PW_CHROMIUM_PATH ? { launchOptions: { executablePath: process.env.PW_CHROMIUM_PATH } } : {}),
+      },
+    },
+  ],
   webServer: [
     {
       command: 'node e2e/prepare-db.mjs && npm --prefix ../backend run build && node ../backend/dist/main.js',

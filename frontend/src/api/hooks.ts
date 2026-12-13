@@ -105,6 +105,23 @@ export function useUpdateRole() {
   });
 }
 
+export function useCreateRole() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: Schemas['CreateRoleDto']) => unwrap(api.POST('/api/v1/roles', { body })),
+    onSuccess: () => qc.invalidateQueries({ queryKey: queryKeys.roles }),
+  });
+}
+
+export function useDeleteRole() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, version }: { id: string; version: string }) =>
+      unwrap(api.DELETE('/api/v1/roles/{id}', { params: { path: { id }, header: ifMatch(version) } })),
+    onSuccess: () => qc.invalidateQueries({ queryKey: queryKeys.roles }),
+  });
+}
+
 export function useUpdateMe() {
   const qc = useQueryClient();
   return useMutation({

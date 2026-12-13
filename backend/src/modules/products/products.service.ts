@@ -60,6 +60,7 @@ export interface ProductRow {
   supplier_is_active: boolean | null;
   warranty_months: number | null;
   is_asset: boolean;
+  repair_enabled: boolean;
   is_active: boolean;
   total_quantity: string;
   stock_status: StockStatus;
@@ -96,7 +97,7 @@ export const PRODUCT_COLUMNS = `
   trim_scale(p.min_stock)::text AS min_stock,
   trim_scale(p.max_stock)::text AS max_stock, trim_scale(p.reorder_point)::text AS reorder_point,
   p.default_supplier_id, s.code::text AS supplier_code, s.name AS supplier_name, s.is_active AS supplier_is_active,
-  p.warranty_months, p.is_asset, p.is_active,
+  p.warranty_months, p.is_asset, p.repair_enabled, p.is_active,
   trim_scale(COALESCE(st.qty, 0))::text AS total_quantity, ${STATUS_SQL} AS stock_status,
   p.created_at, p.updated_at, ${versionSql('p.updated_at')} AS version`;
 
@@ -130,12 +131,13 @@ const UPDATABLE = [
   ['defaultSupplierId', 'default_supplier_id'],
   ['warrantyMonths', 'warranty_months'],
   ['isAsset', 'is_asset'],
+  ['repairEnabled', 'repair_enabled'],
 ] as const;
 
 /** Fields that change the meaning of existing stock movements. */
 export const LOCKED_AFTER_MOVEMENT = ['trackingType', 'unitId', 'isAsset'] as const;
 
-const REQUIRED_ON_UPDATE = ['sku', 'name', 'categoryId', 'unitId', 'trackingType', 'minStock', 'isAsset', 'specifications'] as const;
+const REQUIRED_ON_UPDATE = ['sku', 'name', 'categoryId', 'unitId', 'trackingType', 'minStock', 'isAsset', 'repairEnabled', 'specifications'] as const;
 
 export const HAS_MOVEMENTS_SQL = (alias: string) => `(
   EXISTS (SELECT 1 FROM stock_ledger l WHERE l.product_id = ${alias}.id)
@@ -167,6 +169,7 @@ export function toProductDto(r: ProductRow): ProductDto {
       : null,
     warrantyMonths: r.warranty_months,
     isAsset: r.is_asset,
+    repairEnabled: r.repair_enabled,
     isActive: r.is_active,
     hasImage: r.image_path !== null,
     totalQuantity: r.total_quantity,
@@ -343,19 +346,20 @@ export class ProductsService {
       const values = {
         trackingType: dto.trackingType ?? 'QUANTITY',
         isAsset: dto.isAsset ?? false,
+        repairEnabled: dto.repairEnabled ?? false,
         minStock: normalizeDecimal(dto.minStock ?? '0'),
         maxStock: dto.maxStock != null ? normalizeDecimal(dto.maxStock) : null,
         reorderPoint: dto.reorderPoint != null ? normalizeDecimal(dto.reorderPoint) : null,
         specifications: dto.specifications ?? {},
       };
-      const violations = productRuleViolations({ ...values, unitAllowDecimal: unit.allow_decimal });
+      const violations = productRuleViolations({ ...values, itemType: category.item_type, unitAllowDecimal: unit.allow_decimal });
       if (violations.length) throw violationsError(violations);
 
       const { rows } = await client.query<{ id: string }>(
         `INSERT INTO products (sku, barcode, name, name_th, description, category_id, item_type, unit_id, tracking_type, brand, model,
                                specifications, min_stock, max_stock, reorder_point, default_supplier_id, warranty_months,
-                               is_asset, created_by, updated_by)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $19)
+                               is_asset, repair_enabled, created_by, updated_by)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $20, $19, $19)
          RETURNING id`,
         [
           dto.sku,
@@ -377,6 +381,7 @@ export class ProductsService {
           dto.warrantyMonths ?? null,
           values.isAsset,
           actor.id,
+          values.repairEnabled,
         ],
       );
       await this.audit.record(
@@ -406,7 +411,10 @@ export class ProductsService {
       await this.assertUnlocked(client, current, changes);
 
       let unitAllowDecimal = current.unit_allow_decimal;
-      if (hasChange(changes, 'categoryId')) await assertActiveRef(client, 'categories', normalized.categoryId!, 'categoryId');
+      let itemType: string = current.item_type;
+      if (hasChange(changes, 'categoryId')) {
+        itemType = (await assertActiveRef<{ id: string; item_type: ItemType }>(client, 'categories', normalized.categoryId!, 'categoryId', 'id, item_type')).item_type;
+      }
       if (hasChange(changes, 'unitId')) {
         unitAllowDecimal = (await assertActiveRef<{ id: string; allow_decimal: boolean }>(client, 'units', normalized.unitId!, 'unitId', 'id, allow_decimal'))
           .allow_decimal;
@@ -417,6 +425,8 @@ export class ProductsService {
       const violations = productRuleViolations({
         trackingType: normalized.trackingType ?? current.tracking_type,
         isAsset: normalized.isAsset ?? current.is_asset,
+        itemType,
+        repairEnabled: normalized.repairEnabled ?? current.repair_enabled,
         unitAllowDecimal,
         minStock: normalized.minStock ?? current.min_stock,
         maxStock: normalized.maxStock !== undefined ? normalized.maxStock : current.max_stock,

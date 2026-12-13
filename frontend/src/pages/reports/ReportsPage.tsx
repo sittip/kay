@@ -40,7 +40,7 @@ import { WarehouseSelect } from '@/pages/stock/StockComponents';
 import { cellText, cleanFilters, exportRoute, fileSize, isNumericType, nextSort, type FilterState } from './report-utils';
 
 const PAGE_SIZE = 50;
-const ITEM_TYPES = ['IT_EQUIPMENT', 'SPARE_PART', 'OFFICE_SUPPLY', 'CONSUMABLE', 'TOOL_EQUIPMENT'];
+const ITEM_TYPES = ['IT_EQUIPMENT', 'ELECTRONIC_EQUIPMENT', 'SPARE_PART', 'OFFICE_SUPPLY', 'CONSUMABLE', 'TOOL_EQUIPMENT', 'GENERAL_ASSET'];
 const TX_TYPES = ['STOCK_IN', 'STOCK_OUT', 'TRANSFER', 'RETURN', 'ADJUSTMENT', 'COUNT_ADJUSTMENT', 'REVERSAL'];
 const COUNT_STATUSES = ['DRAFT', 'IN_PROGRESS', 'COMPLETED', 'POSTED', 'CANCELLED'];
 const REPORT_GROUPS = ['INVENTORY', 'ASSET', 'REPAIR'] as const;

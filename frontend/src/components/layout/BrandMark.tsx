@@ -1,5 +1,5 @@
 // File: frontend/src/components/layout/BrandMark.tsx
-// IAMS logo: an isometric storage box on a navy tile. Pure SVG, so it stays crisp and needs no asset request.
+// ASSET HUB logo: an isometric storage box on a navy tile. Pure SVG, so it stays crisp and needs no asset request.
 import { cn } from '@/lib/utils';
 
 export function BrandMark({ className }: { className?: string }) {

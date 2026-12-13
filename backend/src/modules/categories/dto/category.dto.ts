@@ -4,7 +4,15 @@ import { IsBoolean, IsIn, IsOptional, IsString, IsUUID, MaxLength, MinLength, Va
 import { EmptyToNull, QueryBoolean, Trim } from '../../../common/dto/transforms';
 import { MasterCode } from '../../master-data/shared';
 
-export const ITEM_TYPES = ['IT_EQUIPMENT', 'SPARE_PART', 'OFFICE_SUPPLY', 'CONSUMABLE', 'TOOL_EQUIPMENT'] as const;
+export const ITEM_TYPES = [
+  'IT_EQUIPMENT',
+  'ELECTRONIC_EQUIPMENT',
+  'SPARE_PART',
+  'OFFICE_SUPPLY',
+  'CONSUMABLE',
+  'TOOL_EQUIPMENT',
+  'GENERAL_ASSET',
+] as const;
 export type ItemType = (typeof ITEM_TYPES)[number];
 
 export class CategoryDto {

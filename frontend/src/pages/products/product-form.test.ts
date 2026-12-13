@@ -4,7 +4,8 @@ import { emptyProductForm, formToProductBody, productFormSchema, type ProductFor
 
 const t = (key: MessageKey, params?: Record<string, string | number>) => format(MESSAGES.en[key], params);
 const units: Record<string, { allowDecimal: boolean }> = { pcs: { allowDecimal: false }, m: { allowDecimal: true } };
-const schema = productFormSchema(t, (id) => units[id]);
+const itemTypes: Record<string, string> = { cat: 'IT_EQUIPMENT', tools: 'TOOL_EQUIPMENT' };
+const schema = productFormSchema(t, (id) => units[id], (id) => itemTypes[id]);
 
 const valid: ProductFormValues = { ...emptyProductForm, sku: 'nb-001', name: 'Notebook', categoryId: 'cat', unitId: 'pcs' };
 
@@ -32,6 +33,13 @@ describe('product form rules (mirror the API)', () => {
     expect(issues({ isAsset: true })).toHaveProperty('isAsset', MESSAGES.en['validation.assetSerialized']);
     expect(issues({ isAsset: true, trackingType: 'SERIALIZED' })).toEqual({});
     expect(issues({ trackingType: 'SERIALIZED', unitId: 'm' })).toHaveProperty('unitId', MESSAGES.en['validation.serializedUnit']);
+  });
+
+  it('enables repair only for serialized IT / electronic equipment (business rules 13/14)', () => {
+    expect(issues({ repairEnabled: true, trackingType: 'SERIALIZED' })).toEqual({});
+    expect(issues({ repairEnabled: true })).toHaveProperty('repairEnabled', MESSAGES.en['validation.repairEnabled']);
+    expect(issues({ repairEnabled: true, trackingType: 'SERIALIZED', categoryId: 'tools' })).toHaveProperty('repairEnabled');
+    expect(formToProductBody({ ...valid, repairEnabled: true, trackingType: 'SERIALIZED' }).repairEnabled).toBe(true);
   });
 
   it('requires whole stock levels for whole units and max >= min (exactly)', () => {

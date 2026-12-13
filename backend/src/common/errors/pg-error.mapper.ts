@@ -35,6 +35,7 @@ const UNIQUE_CONSTRAINT_CODES: Record<string, ErrorCode> = {
 const CHECK_CONSTRAINT_CODES: Record<string, ErrorCode> = {
   chk_tx_item_returned: 'RETURN_EXCEEDS_ISSUED',
   chk_balance_non_negative: 'INSUFFICIENT_STOCK',
+  chk_products_repair_enabled: 'REPAIR_ENABLED_NOT_ALLOWED',
 };
 
 /** HINTs raised by our triggers (check_violation) that carry their own error code. */
@@ -52,6 +53,7 @@ const TRIGGER_HINT_CODES: readonly ErrorCode[] = [
   'WAREHOUSE_CODE_LOCKED',
   'INVALID_ASSET_TRANSITION',
   'COUNT_INVALID_STATUS',
+  'REPAIR_NOT_ENABLED',
 ];
 
 const TRANSIENT_CODES: string[] = [

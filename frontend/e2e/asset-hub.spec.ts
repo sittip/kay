@@ -1,0 +1,136 @@
+// ASSET HUB Phase 2: custom roles, audit log viewer, system settings and repair-enabled products,
+// against the real API and database.
+import { expect, type Page, test } from '@playwright/test';
+import { E2E } from './config';
+import { goTo } from './nav';
+import { mockSupabaseAuth } from './supabase-mock';
+
+async function login(page: Page, email: string) {
+  await mockSupabaseAuth(page);
+  await page.goto('/login');
+  await page.getByLabel('อีเมล').fill(email);
+  await page.getByLabel('รหัสผ่าน').fill(E2E.password);
+  await page.getByRole('button', { name: 'เข้าสู่ระบบ' }).click();
+  await expect(page.getByTestId('current-user-name')).toBeVisible();
+}
+
+test('custom role: create, grant a permission, delete; each step is in the audit log', async ({ page }) => {
+  await login(page, 'admin@example.com');
+  await goTo(page, 'บทบาทและสิทธิ์');
+  await expect(page.getByRole('heading', { name: 'บทบาทและสิทธิ์' })).toBeVisible();
+
+  // The code format is checked before the request.
+  await page.getByRole('button', { name: 'สร้างบทบาทใหม่' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByLabel('รหัสบทบาท').fill('bad code!');
+  await dialog.getByLabel('ชื่อบทบาท (อังกฤษ)').fill('Store Supervisor');
+  await dialog.getByRole('button', { name: 'บันทึก' }).click();
+  await expect(dialog.getByText('ตัวพิมพ์ใหญ่ A-Z ตัวเลข และ _ เช่น STORE_SUPERVISOR').last()).toBeVisible();
+
+  await dialog.getByLabel('รหัสบทบาท').fill('store_supervisor');
+  await dialog.getByLabel('ชื่อบทบาท (ไทย)').fill('หัวหน้าคลังทดสอบ');
+  await dialog.getByRole('button', { name: 'บันทึก' }).click();
+  await expect(page.getByText('สร้างบทบาทเรียบร้อย')).toBeVisible();
+
+  // The new role is selected: custom badge, nothing granted yet, scope editable.
+  await expect(page.getByText('สร้างเอง', { exact: true })).toBeVisible();
+  const reportRead = page.getByRole('checkbox', { name: /ดูรายงาน\s*report\.read/ });
+  await expect(reportRead).not.toBeChecked();
+  await reportRead.check();
+  await page.getByLabel('ขอบเขตคลัง').selectOption('VIEW_ALL');
+  await page.getByRole('button', { name: 'บันทึก', exact: true }).click();
+  await expect(page.getByText('บันทึกเรียบร้อย')).toBeVisible();
+
+  // Saved for real: a reload shows the grant.
+  await page.reload();
+  await page.getByRole('button', { name: /หัวหน้าคลังทดสอบ/ }).click();
+  await expect(page.getByRole('checkbox', { name: /ดูรายงาน\s*report\.read/ })).toBeChecked();
+  await expect(page.getByLabel('ขอบเขตคลัง')).toHaveValue('VIEW_ALL');
+
+  // System roles cannot be deleted (no button); the custom one can.
+  page.once('dialog', (d) => void d.accept());
+  await page.getByRole('button', { name: 'ลบบทบาท' }).click();
+  await expect(page.getByText('ลบบทบาทเรียบร้อย')).toBeVisible();
+  await expect(page.getByRole('button', { name: /หัวหน้าคลังทดสอบ/ })).toHaveCount(0);
+  await page.getByRole('button', { name: /^ผู้ดูแลระบบสูงสุด/ }).click();
+  await expect(page.getByRole('button', { name: 'ลบบทบาท' })).toHaveCount(0);
+
+  // Audit log: the three role changes, with the data before and after.
+  await goTo(page, 'บันทึกการใช้งาน (Audit Log)');
+  await expect(page.getByRole('heading', { name: 'บันทึกการใช้งาน (Audit Log)' })).toBeVisible();
+  await page.getByLabel('ข้อมูล', { exact: true }).selectOption('roles');
+  await expect(page).toHaveURL(/entityType=roles/);
+  await expect(page.getByRole('cell', { name: 'ROLE.CREATE' })).toBeVisible();
+  await expect(page.getByRole('cell', { name: 'ROLE.UPDATE' })).toBeVisible();
+  await expect(page.getByRole('cell', { name: 'ROLE.DELETE' })).toBeVisible();
+  await page.getByLabel('การกระทำ').selectOption('ROLE.UPDATE');
+  await expect(page.getByText('1 รายการ', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'รายละเอียด' }).first().click();
+  await expect(page.getByText('ก่อนเปลี่ยน')).toBeVisible();
+  await expect(page.getByText('หลังเปลี่ยน')).toBeVisible();
+  await expect(page.getByText(/"report\.read"/)).toBeVisible();
+
+  // A reversed date range is explained, not sent.
+  await page.getByLabel('ตั้งแต่วันที่').fill('2026-12-31');
+  await page.getByLabel('ถึงวันที่').fill('2026-01-01');
+  await expect(page.getByText('วันที่สิ้นสุดต้องไม่ก่อนวันที่เริ่มต้น')).toBeVisible();
+});
+
+test('system settings: invalid values are refused, a valid change is saved and audited', async ({ page }) => {
+  await login(page, 'admin@example.com');
+  await goTo(page, 'ตั้งค่าระบบ');
+  await expect(page.getByRole('heading', { name: 'ตั้งค่าระบบ' })).toBeVisible();
+
+  const row = page.getByTestId('setting-asset.warranty_alert_days');
+  const input = row.getByLabel('asset.warranty_alert_days');
+  await input.fill('abc');
+  await row.getByRole('button', { name: 'บันทึก' }).click();
+  await expect(row.getByRole('alert')).toBeVisible();
+
+  await input.fill('45');
+  await expect(row.getByRole('alert')).toHaveCount(0);
+  await row.getByRole('button', { name: 'บันทึก' }).click();
+  await expect(page.getByText('บันทึกเรียบร้อย')).toBeVisible();
+  await page.reload();
+  await expect(page.getByTestId('setting-asset.warranty_alert_days').getByLabel('asset.warranty_alert_days')).toHaveValue('45');
+
+  await page.goto('/audit-logs?action=SETTING.UPDATE');
+  await expect(page.getByRole('cell', { name: 'SETTING.UPDATE' })).toBeVisible();
+  await page.getByRole('button', { name: 'รายละเอียด' }).first().click();
+  await expect(page.getByText(/"key": "asset\.warranty_alert_days"/).first()).toBeVisible();
+  await expect(page.getByText(/"value": 45/)).toBeVisible();
+});
+
+test('repair-enabled products: only serialized IT / electronic equipment', async ({ page }) => {
+  await login(page, 'inventory.admin@example.com');
+  await page.goto('/products/new');
+  await page.getByLabel('รหัสสินค้า (SKU)').fill('INK-RPR-E2E');
+  await page.getByLabel('ชื่อสินค้า (อังกฤษ)').fill('E2E Toner');
+  await page.getByLabel('หมวดหมู่').selectOption({ label: 'วัสดุสิ้นเปลือง › หมึกพิมพ์' });
+  await page.getByLabel('หน่วยนับ').selectOption({ label: 'CART · ตลับ' });
+  await page.getByLabel('เปิดใช้งานแจ้งซ่อม (เฉพาะอุปกรณ์ IT / อิเล็กทรอนิกส์แบบ Serial)').check();
+  await page.getByRole('button', { name: 'สร้าง' }).click();
+  await expect(page.getByText('เปิดแจ้งซ่อมได้เฉพาะสินค้าแบบ Serial ในหมวดอุปกรณ์ IT หรือครุภัณฑ์อิเล็กทรอนิกส์')).toBeVisible();
+
+  await page.goto('/products/new');
+  await page.getByLabel('รหัสสินค้า (SKU)').fill('MON-RPR-E2E');
+  await page.getByLabel('ชื่อสินค้า (อังกฤษ)').fill('E2E Monitor');
+  await page.getByLabel('ชื่อสินค้า (ไทย)').fill('จอภาพแจ้งซ่อมทดสอบ');
+  await page.getByLabel('หมวดหมู่').selectOption({ label: 'อุปกรณ์ไอที › จอภาพ' });
+  await page.getByLabel('หน่วยนับ').selectOption({ label: 'UNIT · เครื่อง' });
+  await page.getByLabel('เป็นทรัพย์สิน (ออกรหัสทรัพย์สินเมื่อรับเข้า)').check();
+  await expect(page.getByLabel('วิธีติดตาม')).toHaveValue('SERIALIZED');
+  await page.getByLabel('เปิดใช้งานแจ้งซ่อม (เฉพาะอุปกรณ์ IT / อิเล็กทรอนิกส์แบบ Serial)').check();
+  await page.getByRole('button', { name: 'สร้าง' }).click();
+  await expect(page.getByText('เพิ่มสินค้าเรียบร้อย')).toBeVisible();
+  await expect(page.getByRole('heading', { name: /จอภาพแจ้งซ่อมทดสอบ/ })).toBeVisible();
+  await expect(page.getByText('แจ้งซ่อมได้', { exact: true })).toBeVisible();
+});
+
+test('an employee cannot open the audit log or the system settings', async ({ page }) => {
+  await login(page, 'somchai@example.com');
+  await page.goto('/audit-logs');
+  await expect(page.getByText('ไม่มีสิทธิ์เข้าถึง')).toBeVisible();
+  await page.goto('/settings');
+  await expect(page.getByText('ไม่มีสิทธิ์เข้าถึง')).toBeVisible();
+});

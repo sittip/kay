@@ -21,6 +21,8 @@ const GROUP_OF: Record<string, string> = {
   บทบาทและสิทธิ์: MENU.settings,
   ข้อมูลหลัก: MENU.settings,
   คลังและตำแหน่งจัดเก็บ: MENU.settings,
+  'บันทึกการใช้งาน (Audit Log)': MENU.settings,
+  ตั้งค่าระบบ: MENU.settings,
 };
 
 export const sidebar = (page: Page): Locator => page.getByRole('navigation', { name: 'Main' });

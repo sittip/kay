@@ -292,8 +292,8 @@ describe('HTTP: V3 reports & dashboard', () => {
 
     it('needs report.read and repair.read; the scope still applies', async () => {
       await get(`reports/repair-requests`, TECHNICIAN).then(status(403)); // technician: no report.read
-      const repairPerms = await one<{ permissions: unknown }>(`SELECT permissions FROM roles WHERE code = 'VIEWER'`);
-      await service.query(`UPDATE roles SET permissions = permissions - 'repair.read' WHERE code = 'VIEWER'`);
+      const revoke = `DELETE FROM role_permissions WHERE permission_code = 'repair.read' AND role_id = (SELECT id FROM roles WHERE code = 'VIEWER')`;
+      await service.query(revoke);
       try {
         const viewer = 'viewer@example.com';
         const catalogue = (await get('reports', viewer).then(status(200))).body;
@@ -303,7 +303,7 @@ describe('HTTP: V3 reports & dashboard', () => {
         expect((await get('dashboard/summary', viewer).then(status(200))).body.repairs).toBeNull();
         await get('dashboard/repairs', viewer).then(status(403));
       } finally {
-        await service.query(`UPDATE roles SET permissions = $1 WHERE code = 'VIEWER'`, [JSON.stringify(repairPerms.permissions)]);
+        await service.query(`INSERT INTO role_permissions(role_id, permission_code) SELECT id, 'repair.read' FROM roles WHERE code = 'VIEWER'`);
       }
       // staff.cnx cannot see the new warehouse
       await get(`reports/repair-requests?warehouseId=${wh}`, STAFF_CNX).then(status(403));

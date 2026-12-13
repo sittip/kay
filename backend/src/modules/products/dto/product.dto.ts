@@ -85,6 +85,8 @@ export class ProductDto {
   @ApiProperty({ type: SupplierRefDto, nullable: true }) defaultSupplier!: SupplierRefDto | null;
   @ApiProperty({ nullable: true, type: Number }) warrantyMonths!: number | null;
   @ApiProperty({ description: 'Each received unit becomes an asset (requires SERIALIZED)' }) isAsset!: boolean;
+  @ApiProperty({ description: 'Assets of this product can be reported for repair (SERIALIZED IT / electronic equipment only)' })
+  repairEnabled!: boolean;
   @ApiProperty() isActive!: boolean;
   @ApiProperty() hasImage!: boolean;
   @ApiProperty({ description: 'On hand in the warehouses the caller may view (decimal string)', example: '12' }) totalQuantity!: string;
@@ -299,6 +301,11 @@ export class CreateProductDto {
   @IsOptional()
   @IsBoolean()
   isAsset?: boolean;
+
+  @ApiPropertyOptional({ default: false, description: 'Allow repair requests (SERIALIZED IT / electronic equipment only)' })
+  @IsOptional()
+  @IsBoolean()
+  repairEnabled?: boolean;
 }
 
 export class UpdateProductDto extends PartialType(CreateProductDto) {}

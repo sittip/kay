@@ -17,7 +17,7 @@ export const API_VERSION = '2.0.0';
 
 export function buildOpenApiDocument(app: INestApplication): OpenAPIObject {
   const swaggerConfig = new DocumentBuilder()
-    .setTitle('IAMS API')
+    .setTitle('ASSET HUB API')
     .setDescription(
       'Enterprise Inventory & Asset Management System — REST API.\n\n' +
         'Authenticate with a Supabase access token: `Authorization: Bearer <token>`. ' +

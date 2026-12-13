@@ -295,7 +295,7 @@ export class ReportsService {
       const v = rows.find((r) => r.key === k)?.value;
       return typeof v === 'string' && v.trim() ? v.trim() : null;
     };
-    return (locale === 'th' ? (get('company.name_th') ?? get('company.name')) : (get('company.name') ?? get('company.name_th'))) ?? 'IAMS';
+    return (locale === 'th' ? (get('company.name_th') ?? get('company.name')) : (get('company.name') ?? get('company.name_th'))) ?? 'ASSET HUB';
   }
 
   /** "label: value" for every filter in effect; ids are shown as "CODE name". */

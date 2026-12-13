@@ -20,7 +20,7 @@ async function bootstrap(): Promise<void> {
   const port = config.get('PORT', { infer: true });
   await app.listen(port);
   Logger.log(
-    `IAMS API listening on :${port}${config.get('SWAGGER_ENABLED', { infer: true }) ? ' — docs at /api/docs' : ''}`,
+    `ASSET HUB API listening on :${port}${config.get('SWAGGER_ENABLED', { infer: true }) ? ' — docs at /api/docs' : ''}`,
     'Bootstrap',
   );
 }

@@ -151,15 +151,16 @@ describe('Seed data', () => {
 
   it('seeds role permissions from the shared permission catalogue', async () => {
     const { rows } = await service.query<{ code: string; n: number; has_user_manage: boolean }>(
-      `SELECT code, jsonb_array_length(permissions) AS n, permissions ? 'user.manage' AS has_user_manage
-         FROM roles ORDER BY code`,
+      `SELECT r.code, (SELECT count(*)::int FROM role_permissions rp WHERE rp.role_id = r.id) AS n,
+              EXISTS (SELECT 1 FROM role_permissions rp WHERE rp.role_id = r.id AND rp.permission_code = 'user.manage') AS has_user_manage
+         FROM roles r ORDER BY r.code`,
     );
     const byCode = Object.fromEntries(rows.map((r) => [r.code, r]));
     expect(byCode.SUPER_ADMIN.has_user_manage).toBe(true);
     expect(byCode.INVENTORY_ADMIN.has_user_manage).toBe(false);
     expect(byCode.EMPLOYEE.n).toBe(6);
     const { rows: readers } = await service.query<{ code: string }>(
-      `SELECT code FROM roles WHERE permissions ? 'user.read' ORDER BY code`,
+      `SELECT r.code FROM roles r JOIN role_permissions rp ON rp.role_id = r.id AND rp.permission_code = 'user.read' ORDER BY r.code`,
     );
     expect(readers.map((r) => r.code)).toEqual(['INVENTORY_ADMIN', 'SUPER_ADMIN']);
   });

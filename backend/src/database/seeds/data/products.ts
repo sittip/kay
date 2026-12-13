@@ -11,6 +11,8 @@ export interface ProductSeed {
   unitCode: string;
   trackingType: 'QUANTITY' | 'SERIALIZED';
   isAsset: boolean;
+  /** Default: serialized IT equipment is repair-enabled. */
+  repairEnabled?: boolean;
   brand?: string;
   model?: string;
   specifications?: Record<string, string>;

@@ -14,7 +14,6 @@
 import { Injectable } from '@nestjs/common';
 import { AuditService } from '../../common/audit/audit.service';
 import { accessibleWarehouseIds, AuthUser, canAccessWarehouse, hasAnyPermission, hasPermission } from '../../common/auth/auth-user';
-import { ROLE_WAREHOUSE_SCOPE } from '../../common/authz/permissions';
 import { Page, toPage } from '../../common/dto/pagination.dto';
 import { AppException } from '../../common/errors/app-exception';
 import { buildOrderBy, likePattern } from '../../common/pagination/sort';
@@ -148,6 +147,7 @@ interface LockedAsset {
   location_id: string | null;
   current_holder_id: string | null;
   current_department_id: string | null;
+  repair_enabled: boolean;
 }
 
 interface LockedRepair {
@@ -162,10 +162,9 @@ interface LockedRepair {
   started_at: Date | null;
 }
 
-/** Roles whose warehouse scope lets them see every warehouse. */
-const SEE_ALL_ROLES = Object.entries(ROLE_WAREHOUSE_SCOPE)
-  .filter(([, scope]) => scope !== 'ASSIGNED')
-  .map(([code]) => code);
+/** SQL: the role `r` holds the permission given as a literal or parameter. */
+const roleHas = (permission: string) =>
+  `EXISTS (SELECT 1 FROM role_permissions rp WHERE rp.role_id = r.id AND rp.permission_code = ${permission})`;
 
 @Injectable()
 export class RepairsService {
@@ -279,8 +278,8 @@ export class RepairsService {
     const params: unknown[] = [];
     let filter = '';
     if (warehouseId) {
-      params.push(SEE_ALL_ROLES, warehouseId);
-      filter += ` AND (r.code = ANY($1::text[]) OR EXISTS (SELECT 1 FROM user_warehouse_access x WHERE x.user_id = u.id AND x.warehouse_id = $${params.length} AND x.can_view))`;
+      params.push(warehouseId);
+      filter += ` AND (r.warehouse_scope <> 'ASSIGNED' OR EXISTS (SELECT 1 FROM user_warehouse_access x WHERE x.user_id = u.id AND x.warehouse_id = $${params.length} AND x.can_view))`;
     }
     if (search?.trim()) {
       params.push(likePattern(search));
@@ -290,7 +289,7 @@ export class RepairsService {
       `SELECT u.id, u.full_name, u.employee_code::text AS employee_code,
               (SELECT count(*)::int FROM repair_requests q WHERE q.assigned_technician_id = u.id AND q.status IN ${ACTIVE_SQL}) AS active
          FROM users u JOIN roles r ON r.id = u.role_id
-        WHERE u.is_active AND r.permissions ? 'repair.manage' ${filter}
+        WHERE u.is_active AND ${roleHas("'repair.manage'")} ${filter}
         ORDER BY u.full_name LIMIT 100`,
       params,
     );
@@ -312,6 +311,8 @@ export class RepairsService {
         hasAnyPermission(actor, ['asset.read', 'repair.read']) &&
         canAccessWarehouse(actor, asset.warehouse_id, 'view');
       if (!staff && asset.current_holder_id !== actor.id) throw notFound('Asset', dto.assetId);
+      // Business rules 13/14: only serialized electronic products switched on for repair (also enforced by the DB).
+      if (!asset.repair_enabled) throw new AppException('REPAIR_NOT_ENABLED', { details: { assetCode: asset.asset_code } });
       if (asset.status !== 'IN_STOCK' && asset.status !== 'ASSIGNED') {
         const { rows: open } = await client.query<{ repair_no: string }>(
           `SELECT repair_no FROM repair_requests WHERE asset_id = $1 AND status IN ${ACTIVE_SQL}`,
@@ -696,8 +697,10 @@ export class RepairsService {
 
   private async lockAsset(client: TxClient, id: string): Promise<LockedAsset> {
     const { rows } = await client.query<LockedAsset>(
-      `SELECT id, asset_code::text AS asset_code, status, condition, warehouse_id, location_id, current_holder_id, current_department_id
-         FROM assets WHERE id = $1 FOR UPDATE`,
+      `SELECT a.id, a.asset_code::text AS asset_code, a.status, a.condition, a.warehouse_id, a.location_id, a.current_holder_id,
+              a.current_department_id, p.repair_enabled
+         FROM assets a JOIN products p ON p.id = a.product_id
+        WHERE a.id = $1 FOR UPDATE OF a`,
       [id],
     );
     if (!rows[0]) throw notFound('Asset', id);
@@ -721,10 +724,10 @@ export class RepairsService {
   private async assertTechnician(client: Queryable, userId: string, warehouseId: string | null): Promise<string> {
     const { rows } = await client.query<{ id: string }>(
       `SELECT u.id FROM users u JOIN roles r ON r.id = u.role_id
-        WHERE u.id = $1 AND u.is_active AND r.permissions ? 'repair.manage'
-          AND ($2::uuid IS NULL OR r.code = ANY($3) OR EXISTS (
+        WHERE u.id = $1 AND u.is_active AND ${roleHas("'repair.manage'")}
+          AND ($2::uuid IS NULL OR r.warehouse_scope <> 'ASSIGNED' OR EXISTS (
                 SELECT 1 FROM user_warehouse_access x WHERE x.user_id = u.id AND x.warehouse_id = $2 AND x.can_view))`,
-      [userId, warehouseId, SEE_ALL_ROLES],
+      [userId, warehouseId],
     );
     if (!rows[0]) {
       throw new AppException('VALIDATION_ERROR', { details: [{ field: 'technicianId', messages: ['technicianId must be an active user who can repair in this warehouse'] }] });
@@ -736,10 +739,10 @@ export class RepairsService {
   private async recipients(client: Queryable, permissions: string[], warehouseId: string | null): Promise<string[]> {
     const { rows } = await client.query<{ id: string }>(
       `SELECT u.id FROM users u JOIN roles r ON r.id = u.role_id
-        WHERE u.is_active AND r.permissions ?| $1::text[]
-          AND (r.code = ANY($2) OR EXISTS (
-                SELECT 1 FROM user_warehouse_access x WHERE x.user_id = u.id AND x.warehouse_id = $3 AND x.can_view))`,
-      [permissions, SEE_ALL_ROLES, warehouseId],
+        WHERE u.is_active AND ${roleHas('ANY($1::text[])')}
+          AND (r.warehouse_scope <> 'ASSIGNED' OR EXISTS (
+                SELECT 1 FROM user_warehouse_access x WHERE x.user_id = u.id AND x.warehouse_id = $2 AND x.can_view))`,
+      [permissions, warehouseId],
     );
     return rows.map((r) => r.id);
   }

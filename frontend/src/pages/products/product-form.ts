@@ -9,6 +9,8 @@ export const SKU_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._\-/]*$/;
 export const BARCODE_PATTERN = /^[\x21-\x7E]+$/;
 export const SPEC_MAX_KEYS = 50;
 export const TRACKING_TYPES = ['QUANTITY', 'SERIALIZED'] as const;
+/** Business rules 13/14 (API product-rules.ts): only serialized IT / electronic equipment can be repaired. */
+export const REPAIRABLE_ITEM_TYPES: readonly string[] = ['IT_EQUIPMENT', 'ELECTRONIC_EQUIPMENT'];
 
 type Product = Schemas['ProductDetailDto'];
 
@@ -16,7 +18,11 @@ export interface UnitInfo {
   allowDecimal: boolean;
 }
 
-export function productFormSchema(t: I18n['t'], unitOf: (id: string) => UnitInfo | undefined) {
+export function productFormSchema(
+  t: I18n['t'],
+  unitOf: (id: string) => UnitInfo | undefined,
+  itemTypeOf: (categoryId: string) => string | undefined = () => undefined,
+) {
   const decimal = (required: boolean) =>
     z
       .string()
@@ -54,10 +60,17 @@ export function productFormSchema(t: I18n['t'], unitOf: (id: string) => UnitInfo
         .trim()
         .refine((v) => v === '' || (/^\d+$/.test(v) && Number(v) <= 600), t('validation.integer')),
       isAsset: z.boolean(),
+      repairEnabled: z.boolean(),
     })
     .superRefine((v, ctx) => {
       if (v.isAsset && v.trackingType !== 'SERIALIZED') {
         ctx.addIssue({ code: 'custom', path: ['isAsset'], message: t('validation.assetSerialized') });
+      }
+      if (v.repairEnabled) {
+        const itemType = itemTypeOf(v.categoryId);
+        if (v.trackingType !== 'SERIALIZED' || (itemType !== undefined && !REPAIRABLE_ITEM_TYPES.includes(itemType))) {
+          ctx.addIssue({ code: 'custom', path: ['repairEnabled'], message: t('validation.repairEnabled') });
+        }
       }
       const unit = unitOf(v.unitId);
       if (unit && v.trackingType === 'SERIALIZED' && unit.allowDecimal) {
@@ -105,6 +118,7 @@ export const PRODUCT_FORM_FIELDS = [
   'defaultSupplierId',
   'warrantyMonths',
   'isAsset',
+  'repairEnabled',
 ] as const;
 
 export const emptyProductForm: ProductFormValues = {
@@ -125,6 +139,7 @@ export const emptyProductForm: ProductFormValues = {
   defaultSupplierId: '',
   warrantyMonths: '',
   isAsset: false,
+  repairEnabled: false,
 };
 
 export function productToForm(p: Product): ProductFormValues {
@@ -146,6 +161,7 @@ export function productToForm(p: Product): ProductFormValues {
     defaultSupplierId: p.defaultSupplier?.id ?? '',
     warrantyMonths: p.warrantyMonths === null ? '' : String(p.warrantyMonths),
     isAsset: p.isAsset,
+    repairEnabled: p.repairEnabled,
   };
 }
 
@@ -174,6 +190,7 @@ export function formToProductBody(v: ProductFormValues): Schemas['CreateProductD
     defaultSupplierId: orNull(v.defaultSupplierId),
     warrantyMonths: v.warrantyMonths.trim() === '' ? null : Number(v.warrantyMonths),
     isAsset: v.isAsset,
+    repairEnabled: v.repairEnabled,
   };
 }
 

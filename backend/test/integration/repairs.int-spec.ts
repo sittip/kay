@@ -410,8 +410,11 @@ describe('HTTP: repair management', () => {
       await issue(a, cnxStaff);
       const created = await report(a, STAFF_CNX).then(status(201));
       await detail(created.body.id, STAFF_CNX).then(status(200));
-      const before = await one<{ permissions: unknown }>(`SELECT permissions FROM roles WHERE code = 'WAREHOUSE_STAFF'`);
-      await service.query(`UPDATE roles SET permissions = permissions || '["repair.manage", "repair.assign"]'::jsonb WHERE code = 'WAREHOUSE_STAFF'`);
+      const extra = ['repair.manage', 'repair.assign'];
+      await service.query(
+        `INSERT INTO role_permissions(role_id, permission_code) SELECT (SELECT id FROM roles WHERE code = 'WAREHOUSE_STAFF'), unnest($1::text[])`,
+        [extra],
+      );
       try {
         const view = await detail(created.body.id, STAFF_CNX).then(status(200));
         expect(view.body.actions).toMatchObject({ receive: false, start: false, assign: false, log: false, cancel: true });
@@ -424,7 +427,10 @@ describe('HTTP: repair management', () => {
         const log = await act(created.body.id, 'logs', STAFF_CNX, { findings: 'ลองดูเอง' }).then(status(403));
         expect(log.body.code).toBe('WAREHOUSE_ACCESS_DENIED');
       } finally {
-        await service.query(`UPDATE roles SET permissions = $1 WHERE code = 'WAREHOUSE_STAFF'`, [JSON.stringify(before.permissions)]);
+        await service.query(
+          `DELETE FROM role_permissions WHERE role_id = (SELECT id FROM roles WHERE code = 'WAREHOUSE_STAFF') AND permission_code = ANY($1::text[])`,
+          [extra],
+        );
       }
       const after = await detail(created.body.id).then(status(200));
       expect(after.body.status).toBe('REPAIR_REQUESTED');

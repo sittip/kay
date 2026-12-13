@@ -10,6 +10,7 @@ import {
   CornerDownLeft,
   Database,
   FileText,
+  History,
   LayoutDashboard,
   Laptop,
   Package,
@@ -113,6 +114,8 @@ export const NAV: NavSection[] = [
       // Every role may read master data (forms need it), but the page is for back-office staff.
       { to: '/master-data', label: 'nav.masterData', icon: Database, permissions: ['master.manage', 'warehouse.read'] },
       { to: '/warehouses', label: 'nav.warehouses', icon: Warehouse, permissions: ['warehouse.read'] },
+      { to: '/audit-logs', label: 'nav.auditLogs', icon: History, permissions: ['audit.read'] },
+      { to: '/settings', label: 'nav.settings', icon: Settings, permissions: ['settings.manage'] },
     ],
   },
 ];

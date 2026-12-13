@@ -223,6 +223,24 @@ export const ERROR_DEFINITIONS = {
     en: 'Super Admin permissions cannot be changed',
   },
   SYSTEM_ROLE_NAME_LOCKED: { status: 409, th: 'ชื่อของบทบาทระบบแก้ไขไม่ได้', en: 'System role names cannot be changed' },
+  SYSTEM_ROLE_LOCKED: {
+    status: 409,
+    th: 'บทบาทระบบลบหรือเปลี่ยนขอบเขตคลังไม่ได้',
+    en: 'System roles cannot be deleted and their warehouse scope cannot be changed',
+  },
+  REPAIR_NOT_ENABLED: {
+    status: 422,
+    th: 'อุปกรณ์นี้ไม่ได้เปิดใช้งานการแจ้งซ่อม (ต้องเป็นอุปกรณ์อิเล็กทรอนิกส์ที่เปิด Repair)',
+    en: 'This asset is not enabled for repair (only repair-enabled electronic equipment can be repaired)',
+  },
+  REPAIR_ENABLED_NOT_ALLOWED: {
+    status: 422,
+    th: 'เปิดการแจ้งซ่อมได้เฉพาะสินค้าแบบ Serial ประเภทอุปกรณ์ IT หรืออุปกรณ์อิเล็กทรอนิกส์',
+    en: 'Repair can only be enabled for serialized IT or electronic equipment',
+  },
+  SETTING_READ_ONLY: { status: 422, th: 'ค่าตั้งนี้แก้ไขผ่านหน้าจอไม่ได้', en: 'This setting cannot be changed through the API' },
+  ROLE_CODE_TAKEN: { status: 409, th: 'รหัสบทบาทนี้มีอยู่แล้ว', en: 'A role with this code already exists' },
+  ROLE_IN_USE: { status: 409, th: 'ยังมีผู้ใช้งานที่ใช้บทบาทนี้ จึงลบไม่ได้', en: 'The role is still assigned to users and cannot be deleted' },
   EMAIL_LINKED: {
     status: 409,
     th: 'บัญชีนี้ผูกกับระบบล็อกอินแล้ว จึงเปลี่ยนอีเมลไม่ได้',

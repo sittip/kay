@@ -31,14 +31,37 @@ describe('Bootstrap', () => {
   });
 
   it('keeps customised role permissions but always restores the full Super Admin set', async () => {
-    await service.query(`UPDATE roles SET permissions = '["inventory.read"]' WHERE code IN ('VIEWER', 'SUPER_ADMIN')`);
+    const grantOnly = (codes: string[]) =>
+      service.query(
+        `DELETE FROM role_permissions WHERE role_id IN (SELECT id FROM roles WHERE code = ANY($1::text[])) AND permission_code <> 'inventory.read'`,
+        [codes],
+      );
+    await grantOnly(['VIEWER', 'SUPER_ADMIN']);
     await bootstrap();
     const { rows } = await service.query<{ code: string; permissions: string[] }>(
-      `SELECT code, permissions FROM roles WHERE code IN ('VIEWER', 'SUPER_ADMIN') ORDER BY code`,
+      `SELECT r.code, ARRAY(SELECT permission_code FROM role_permissions rp WHERE rp.role_id = r.id ORDER BY 1) AS permissions
+         FROM roles r WHERE r.code IN ('VIEWER', 'SUPER_ADMIN') ORDER BY r.code`,
     );
-    expect(rows[0].permissions).toEqual([...PERMISSIONS]);
+    expect(rows[0].permissions).toEqual([...PERMISSIONS].sort());
     expect(rows[1].permissions).toEqual(['inventory.read']);
-    await service.query(`UPDATE roles SET permissions = $1::jsonb WHERE code = 'VIEWER'`, [JSON.stringify(ROLE_PERMISSIONS.VIEWER)]);
+    await service.query(
+      `INSERT INTO role_permissions(role_id, permission_code) SELECT (SELECT id FROM roles WHERE code = 'VIEWER'), unnest($1::text[]) ON CONFLICT DO NOTHING`,
+      [[...ROLE_PERMISSIONS.VIEWER]],
+    );
+  });
+
+  it('upserts the permission catalogue and gives each system role its warehouse scope', async () => {
+    const { rows: catalogue } = await service.query<{ code: string }>(`SELECT code FROM permissions ORDER BY code`);
+    expect(catalogue.map((r) => r.code)).toEqual([...PERMISSIONS].sort());
+    const { rows: scopes } = await service.query<{ code: string; warehouse_scope: string }>(`SELECT code, warehouse_scope FROM roles ORDER BY code`);
+    expect(Object.fromEntries(scopes.map((r) => [r.code, r.warehouse_scope]))).toEqual({
+      ASSET_OFFICER: 'VIEW_ALL', EMPLOYEE: 'ASSIGNED', INVENTORY_ADMIN: 'ALL', SUPER_ADMIN: 'ALL',
+      TECHNICIAN: 'VIEW_ALL', VIEWER: 'VIEW_ALL', WAREHOUSE_STAFF: 'ASSIGNED',
+    });
+    // Unknown permission codes are refused by the database (foreign key), not only by the API.
+    await expect(
+      service.query(`INSERT INTO role_permissions(role_id, permission_code) SELECT id, 'stock.teleport' FROM roles WHERE code = 'VIEWER'`),
+    ).rejects.toMatchObject({ code: '23503' });
   });
 
   it('creates the first Super Admin (normalised e-mail), then does nothing while one is active', async () => {

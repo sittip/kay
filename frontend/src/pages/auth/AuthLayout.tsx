@@ -43,7 +43,7 @@ export function AuthLayout({ title, subtitle, children }: { title: string; subti
           </ul>
         </div>
 
-        <p className="hidden text-xs text-navy-300/80 lg:block">© IAMS</p>
+        <p className="hidden text-xs text-navy-300/80 lg:block">© ASSET HUB</p>
       </div>
 
       <div className="flex flex-1 items-center justify-center rounded-t-3xl bg-background px-6 py-10 lg:rounded-none lg:px-12">

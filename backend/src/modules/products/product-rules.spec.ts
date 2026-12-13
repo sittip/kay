@@ -8,6 +8,8 @@ import { sanitizeFileName, sniffImageMime } from './products.service';
 const base: ProductRuleState = {
   trackingType: 'QUANTITY',
   isAsset: false,
+  itemType: 'CONSUMABLE',
+  repairEnabled: false,
   unitAllowDecimal: false,
   minStock: '0',
   maxStock: null,
@@ -25,6 +27,15 @@ describe('product rules', () => {
     expect(fields({ isAsset: true })).toEqual(['isAsset']);
     expect(fields({ isAsset: true, trackingType: 'SERIALIZED' })).toEqual([]);
     expect(fields({ trackingType: 'SERIALIZED', unitAllowDecimal: true })).toEqual(['unitId']);
+  });
+
+  it('enables repair only for serialized IT / electronic equipment (business rules 13/14)', () => {
+    const serial = { trackingType: 'SERIALIZED' as const, repairEnabled: true };
+    expect(fields({ ...serial, itemType: 'IT_EQUIPMENT' })).toEqual([]);
+    expect(fields({ ...serial, itemType: 'ELECTRONIC_EQUIPMENT' })).toEqual([]);
+    expect(fields({ ...serial, itemType: 'TOOL_EQUIPMENT' })).toEqual(['repairEnabled']);
+    expect(fields({ ...serial, itemType: 'GENERAL_ASSET' })).toEqual(['repairEnabled']);
+    expect(fields({ repairEnabled: true, itemType: 'IT_EQUIPMENT' })).toEqual(['repairEnabled']); // QUANTITY
   });
 
   it('allows fractions only for decimal units and keeps max >= min (exact decimal compare)', () => {

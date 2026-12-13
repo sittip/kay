@@ -44,7 +44,7 @@ describe('HTTP: health & API docs', () => {
 
   it('serves the OpenAPI document with bearer auth and the health route', async () => {
     const res = await request(app.getHttpServer()).get('/api/docs-json').expect(200);
-    expect(res.body.info.title).toBe('IAMS API');
+    expect(res.body.info.title).toBe('ASSET HUB API');
     expect(res.body.paths).toHaveProperty('/api/v1/health');
     expect(res.body.components.securitySchemes).toHaveProperty('bearer');
   });

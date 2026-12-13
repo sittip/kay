@@ -58,7 +58,7 @@ export const ASSET_FROM = `
 
 export const ASSET_COLUMNS = `
   a.id, a.asset_code::text AS asset_code, a.qr_code, a.serial_number::text AS serial_number, a.barcode::text AS barcode,
-  a.status, a.condition, a.product_id, p.sku::text AS sku, p.name AS product_name, p.name_th AS product_name_th, p.item_type,
+  a.status, a.condition, a.product_id, p.sku::text AS sku, p.name AS product_name, p.name_th AS product_name_th, p.item_type, p.repair_enabled,
   c.name AS category_name, a.warehouse_id, w.code::text AS warehouse_code, w.name AS warehouse_name,
   a.location_id, l.full_code::text AS location_code, a.current_holder_id, h.full_name AS holder_name,
   h.employee_code::text AS holder_employee_code, a.current_department_id, d.name AS department_name,
@@ -81,6 +81,7 @@ export interface AssetRow {
   product_name: string;
   product_name_th: string | null;
   item_type: AssetDto['itemType'];
+  repair_enabled: boolean;
   category_name: string | null;
   warehouse_id: string | null;
   warehouse_code: string | null;
@@ -376,7 +377,7 @@ export class AssetsService {
     return rows[0];
   }
 
-  actions(user: AuthUser, row: Pick<AssetRow, 'status' | 'warehouse_id' | 'current_holder_id'>): AssetActionsDto {
+  actions(user: AuthUser, row: Pick<AssetRow, 'status' | 'warehouse_id' | 'current_holder_id' | 'repair_enabled'>): AssetActionsDto {
     const operate = row.warehouse_id !== null && canAccessWarehouse(user, row.warehouse_id, 'operate');
     const adjust = row.warehouse_id !== null && canAccessWarehouse(user, row.warehouse_id, 'adjust');
     // Reporting a repair moves no stock: staff who can see the warehouse, or the holder of the asset.
@@ -387,7 +388,7 @@ export class AssetsService {
     const reporter = hasPermission(user, 'repair.request') && (view || row.current_holder_id === user.id);
     return {
       edit: manage && row.status !== 'DISPOSED',
-      repair: reporter && byStatus.repair,
+      repair: reporter && byStatus.repair && row.repair_enabled,
       retire: dispose && byStatus.retire,
       dispose: dispose && byStatus.dispose,
     };

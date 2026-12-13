@@ -207,7 +207,7 @@ export function renderPdf(input: RenderInput): Promise<Buffer> {
     layout: input.landscape ? 'landscape' : 'portrait',
     margins: { top: MARGIN, bottom: MARGIN + 14, left: MARGIN, right: MARGIN },
     bufferPages: true,
-    info: { Title: input.title, Author: input.company, Creator: 'IAMS' },
+    info: { Title: input.title, Author: input.company, Creator: 'ASSET HUB' },
   });
   doc.registerFont('body', join(fonts, 'Sarabun_400Regular.ttf'));
   doc.registerFont('bold', join(fonts, 'Sarabun_700Bold.ttf'));
