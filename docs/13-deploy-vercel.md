@@ -54,6 +54,8 @@ Environment Variables (Production; Preview ใส่ได้ถ้าต้อ�
 Deploy แล้วตรวจ `https://<iams-api>/api/v1/health` → `{"status":"ok","database":"up"}`
 Build log ต้องมี `[vercel-build] migrations applied: N` และ `Bootstrap admin: ...`
 
+ตรวจหลัง deploy: `API_URL=https://<iams-api> WEB_ORIGIN=https://<iams-web> node ops/deploy/smoke.mjs` (เพิ่ม `ACCESS_TOKEN` ของ session ผู้ใช้เพื่อตรวจส่วนที่ต้อง login) — ผลซ้อม deploy ดู `docs/asset-hub/08-deployment.md`
+
 ## 3. สร้างโปรเจกต์ `iams-web`
 
 Import repo เดิมอีกครั้ง → **Root Directory = `frontend`** (Framework: Vite)

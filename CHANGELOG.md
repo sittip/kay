@@ -40,6 +40,9 @@
   - `permission-matrix.int-spec.ts`: ทุก route (154) × 7 role ยิงจริง เทียบกับ `role_permissions` ใน DB, ไม่มี 5xx; `permission-matrix-doc.spec.ts`: ตารางในเอกสาร = `ROLE_PERMISSIONS` ใน code
   - k6 scenario `office` (`SCENARIO=office`, `OFFICE_USERS`, `OFFICE_DURATION`): ผู้ใช้จริง 20–50 คนบน IP เดียว ทั้งบันทึกรับ/เบิกและเปิด dashboard/รายงาน; browse ครอบคลุม endpoint Lot และรายงานใหม่
   - `.gitleaksignore` (false positive ที่ตรวจแล้ว) + ขั้น gitleaks ใน CI job `ops`
+- **ASSET HUB Phase 8: ซ้อม deploy** ([docs/asset-hub/08-deployment.md](docs/asset-hub/08-deployment.md)) — ยังไม่ได้ deploy ขึ้น cloud
+  - `ops/deploy/smoke.mjs`: smoke test หลัง deploy (public + ผู้ใช้ที่ login ด้วย `ACCESS_TOKEN` ของ session จริง ไม่ต้องใช้ JWT secret)
+  - ซ้อม `vercel-build` แบบ production: ติดตั้งใหม่ (28 migration + bootstrap) และอัปเกรดฐาน 2.0.0 ที่มีข้อมูล (`0022`–`0028`) ผ่าน, integrity 0
 
 ### Changed
 - **Rate limit 2 ชั้น**: `THROTTLE_LIMIT` นับต่อผู้ใช้ (`sub` ใน token; ไม่มี token = IP) แทนต่อ IP และเพิ่ม `THROTTLE_IP_LIMIT` (ค่าเริ่มต้น 3000) เป็นเพดานต่อ IP — เดิมผู้ใช้ 50 คนหลัง NAT เดียวกันได้ 429 ~17%; เกินเพดาน IP ได้ header `Retry-After-ip`

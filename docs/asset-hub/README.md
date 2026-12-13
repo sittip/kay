@@ -12,6 +12,7 @@
 | [05-api-and-workflows.md](05-api-and-workflows.md) | โครงสร้าง API (118 paths) และ Workflow หลัก |
 | [06-roadmap.md](06-roadmap.md) | แผน Phase 3–8, Lot ที่ทำแล้ว (กฎการเลือก Lot, backfill), การปรับ status ให้ตรง spec |
 | [07-qa-security.md](07-qa-security.md) | Phase 7: ผล test ทุกชั้น, permission matrix route × role, load test k6 (ก่อน/หลังแก้ rate limit), security scan, ข้อจำกัด |
+| [08-deployment.md](08-deployment.md) | Phase 8: ผลซ้อม deploy (ติดตั้งใหม่ / อัปเกรดจาก 2.0.0), ลำดับ go-live, สิ่งที่ต้องได้จากเจ้าของระบบ |
 | [lot-design-dryrun.sql](lot-design-dryrun.sql) | สคริปต์ทดลองช่วงออกแบบ (Phase 1; ของจริงคือ `backend/migrations/0025_lots.sql`) |
 
 เอกสารเดิมของ IAMS (`docs/01` … `docs/13`) ยังเป็นรายละเอียดอ้างอิงของ module ที่มีอยู่แล้ว

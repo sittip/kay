@@ -11,7 +11,7 @@
 | 5 Repair | Request, Technician, Workflow, History, **Spare Parts** | ✅ อะไหล่ตัดสต็อกจริงตาม Lot + สถานะตาม spec (ข้อ 3) |
 | 6 Dashboard & Reports | KPI, Analytics, Reports, Excel/CSV/PDF | ✅ CSV, พิมพ์, filter Lot, รายงานใหม่ 5 รายการ (รวม 32), analytics ที่ขาด ดูข้อ 5 |
 | 7 QA & Security | Unit, Integration, API, E2E, Permission, Stock, Security, Performance | ✅ permission matrix ทุก route × role, k6 `office` 20/50 ผู้ใช้ (พบ+แก้ 429 หลัง NAT), npm audit + gitleaks ดู [07-qa-security.md](07-qa-security.md) (หมายเหตุ: k6 `race` มีมาตั้งแต่ก่อน ASSET HUB — ข้อความเดิมว่า "ยังไม่มี load test" ไม่ถูกต้อง) |
-| 8 Production Deployment | Cloud, Env, Deploy DB/Backend/Frontend | ❌ ยังไม่ deploy (มีคู่มือเดิม `docs/13-deploy-vercel.md` แต่ยังไม่ได้ทำ/ทดสอบในรอบนี้) |
+| 8 Production Deployment | Cloud, Env, Deploy DB/Backend/Frontend | 🟡 ซ้อม deploy ครบ (ติดตั้งใหม่ + อัปเกรดจาก 2.0.0 ผ่าน `vercel-build` และ serverless handler จริง, smoke, CSP) ดู [08-deployment.md](08-deployment.md); **ยังไม่ได้ deploy ขึ้น cloud** รอ Supabase project + อนุมัติสร้างโปรเจกต์ Vercel |
 
 ## 2. Lot (Phase 3): ทำแล้ว
 
