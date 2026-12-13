@@ -151,7 +151,7 @@ docker compose -f docker-compose.prod.yml --env-file .env.production logs api --
 | เว็บเปิดไม่ได้ | `docker compose ps`, `curl :8080/healthz` | `up -d web`; ตรวจ TLS proxy |
 | API 503 / health = down | DB เข้าถึงได้ไหม (`psql "$DATABASE_URL" -c 'select 1'`), connection limit | รอ DB / เพิ่ม `max_connections` หรือใช้ pooler; ลด `DATABASE_POOL_MAX` |
 | ล็อกอินไม่ได้ทุกคน (401) | Supabase status, `SUPABASE_URL`, JWT secret/JWKS เปลี่ยนไหม | อัปเดต `.env.production` → `up -d api` |
-| 429 หลายคน | ทุกคนออกมาจาก IP เดียว (NAT) / proxy ไม่ส่ง X-Forwarded-For | ตั้ง proxy ให้ส่ง XFF; ปรับ `THROTTLE_LIMIT` |
+| 429 หลายคน | header `Retry-After-ip` = เกิน `THROTTLE_IP_LIMIT` (ทั้งออฟฟิศออก IP เดียว / proxy ไม่ส่ง X-Forwarded-For); `Retry-After` = ผู้ใช้คนนั้นเกิน `THROTTLE_LIMIT` | ตั้ง proxy ให้ส่ง XFF (`TRUST_PROXY`); ปรับ `THROTTLE_IP_LIMIT` (ต่อ IP) หรือ `THROTTLE_LIMIT` (ต่อผู้ใช้) |
 | Integrity ≠ 0 | `run-verify.js` แสดงประเภท; `SELECT * FROM v_stock_reconciliation` | **หยุดรับ/เบิกชั่วคราว**, เก็บหลักฐาน, เปิด incident กับทีมพัฒนา — ห้ามแก้ตาราง balance ด้วยมือ (ใช้เอกสารปรับปรุงยอดเท่านั้น) |
 | งานรายงานค้าง QUEUED | log `ReportJobs` | restart api (งานที่ RUNNING > 30 นาทีถูก mark FAILED อัตโนมัติ) |
 | Deploy ล้ม | output ของ `deploy.sh` (rollback อัตโนมัติแล้ว) | แก้แล้วออก version ใหม่; ถ้า migration ใหม่ทำงานไปครึ่งเดียว — migration ทำใน transaction จึงไม่ค้างครึ่ง |
@@ -169,14 +169,17 @@ docker compose -f docker-compose.prod.yml --env-file .env.production logs api --
 ## 8. ขยายระบบ
 
 - เพิ่ม instance ของ `api` ได้ (stateless): worker รายงานใช้ `FOR UPDATE SKIP LOCKED` จึงไม่ทำงานซ้ำ
-- rate limit เก็บในหน่วยความจำของแต่ละ instance → limit จริง = `THROTTLE_LIMIT × จำนวน instance`
+- rate limit เก็บในหน่วยความจำของแต่ละ instance → limit จริง = `THROTTLE_LIMIT` / `THROTTLE_IP_LIMIT` × จำนวน instance
 - Pool ต่อ instance = `DATABASE_POOL_MAX` (ค่าเริ่มต้น 10) — รวมทุก instance ต้องไม่เกิน connection limit ของ DB/pooler
 
 ## 9. Load test
 
 ```sh
-# staging เท่านั้น (สร้างเอกสารเบิกจริง) ต้องมี seed demo และ THROTTLE_LIMIT สูงพอสำหรับ IP เดียว
+# staging เท่านั้น (สร้างเอกสารเบิกจริง) ต้องมี seed demo และ THROTTLE_LIMIT / THROTTLE_IP_LIMIT สูงพอสำหรับ IP เดียว
 BASE_URL=https://staging.example.com JWT_SECRET=<staging SUPABASE_JWT_SECRET> ops/loadtest/run.sh
+
+# ASSET HUB Phase 7: ผู้ใช้ 50 คน (บัญชีของตัวเอง สร้างใน setup) ทำงานตามจังหวะคน ผ่าน rate limit ค่าเริ่มต้นของ production
+SCENARIO=office OFFICE_USERS=50 OFFICE_DURATION=1m BASE_URL=... JWT_SECRET=... ops/loadtest/run.sh
 ```
 
 สถานการณ์: ผู้ใช้ 50 คนเปิด dashboard/รายการ/รายงาน พร้อมกับผู้ใช้ 50 คนแย่งเบิกสินค้าจาก slot เดียว
@@ -209,3 +212,9 @@ BASE_URL=https://staging.example.com JWT_SECRET=<staging SUPABASE_JWT_SECRET> op
 
 load test ครั้งแรกพบ bug จริง: รายการเอกสารสต็อกตอบ 500 สำหรับผู้ที่เห็นทุกคลัง (admin/viewer) เมื่อไม่ใส่ตัวกรอง
 — แก้แล้วพร้อม regression test (`stock.int-spec.ts`)
+
+ผล ASSET HUB Phase 7 (`SCENARIO=office`, API 1 instance บนเครื่อง dev + PostgreSQL 16 ในเครื่องเดียวกัน, `NODE_ENV=staging`,
+rate limit ค่าเริ่มต้น, ทุกคำขอจาก IP เดียว): ดูตัวเลขใน `docs/asset-hub/07-qa-security.md`
+
+- ก่อนแก้ (rate limit ต่อ IP อย่างเดียว 300/นาที/route): 50 คน → **17% ถูก 429** (dashboard, รายการ, รายงาน) — ทั้งออฟฟิศใช้โควตาเดียวกัน
+- หลังแก้ (`THROTTLE_LIMIT` ต่อผู้ใช้ + `THROTTLE_IP_LIMIT` ต่อ IP): 20 และ 50 คน error 0%

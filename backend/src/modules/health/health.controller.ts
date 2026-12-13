@@ -18,7 +18,7 @@ export class HealthResponseDto {
 
 @ApiTags('Health')
 @Public()
-@SkipThrottle()
+@SkipThrottle({ default: true, ip: true })
 @Controller('health')
 export class HealthController {
   constructor(private readonly db: DatabaseService) {}

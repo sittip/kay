@@ -36,7 +36,13 @@
   - Dashboard: `lotsInStock` ใน summary, `GET /dashboard/lot-balances`, `GET /dashboard/asset-breakdown?by=CATEGORY|DEPARTMENT`, `byCategory` (อัตราเสีย = ครุภัณฑ์ที่แจ้งซ่อม ÷ ครุภัณฑ์ในหมวด) และ `topParts` (อะไหล่ที่ใช้มากที่สุด) ใน `/dashboard/repairs`
   - หน้าจอ: ปุ่ม CSV และ "พิมพ์" (มุมมองสำหรับพิมพ์ทุกแถวสูงสุด 1,000 แถว พร้อมชื่อรายงาน ตัวกรอง แถวรวม) ในหน้ารายงาน, ตัวกรอง Lot (ค้นหา + เลือก), กลุ่ม "ระบบ"; การ์ด dashboard: ยอดคงเหลือตาม Lot, ทรัพย์สินตามหมวดหมู่/แผนก, งานซ่อมตามประเภทอุปกรณ์ + อัตราเสีย, อะไหล่ที่ใช้มากที่สุด; KPI "Lot ที่มีของ" และ "ประกันใกล้หมด"
   - Test: `reports-asset-hub.int-spec.ts` (9 tests), unit test CSV, E2E Phase 6 ใน `reports.spec.ts`
+- **ASSET HUB Phase 7: QA & Security** ([docs/asset-hub/07-qa-security.md](docs/asset-hub/07-qa-security.md))
+  - `permission-matrix.int-spec.ts`: ทุก route (154) × 7 role ยิงจริง เทียบกับ `role_permissions` ใน DB, ไม่มี 5xx; `permission-matrix-doc.spec.ts`: ตารางในเอกสาร = `ROLE_PERMISSIONS` ใน code
+  - k6 scenario `office` (`SCENARIO=office`, `OFFICE_USERS`, `OFFICE_DURATION`): ผู้ใช้จริง 20–50 คนบน IP เดียว ทั้งบันทึกรับ/เบิกและเปิด dashboard/รายงาน; browse ครอบคลุม endpoint Lot และรายงานใหม่
+  - `.gitleaksignore` (false positive ที่ตรวจแล้ว) + ขั้น gitleaks ใน CI job `ops`
+
 ### Changed
+- **Rate limit 2 ชั้น**: `THROTTLE_LIMIT` นับต่อผู้ใช้ (`sub` ใน token; ไม่มี token = IP) แทนต่อ IP และเพิ่ม `THROTTLE_IP_LIMIT` (ค่าเริ่มต้น 3000) เป็นเพดานต่อ IP — เดิมผู้ใช้ 50 คนหลัง NAT เดียวกันได้ 429 ~17%; เกินเพดาน IP ได้ header `Retry-After-ip`
 - **Breaking (API)**: complete ด้วย outcome `NOT_REPAIRED` ได้สถานะ `UNREPAIRABLE` (เดิม `COMPLETED`); `POST /repairs/{id}/logs` ไม่รับ `parts` (400) — เบิกอะไหล่ผ่าน `/repairs/{id}/parts`
 - รับคืนครุภัณฑ์สภาพชำรุด/เสีย ได้สถานะ `DAMAGED` (เดิม `IN_STOCK`); แก้สภาพของครุภัณฑ์บนชั้นวางเปลี่ยนสถานะ IN_STOCK ⇄ DAMAGED; ชื่อสถานะที่แสดงเปลี่ยนตาม spec (รหัส enum เดิม)
 - ใบรับเข้า: `warrantyEnd` ใช้กับทุกบรรทัด (เป็นประกันของ Lot) ไม่ใช่เฉพาะ Serialized; ไม่ส่งช่องว่างไปให้ API

@@ -69,7 +69,7 @@ GET /api/v1/products?page=1&pageSize=20&sort=name:asc,createdAt:desc
 | 409 | `INSUFFICIENT_STOCK`, `ASSET_NOT_AVAILABLE`, `DUPLICATE_SERIAL`, `DUPLICATE_CODE`, `ALREADY_REVERSED`, `COUNT_IN_PROGRESS`, `LOCATION_CAPACITY_EXCEEDED`, `LOCATION_HAS_STOCK` | กฎธุรกิจ / unique |
 | 412 | `PRECONDITION_FAILED` | If-Match ไม่ตรง |
 | 422 | `IDEMPOTENCY_KEY_REUSED`, `INVALID_STATE` | |
-| 429 | `TOO_MANY_REQUESTS` | rate limit (`THROTTLE_LIMIT` ต่อ `THROTTLE_TTL_MS`) |
+| 429 | `TOO_MANY_REQUESTS` | rate limit ต่อ route ต่อ `THROTTLE_TTL_MS`: `THROTTLE_LIMIT` (300) ต่อผู้ใช้ (`sub` ใน token; ไม่มี token = ต่อ IP) และ `THROTTLE_IP_LIMIT` (3000) ต่อ IP — header `Retry-After` / `Retry-After-ip` |
 | 500 | `INTERNAL_ERROR` | ไม่เปิดเผยรายละเอียดภายใน (log พร้อม requestId) |
 | 502 | `INVITE_FAILED` | Supabase ปฏิเสธคำเชิญ |
 | 503 | `SUPABASE_NOT_CONFIGURED`, `SERVICE_BUSY` | ไม่ได้ตั้งค่า service-role key / deadlock, lock timeout |

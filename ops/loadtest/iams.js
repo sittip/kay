@@ -13,7 +13,13 @@
 //            exactly STOCK documents must succeed, the rest get 409 INSUFFICIENT_STOCK, the slot ends at 0
 //   repair — REPAIR_ATTEMPTS users report the same asset at once (V3): exactly one request is opened,
 //            the rest get 409 REPAIR_ALREADY_OPEN / INVALID_ASSET_TRANSITION; teardown cancels it
-import { check, fail, group } from 'k6';
+//
+// SCENARIO=office (ASSET HUB Phase 7) runs a different test instead: OFFICE_USERS people (default 50), each with
+// their own account (load.userNN@example.com, created in setup), working like people do — 0.5–1.5 s between
+// clicks, 3 in 10 posting stock-in / stock-out, the rest opening the dashboard, lists and reports. Meant to run
+// against the PRODUCTION rate limits (THROTTLE_LIMIT / THROTTLE_IP_LIMIT defaults) from one source IP, as an
+// office behind one NAT: no request may be throttled (429) or fail.
+import { check, fail, group, sleep } from 'k6';
 import k6crypto from 'k6/crypto';
 import encoding from 'k6/encoding';
 import http from 'k6/http';
@@ -28,6 +34,11 @@ const ISSUE_ATTEMPTS = Number(__ENV.ISSUE_ATTEMPTS || 400);
 const BROWSE_VUS = Number(__ENV.BROWSE_VUS || 50);
 const HOLD = __ENV.HOLD || '1m';
 const REPAIR_ATTEMPTS = Number(__ENV.REPAIR_ATTEMPTS || 30);
+const SCENARIO = __ENV.SCENARIO || 'race';
+const OFFICE_USERS = Number(__ENV.OFFICE_USERS || 50);
+const OFFICE_DURATION = __ENV.OFFICE_DURATION || '1m';
+const officeWrites = new Counter('office_documents_posted');
+const officeThrottled = new Counter('office_throttled');
 
 const issued = new Counter('stock_out_posted');
 const refused = new Counter('stock_out_insufficient');
@@ -40,7 +51,7 @@ const repairUnexpected = new Counter('repair_unexpected');
 // Expected statuses: 409 is a correct answer for an over-issue, not a failure.
 http.setResponseCallback(http.expectedStatuses(200, 201, 409));
 
-export const options = {
+const RACE_OPTIONS = {
   scenarios: {
     browse: {
       executor: 'ramping-vus',
@@ -84,6 +95,21 @@ export const options = {
     checks: ['rate>0.99'],
   },
 };
+
+const OFFICE_OPTIONS = {
+  scenarios: {
+    office: { executor: 'per-vu-iterations', exec: 'office', vus: OFFICE_USERS, iterations: 1, maxDuration: '10m' },
+  },
+  thresholds: {
+    http_req_failed: ['rate<0.01'],
+    office_throttled: ['count==0'],
+    'http_req_duration{scenario:office}': ['p(95)<1000'],
+    office_documents_posted: ['count>0'],
+    checks: ['rate>0.99'],
+  },
+};
+
+export const options = SCENARIO === 'office' ? OFFICE_OPTIONS : RACE_OPTIONS;
 
 // --- Tokens shaped like Supabase access tokens (one stable subject per e-mail) -------------------
 function b64(obj) {
@@ -129,6 +155,7 @@ export function setup() {
   const admin = headers('admin@example.com');
   const me = http.get(`${API}/auth/me`, admin);
   if (me.status !== 200) fail(`admin cannot sign in (${me.status}): check JWT_SECRET / JWT_ISSUER and the seed`);
+  if (SCENARIO === 'office') return officeSetup(admin);
 
   const rows = json(http.get(`${API}/inventory/balances?search=ACC-MOUSE-USB&includeZero=true&pageSize=50`, admin)).data;
   const slot = rows.find((r) => r.warehouseCode === 'WH-BKK-HQ' && r.locationCode === 'B-02-01-01');
@@ -176,6 +203,9 @@ export function browse() {
       ['GET', `${API}/dashboard/asset-status`, null, { ...h, tags: { name: 'dashboard' } }],
       ['GET', `${API}/dashboard/asset-activities?limit=8`, null, { ...h, tags: { name: 'dashboard' } }],
       ['GET', `${API}/dashboard/repairs?months=12&limit=5`, null, { ...h, tags: { name: 'dashboard' } }],
+      ['GET', `${API}/dashboard/top-issued?days=30&limit=8`, null, { ...h, tags: { name: 'dashboard' } }],
+      ['GET', `${API}/dashboard/lot-balances?limit=8`, null, { ...h, tags: { name: 'dashboard' } }],
+      ['GET', `${API}/dashboard/asset-breakdown?by=CATEGORY&limit=8`, null, { ...h, tags: { name: 'dashboard' } }],
     ]);
     check(responses, { 'dashboard 200': (rs) => rs.every((r) => r.status === 200) });
   });
@@ -186,10 +216,14 @@ export function browse() {
     const r4 = http.get(`${API}/assets?pageSize=25`, { ...h, tags: { name: 'assets' } });
     const r5 = http.get(`${API}/repairs?pageSize=25`, { ...h, tags: { name: 'repairs' } });
     const r6 = http.get(`${API}/notifications/unread-count`, { ...h, tags: { name: 'notifications' } });
-    check(null, { 'lists 200': () => [r1, r2, r3, r4, r5, r6].every((r) => r.status === 200) });
+    const r7 = http.get(`${API}/lots?pageSize=25`, { ...h, tags: { name: 'lots' } });
+    check(null, { 'lists 200': () => [r1, r2, r3, r4, r5, r6, r7].every((r) => r.status === 200) });
   });
   group('reports', () => {
-    const keys = ['stock-balance', 'stock-movement', 'low-stock', 'stock-summary', 'stock-transfers', 'asset-status', 'repair-requests', 'repair-duration'];
+    const keys = [
+      'stock-balance', 'stock-movement', 'low-stock', 'stock-summary', 'stock-transfers', 'asset-status', 'repair-requests', 'repair-duration',
+      'stock-by-lot', 'assets-by-department', 'warranty-expiring', 'repair-parts',
+    ];
     const key = keys[__ITER % keys.length];
     const r = http.get(`${API}/reports/${key}?pageSize=50`, { ...h, tags: { name: 'report-preview' } });
     check(r, { 'report 200': (x) => x.status === 200 });
@@ -236,6 +270,7 @@ export function repair(data) {
 
 // --- After the run: the slot is empty and never went negative; the repair request is cancelled -----
 export function teardown(data) {
+  if (SCENARIO === 'office') return; // office posts in and out at random slots: integrity is checked with db:verify
   const open = json(http.get(`${API}/repairs?assetId=${data.assetId}&active=true&pageSize=5`, headers('admin@example.com')));
   for (const r of (open && open.data) || []) {
     http.post(`${API}/repairs/${r.id}/cancel`, JSON.stringify({ reason: 'k6 teardown' }), headers('admin@example.com', { 'Content-Type': 'application/json' }));
@@ -245,4 +280,108 @@ export function teardown(data) {
   const expected = Math.max(STOCK - ISSUE_ATTEMPTS, 0);
   check(qty, { [`slot ends at ${expected}`]: (q) => q === expected });
   if (qty < 0) fail(`NEGATIVE BALANCE ${qty}`);
+}
+
+// --- office (SCENARIO=office): many people, their own accounts, human pace --------------------------
+function officeSetup(admin) {
+  const warehouse = (json(http.get(`${API}/warehouses`, admin)) || []).find((w) => w.code === 'WH-BKK-HQ');
+  if (!warehouse) fail('WH-BKK-HQ not found');
+  const quantity = new Set(((json(http.get(`${API}/products?trackingType=QUANTITY&pageSize=100`, admin)) || {}).data || []).map((p) => p.id));
+  const pairs = ((json(http.get(`${API}/inventory/balances?warehouseId=${warehouse.id}&pageSize=100`, admin)) || {}).data || [])
+    .filter((b) => quantity.has(b.productId) && Number(b.quantity) > 0)
+    .map((b) => ({ productId: b.productId, locationId: b.locationId }));
+  if (!pairs.length) fail('no quantity-tracked stock in WH-BKK-HQ');
+  const roles = json(http.get(`${API}/roles`, admin)) || [];
+  const roleId = (code) => (roles.find((r) => r.code === code) || fail(`role ${code} missing`)).id;
+  const existing = ((json(http.get(`${API}/users?search=load.user&pageSize=100`, admin)) || {}).data || []).map((u) => u.email);
+  for (let i = 1; i <= OFFICE_USERS; i++) {
+    const email = officeEmail(i);
+    if (existing.includes(email)) continue;
+    const res = http.post(
+      `${API}/users`,
+      JSON.stringify({ email, fullName: `Load User ${i}`, roleId: roleId(officeRole(i)), sendInvite: false }),
+      headers('admin@example.com', { 'Content-Type': 'application/json' }),
+    );
+    if (res.status !== 201) fail(`creating ${email}: ${res.status} ${res.body}`);
+  }
+  return { warehouseId: warehouse.id, pairs };
+}
+function officeEmail(i) {
+  return `load.user${String(i).padStart(2, '0')}@example.com`;
+}
+/** 3 in 10 accounts post stock documents; stable per account so reruns with another OFFICE_USERS reuse them. */
+function officeWriter(i) {
+  return i % 10 >= 1 && i % 10 <= 3;
+}
+function officeRole(i) {
+  return officeWriter(i) ? 'INVENTORY_ADMIN' : i % 2 ? 'VIEWER' : 'ASSET_OFFICER';
+}
+function pause() {
+  sleep(0.5 + Math.random());
+}
+function counted(res) {
+  if (res.status === 429) officeThrottled.add(1);
+  return res;
+}
+
+export function office(data) {
+  const i = __VU;
+  const email = officeEmail(i);
+  const h = headers(email);
+  const until = Date.now() + parseDuration(OFFICE_DURATION);
+  const signIn = http.get(`${API}/auth/me`, h);
+  if (signIn.status !== 200) fail(`${email} cannot sign in (${signIn.status}): reset the database if its role changed`);
+  sleep((i % 20) * 0.05);
+  while (Date.now() < until) {
+    if (officeWriter(i)) {
+      const pair = data.pairs[Math.floor(Math.random() * data.pairs.length)];
+      const json_ = { 'Content-Type': 'application/json', 'Idempotency-Key': uuid() };
+      const sIn = counted(
+        http.post(
+          `${API}/stock-in`,
+          JSON.stringify({ warehouseId: data.warehouseId, lines: [{ productId: pair.productId, toLocationId: pair.locationId, quantity: '5' }] }),
+          { ...headers(email, json_), tags: { name: 'stock-in' } },
+        ),
+      );
+      check(sIn, { 'stock-in 201': (r) => r.status === 201 }) && officeWrites.add(1);
+      pause();
+      const sOut = counted(
+        http.post(
+          `${API}/stock-out`,
+          JSON.stringify({ warehouseId: data.warehouseId, purpose: 'k6 office', lines: [{ productId: pair.productId, fromLocationId: pair.locationId, quantity: '1' }] }),
+          { ...headers(email, { ...json_, 'Idempotency-Key': uuid() }), tags: { name: 'stock-out' } },
+        ),
+      );
+      check(sOut, { 'stock-out 201': (r) => r.status === 201 }) && officeWrites.add(1);
+    } else {
+      const step = Math.floor(Math.random() * 6);
+      if (step === 0) {
+        const paths = [
+          'summary', 'monthly-movement?months=12', 'top-issued?days=30&limit=8', 'stock-distribution?by=CATEGORY&limit=8', 'asset-status',
+          'low-stock?limit=8', 'recent-activities?limit=8', 'asset-activities?limit=8', 'repairs?months=6&limit=5', 'lot-balances?limit=8',
+          'asset-breakdown?by=CATEGORY&limit=8',
+        ];
+        const rs = http.batch(paths.map((p) => ['GET', `${API}/dashboard/${p}`, null, { ...h, tags: { name: 'dashboard' } }]));
+        rs.forEach(counted);
+        check(rs, { 'dashboard 200': (all) => all.every((r) => r.status === 200) });
+      } else {
+        const path = [
+          'products?search=USB&pageSize=20',
+          'inventory/balances?pageSize=50',
+          'assets?pageSize=20',
+          'stock-transactions?pageSize=20',
+          `reports/${['stock-balance', 'stock-by-lot', 'assets', 'stock-movement'][Math.floor(Math.random() * 4)]}?pageSize=50`,
+        ][step - 1];
+        const r = counted(http.get(`${API}/${path}`, { ...h, tags: { name: step === 5 ? 'report-preview' : 'list' } }));
+        check(r, { 'read 200': (x) => x.status === 200 });
+      }
+    }
+    pause();
+  }
+}
+
+function parseDuration(text) {
+  const m = /^(\d+)(ms|s|m)$/.exec(text);
+  if (!m) fail(`bad OFFICE_DURATION ${text}`);
+  return Number(m[1]) * { ms: 1, s: 1000, m: 60000 }[m[2]];
 }

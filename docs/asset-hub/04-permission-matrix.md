@@ -59,7 +59,7 @@ Warehouse scope: `ALL` = ทุกคลังทุกการกระทำ;
 
 ## 3. ความต่างจาก spec ที่ต้องทราบ
 
-- **Technician "เบิกใช้อะไหล่ตามสิทธิ์"**: ยังไม่มี เพราะการเบิกอะไหล่ในงานซ่อมยังไม่ตัดสต็อก (กฎข้อ 12) → Phase 5 จะเพิ่มสิทธิ์ `repair.parts.issue` ที่ตัดสต็อกผ่าน stock engine
+- **Technician "เบิกใช้อะไหล่ตามสิทธิ์"**: Phase 5 เบิก/คืนอะไหล่ผ่าน stock engine (`POST /repairs/{id}/parts`, `/parts/return`) ซึ่งต้องมี `stock.out.create` / `stock.return.create` และสิทธิ์ operate คลัง — ค่าเริ่มต้นของ TECHNICIAN ไม่มีสิทธิ์สต็อก จึงให้เจ้าหน้าที่คลังเบิกให้ หรือสร้าง custom role ที่รวมสิทธิ์ (ไม่ได้เพิ่มสิทธิ์ใหม่ `repair.parts.issue`)
 - **Asset Admin "จัดการ QR Code"**: ครอบคลุมด้วย `asset.read` (พิมพ์ QR) และ `asset.manage`
 - **Lot (Phase 3)**: ไม่มีสิทธิ์แยก — ดู Lot ใช้ `inventory.read` (เห็นเฉพาะ Lot ของคลังที่มีสิทธิ์ดู หรือที่มีของอยู่ในคลังนั้น); แก้ข้อมูล Lot ใช้ `stock.in.create` + สิทธิ์ operate คลังที่รับ Lot (`lots.int-spec`)
 - **Inventory Admin "ดูรายงานคลัง"** และ **Asset Admin "ดูรายงานครุภัณฑ์"**: ใช้ `report.read` ร่วมกัน ยังไม่แยกตามประเภทรายงาน
@@ -68,5 +68,6 @@ Warehouse scope: `ALL` = ทุกคลังทุกการกระทำ;
 
 - API: `PermissionsGuard` อ่านสิทธิ์จาก `role_permissions` ทุก request (ไม่ cache ใน JWT) จึงมีผลทันทีเมื่อแก้ role
 - UI: เมนูและ route ซ่อนตามสิทธิ์ (`RequirePermission`) เป็นเพียงความสะดวก การป้องกันจริงอยู่ที่ API
+- ทดสอบ (Phase 7): `permission-matrix.int-spec` เรียกทุก route (154) ด้วยทุก system role (7) แล้วตรวจว่า guard ปฏิเสธ (403 FORBIDDEN) ตรงกับสิทธิ์ใน `role_permissions` พอดี; `permission-matrix-doc.spec` ตรวจว่าตารางข้อ 2 ตรงกับ `ROLE_PERMISSIONS`
 - ทดสอบ: `asset-hub-foundation.int-spec` (custom role ได้สิทธิ์ตามที่ grant: รายงาน 200, ผู้ใช้ 403), `security.int-spec`, `users.int-spec`;
   E2E `auth-users.spec` (role V3), `asset-hub.spec` (พนักงานเปิด Audit Log / ตั้งค่าไม่ได้)

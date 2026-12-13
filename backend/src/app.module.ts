@@ -3,6 +3,7 @@ import { Logger, Module, OnApplicationShutdown } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { APP_GUARD } from '@nestjs/core';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
+import { ipTracker, userTracker } from './common/throttle/throttle-trackers';
 import { AuditModule } from './common/audit/audit.module';
 import { PermissionsGuard } from './common/guards/permissions.guard';
 import { WarehouseAccessGuard } from './common/guards/warehouse-access.guard';
@@ -39,8 +40,10 @@ import { WarehousesModule } from './modules/warehouses/warehouses.controller';
     }),
     ThrottlerModule.forRootAsync({
       inject: [ConfigService],
+      // Per signed-in user (or IP without a token) and, more generously, per IP: see throttle-trackers.ts.
       useFactory: (config: ConfigService<EnvironmentVariables, true>) => [
-        { ttl: config.get('THROTTLE_TTL_MS', { infer: true }), limit: config.get('THROTTLE_LIMIT', { infer: true }) },
+        { name: 'default', ttl: config.get('THROTTLE_TTL_MS', { infer: true }), limit: config.get('THROTTLE_LIMIT', { infer: true }), getTracker: userTracker },
+        { name: 'ip', ttl: config.get('THROTTLE_TTL_MS', { infer: true }), limit: config.get('THROTTLE_IP_LIMIT', { infer: true }), getTracker: ipTracker },
       ],
     }),
     DatabaseModule,

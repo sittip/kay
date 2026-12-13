@@ -10,7 +10,7 @@
 | 4 Asset | Registry, Serial, Assignment, Movement, QR, Warranty | ✅ สถานะตาม spec (ข้อ 3) |
 | 5 Repair | Request, Technician, Workflow, History, **Spare Parts** | ✅ อะไหล่ตัดสต็อกจริงตาม Lot + สถานะตาม spec (ข้อ 3) |
 | 6 Dashboard & Reports | KPI, Analytics, Reports, Excel/CSV/PDF | ✅ CSV, พิมพ์, filter Lot, รายงานใหม่ 5 รายการ (รวม 32), analytics ที่ขาด ดูข้อ 5 |
-| 7 QA & Security | Unit, Integration, API, E2E, Permission, Stock, Security, Performance | 🟡 มี test ทุกชั้นแล้ว; ยังไม่มี load test 20–50 ผู้ใช้ และ security scan รอบ ASSET HUB |
+| 7 QA & Security | Unit, Integration, API, E2E, Permission, Stock, Security, Performance | ✅ permission matrix ทุก route × role, k6 `office` 20/50 ผู้ใช้ (พบ+แก้ 429 หลัง NAT), npm audit + gitleaks ดู [07-qa-security.md](07-qa-security.md) (หมายเหตุ: k6 `race` มีมาตั้งแต่ก่อน ASSET HUB — ข้อความเดิมว่า "ยังไม่มี load test" ไม่ถูกต้อง) |
 | 8 Production Deployment | Cloud, Env, Deploy DB/Backend/Frontend | ❌ ยังไม่ deploy (มีคู่มือเดิม `docs/13-deploy-vercel.md` แต่ยังไม่ได้ทำ/ทดสอบในรอบนี้) |
 
 ## 2. Lot (Phase 3): ทำแล้ว

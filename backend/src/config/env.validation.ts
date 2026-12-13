@@ -22,6 +22,7 @@ export interface EnvironmentVariables {
   AUTH_LINK_BY_EMAIL: boolean;
   THROTTLE_TTL_MS: number;
   THROTTLE_LIMIT: number;
+  THROTTLE_IP_LIMIT: number;
   TRUST_PROXY: boolean;
   REPORT_SYNC_MAX_ROWS: number;
   REPORT_PDF_MAX_ROWS: number;
@@ -64,6 +65,8 @@ export const envValidationSchema = Joi.object<EnvironmentVariables>({
   AUTH_LINK_BY_EMAIL: Joi.boolean().default(true),
   THROTTLE_TTL_MS: Joi.number().integer().min(1000).default(60000),
   THROTTLE_LIMIT: Joi.number().integer().min(1).default(300),
+  // Per client IP (an office NAT carries many users): see common/throttle/throttle-trackers.ts.
+  THROTTLE_IP_LIMIT: Joi.number().integer().min(1).default(3000),
   TRUST_PROXY: Joi.boolean().default(false),
   // Reports: exports above REPORT_SYNC_MAX_ROWS must go through a background job (POST /reports/jobs).
   REPORT_SYNC_MAX_ROWS: Joi.number().integer().min(1).default(5000),

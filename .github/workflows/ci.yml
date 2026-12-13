@@ -114,6 +114,8 @@ jobs:
         run: IAMS_IMAGE_PREFIX=ci IAMS_VERSION=ci docker compose -f docker-compose.prod.yml -f ops/ci/docker-compose.ci.yml --env-file ops/ci/ci.env config -q
       - name: Workflows
         run: docker run --rm -v "$PWD:/repo" -w /repo rhysd/actionlint:latest -color
+      - name: Secret scan (gitleaks, working tree; reviewed false positives in .gitleaksignore)
+        run: docker run --rm -v "$PWD:/repo" -w /repo ghcr.io/gitleaks/gitleaks:v8.28.0 dir /repo --redact --no-banner --gitleaks-ignore-path /repo/.gitleaksignore
 
   # Build the production images, scan them, and run the release gate on them: the production compose stack
   # starts, serves the right headers, passes the k6 load test, keeps stock invariants, restores from backup
