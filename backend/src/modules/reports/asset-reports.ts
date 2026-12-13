@@ -138,12 +138,13 @@ export const employeeIssues: ReportDefinition = {
 
 
 const STATUS_COLUMNS: ReportColumn[] = [
-  col('in_stock', 'ในคลัง', 'In stock', 'int', 7, true),
-  col('assigned', 'ใช้งาน', 'Assigned', 'int', 7, true),
-  col('repair_requested', 'แจ้งซ่อม', 'Repair requested', 'int', 7, true),
+  col('in_stock', 'พร้อมใช้งาน', 'Available', 'int', 7, true),
+  col('assigned', 'ใช้งานอยู่', 'In use', 'int', 7, true),
+  col('damaged', 'ชำรุด', 'Damaged', 'int', 7, true),
+  col('repair_requested', 'รอซ่อม', 'Waiting for repair', 'int', 7, true),
   col('under_repair', 'กำลังซ่อม', 'Under repair', 'int', 7, true),
   col('waiting_parts', 'รออะไหล่', 'Waiting parts', 'int', 7, true),
-  col('repaired', 'ซ่อมเสร็จ', 'Repaired', 'int', 7, true),
+  col('repaired', 'ซ่อมเสร็จ รอส่งคืน', 'Repaired', 'int', 7, true),
   col('retired', 'ปลดระวาง', 'Retired', 'int', 7, true),
   col('disposed', 'จำหน่าย', 'Disposed', 'int', 7, true),
   col('total', 'รวม', 'Total', 'int', 7, true),
@@ -160,8 +161,8 @@ const assetStatus: ReportDefinition = {
   group: 'ASSET',
   th: 'รายงานสถานะครุภัณฑ์',
   en: 'Asset status',
-  descriptionTh: 'จำนวนครุภัณฑ์แยกตาม 8 สถานะ จัดกลุ่มตามคลัง หมวดหมู่ หรือสินค้า',
-  descriptionEn: 'Asset count per status (8 statuses), grouped by warehouse, category or product',
+  descriptionTh: 'จำนวนครุภัณฑ์แยกตาม 9 สถานะ จัดกลุ่มตามคลัง หมวดหมู่ หรือสินค้า',
+  descriptionEn: 'Asset count per status (9 statuses), grouped by warehouse, category or product',
   filters: ['groupBy', 'warehouseId', 'categoryId', 'productId'],
   landscape: true,
   columns: (f) => [...STATUS_GROUP_COLUMNS[f.groupBy ?? 'WAREHOUSE'], ...STATUS_COLUMNS],
@@ -182,7 +183,8 @@ const assetStatus: ReportDefinition = {
     const n = (status: string) => `count(*) FILTER (WHERE a.status = '${status}')::int`;
     return {
       sql: `SELECT ${code}::text AS group_code, ${name} AS group_name,
-                   ${n('IN_STOCK')} AS in_stock, ${n('ASSIGNED')} AS assigned, ${n('REPAIR_REQUESTED')} AS repair_requested,
+                   ${n('IN_STOCK')} AS in_stock, ${n('ASSIGNED')} AS assigned, ${n('DAMAGED')} AS damaged,
+                   ${n('REPAIR_REQUESTED')} AS repair_requested,
                    ${n('UNDER_REPAIR')} AS under_repair, ${n('WAITING_PARTS')} AS waiting_parts, ${n('REPAIRED')} AS repaired,
                    ${n('RETIRED')} AS retired, ${n('DISPOSED')} AS disposed, count(*)::int AS total, ${id} AS group_id
               FROM assets a

@@ -7,6 +7,7 @@ type BadgeVariant = 'default' | 'outline' | 'success' | 'warning' | 'muted' | 'd
 export const STATUS_VARIANT: Record<AssetStatus, BadgeVariant> = {
   IN_STOCK: 'success',
   ASSIGNED: 'default',
+  DAMAGED: 'destructive',
   REPAIR_REQUESTED: 'warning',
   UNDER_REPAIR: 'warning',
   WAITING_PARTS: 'warning',

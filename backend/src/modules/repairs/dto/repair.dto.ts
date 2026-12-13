@@ -281,6 +281,8 @@ export class RepairDto {
   @ApiProperty() assetCode!: string;
   @ApiProperty() serialNumber!: string;
   @ApiProperty({ enum: ASSET_STATUSES, enumName: 'AssetStatus' }) assetStatus!: AssetStatus;
+  @ApiProperty({ enum: ASSET_CONDITIONS, enumName: 'AssetCondition', description: 'Current condition; DAMAGED / BROKEN sends a shelf asset back DAMAGED' })
+  assetCondition!: AssetCondition;
   @ApiProperty({ nullable: true, type: String, format: 'uuid', description: 'Who holds the asset (it goes back to them when the request ends)' })
   holderId!: string | null;
   @ApiProperty({ nullable: true, type: String }) holderName!: string | null;

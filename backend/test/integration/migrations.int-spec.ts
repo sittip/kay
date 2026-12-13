@@ -33,6 +33,7 @@ const EXPECTED_MIGRATIONS = [
   '0023_repair_enabled_products',
   '0024_history_no_delete',
   '0025_lots',
+  '0026_asset_status_damaged',
 ];
 const EXPECTED_TABLES = [
   'asset_assignments', 'asset_history', 'assets', 'attachments', 'audit_logs', 'categories',

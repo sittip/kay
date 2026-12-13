@@ -19,8 +19,14 @@
   - API: `GET /lots`, `GET/PATCH /lots/{id}` (audit `LOT.UPDATE`), `GET /inventory/lot-balances`; `lotId`/`lotNo` ใน ledger, ครุภัณฑ์ และรายการในเอกสาร; error `LOT_NOT_FOUND`, `LOT_NO_TAKEN`, `INSUFFICIENT_LOT_STOCK`, `LOT_PRODUCT_MISMATCH`, `LOT_ASSET_MISMATCH`, `LOT_REQUIRED`, `LOT_IMMUTABLE`
   - หน้าจอ: เมนู "Lot สินค้า" (รายการ + รายละเอียด: ที่อยู่ปัจจุบัน, ครุภัณฑ์ใน Lot, ประวัติรับ/จ่าย, แก้ไข), ข้อมูล Lot ในใบรับเข้า, เลือก Lot ในการเบิกและโอน, คอลัมน์ Lot ในเอกสาร, Lot ในหน้าครุภัณฑ์, ปุ่ม Lot ในหน้าสินค้า
   - `checkIntegrity` มี `lotMismatches`; seed สร้าง Lot ต่อบรรทัดรับเข้า; `lots.int-spec.ts` (8 tests), E2E `lots.spec.ts`
+- **ASSET HUB Phase 4: สถานะครุภัณฑ์ตาม spec (ทางเลือก A)**
+  - migration `0026`: สถานะ `DAMAGED` (rebuild enum `asset_status`), CHECK `chk_asset_damaged` และ `chk_asset_in_stock` (IN_STOCK ต้องสภาพใช้งานได้), state machine ใหม่ 34 เส้นทาง; ครุภัณฑ์ IN_STOCK ที่สภาพชำรุด/เสีย ถูกแปลงเป็น DAMAGED พร้อม audit `ASSET.STATUS_MIGRATED`
+  - DAMAGED: รับคืน/ยกเลิกเบิก/พบจากการปรับยอดหรือนับ ด้วยสภาพชำรุด/เสีย, แก้สภาพที่หน้าครุภัณฑ์; เบิกไม่ได้ (`ASSET_NOT_AVAILABLE`); แจ้งซ่อม ปลดระวาง จำหน่าย โอน ได้; แก้สภาพเป็นใหม่/ดี/พอใช้ → พร้อมใช้งาน (history `STATUS_CHANGED`); ปิด/ยกเลิกงานซ่อมที่ไม่มีผู้ถือ → IN_STOCK หรือ DAMAGED ตามสภาพ
+  - API: `assetsDamaged` ใน dashboard, คอลัมน์ "ชำรุด" ในรายงานสถานะครุภัณฑ์และรายงานคลัง, `assetCondition` ในใบแจ้งซ่อม
+  - หน้าจอ: ชื่อสถานะตาม spec (พร้อมใช้งาน, ใช้งานอยู่, รอซ่อม, กำลังซ่อม, กำลังซ่อม · รออะไหล่, ชำรุด, ปลดระวาง, จำหน่าย), ช่อง "ชำรุด" ในหน้าครุภัณฑ์และ dashboard, แถบแจ้งเตือนในหน้าครุภัณฑ์ที่ชำรุด
 
 ### Changed
+- รับคืนครุภัณฑ์สภาพชำรุด/เสีย ได้สถานะ `DAMAGED` (เดิม `IN_STOCK`); แก้สภาพของครุภัณฑ์บนชั้นวางเปลี่ยนสถานะ IN_STOCK ⇄ DAMAGED; ชื่อสถานะที่แสดงเปลี่ยนตาม spec (รหัส enum เดิม)
 - ใบรับเข้า: `warrantyEnd` ใช้กับทุกบรรทัด (เป็นประกันของ Lot) ไม่ใช่เฉพาะ Serialized; ไม่ส่งช่องว่างไปให้ API
 - การเบิกแบบไม่เลือก Lot ที่ต้องใช้หลาย Lot จะถูกแยกเป็นหลายบรรทัดในเอกสาร (จำนวนรวมเท่าเดิม)
 - **Breaking (DB)**: คอลัมน์ `roles.permissions` ถูกลบ (ย้ายข้อมูลอัตโนมัติใน `0022`; Down migration คืนค่าได้)

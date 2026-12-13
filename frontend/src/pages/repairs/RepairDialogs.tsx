@@ -84,7 +84,7 @@ export function SimpleActionDialog({ repair, action, open, onOpenChange }: Props
       open={open}
       onOpenChange={onOpenChange}
       title={`${label} · ${repair.repairNo}`}
-      description={action === 'close' ? t('repair.closeHint', { status: t(`assetStatus.${serviceStatus(repair.holderId)}`) }) : undefined}
+      description={action === 'close' ? t('repair.closeHint', { status: t(`assetStatus.${serviceStatus(repair.holderId, repair.assetCondition)}`) }) : undefined}
       error={error}
       pending={run.isPending}
       submitLabel={label}
@@ -294,7 +294,7 @@ export function CancelDialog({ repair, open, onOpenChange }: Props) {
       open={open}
       onOpenChange={onOpenChange}
       title={`${t('repair.action.cancel')} · ${repair.repairNo}`}
-      description={t('repair.closeHint', { status: t(`assetStatus.${serviceStatus(repair.holderId)}`) })}
+      description={t('repair.closeHint', { status: t(`assetStatus.${serviceStatus(repair.holderId, repair.assetCondition)}`) })}
       error={error}
       pending={cancel.isPending}
       submitLabel={t('repair.action.cancel')}

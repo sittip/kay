@@ -187,7 +187,7 @@ export class StockOutLineDto {
   @Quantity()
   quantity?: string;
 
-  @ApiPropertyOptional({ type: String, format: 'uuid', description: 'SERIALIZED products: the IN_STOCK asset to hand over' })
+  @ApiPropertyOptional({ type: String, format: 'uuid', description: 'SERIALIZED products: the IN_STOCK asset to hand over (DAMAGED assets cannot be issued: 409 ASSET_NOT_AVAILABLE)' })
   @IsOptional()
   @IsUUID()
   assetId?: string;

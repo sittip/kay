@@ -43,16 +43,21 @@
 - เลือก Lot ในการเบิกอะไหล่ซ่อม (Phase 5 พร้อมกฎข้อ 12)
 - วันหมดอายุ (expiry) — spec ไม่ได้กำหนด จึงไม่ได้เพิ่ม
 
-## 3. ปรับสถานะให้ตรง spec (Phase 4 / 5)
+## 3. ปรับสถานะให้ตรง spec (Phase 4 ✅ ครุภัณฑ์ / Phase 5 งานซ่อม)
 
-| ครุภัณฑ์ (spec) | ปัจจุบัน | แผน |
+ครุภัณฑ์ — ทำแล้วใน Phase 4 ตามทางเลือก A (คงรหัส enum เดิม ไม่ breaking API, เปลี่ยนชื่อที่แสดง, เพิ่ม `DAMAGED`):
+
+| ครุภัณฑ์ (spec) | enum | ชื่อที่แสดง |
 |---|---|---|
-| Available | `IN_STOCK` | เปลี่ยนชื่อที่แสดง หรือ enum |
-| In Use | `ASSIGNED` | เช่นเดียวกัน |
-| Waiting for Repair | `REPAIR_REQUESTED` | |
-| Under Repair | `UNDER_REPAIR` (+ `WAITING_PARTS`) | |
-| Damaged | ใช้ `asset_condition = DAMAGED / BROKEN` | ตัดสินใจ: เป็นสถานะ หรือคงเป็นสภาพ |
-| Retired / Disposed | `RETIRED` / `DISPOSED` | ตรงแล้ว |
+| Available | `IN_STOCK` | พร้อมใช้งาน |
+| In Use | `ASSIGNED` | ใช้งานอยู่ |
+| Waiting for Repair | `REPAIR_REQUESTED` | รอซ่อม |
+| Under Repair | `UNDER_REPAIR`, `WAITING_PARTS` | กำลังซ่อม / กำลังซ่อม · รออะไหล่ |
+| Damaged | `DAMAGED` (migration 0026) | ชำรุด — รับคืน/แก้สภาพเป็นชำรุด/เสีย บนชั้นวาง, เบิกไม่ได้ |
+| Retired / Disposed | `RETIRED` / `DISPOSED` | ปลดระวาง / จำหน่าย |
+| (นอก spec) | `REPAIRED` | ซ่อมเสร็จ รอส่งคืน |
+
+งานซ่อม — ยังไม่ทำ (Phase 5):
 
 | งานซ่อม (spec) | ปัจจุบัน |
 |---|---|
@@ -64,8 +69,11 @@
 | Completed / Unrepairable | `COMPLETED` + `repair_outcome` REPAIRED / NOT_REPAIRED |
 | Closed | `CLOSED` (+ `CANCELLED` ที่ spec ไม่ได้ระบุ) |
 
-ผลกระทบ: เปลี่ยน enum + trigger state machine (`fn_asset_status_transition`, repair rules) + รายงาน + UI + test;
-ทำพร้อม Phase 4/5 เพื่อทดสอบ workflow เต็มในคราวเดียว
+ผลกระทบงานซ่อม: เปลี่ยน enum `repair_request_status` + repair rules + รายงาน + UI + test (Phase 5)
+
+ข้อจำกัดที่ยังเหลือจาก Phase 4:
+- การนับสต็อก (stock count) ยังไม่บันทึกสภาพของครุภัณฑ์ที่นับ: ของที่ "พบ" กลับเข้าชั้นวางด้วยสภาพเดิม (ชำรุดถ้าสภาพเดิมชำรุด/เสีย) ต้องแก้สภาพภายหลังที่หน้าครุภัณฑ์
+- ยกเลิกเอกสารรับคืน (reversal) ของครุภัณฑ์ที่คืนมาเป็น "ชำรุด" ไม่ได้ (`ASSET_MOVED`) เพราะ `DAMAGED → ASSIGNED` ไม่อยู่ใน state machine — ต้องตรวจสอบและแก้สภาพเป็นใช้งานได้ก่อน
 
 ## 4. งานค้างจาก Phase 2
 

@@ -71,7 +71,7 @@ export class TransferLineDto extends LineRemarks {
   @Quantity()
   quantity?: string;
 
-  @ApiPropertyOptional({ type: String, format: 'uuid', description: 'SERIALIZED products: the asset to move (IN_STOCK or REPAIRED in fromWarehouseId; in repair only with overrideReason)' })
+  @ApiPropertyOptional({ type: String, format: 'uuid', description: 'SERIALIZED products: the asset to move (IN_STOCK, DAMAGED or REPAIRED in fromWarehouseId; in repair only with overrideReason)' })
   @IsOptional()
   @IsUUID()
   assetId?: string;
@@ -131,7 +131,7 @@ export class ReturnLineDto extends LineRemarks {
   @Quantity()
   quantity?: string;
 
-  @ApiProperty({ enum: ASSET_CONDITIONS, enumName: 'AssetCondition', description: 'Inspected condition; the asset comes back IN_STOCK with it (report a repair for a broken one)' })
+  @ApiProperty({ enum: ASSET_CONDITIONS, enumName: 'AssetCondition', description: 'Inspected condition: the asset comes back IN_STOCK, or DAMAGED (cannot be issued) when DAMAGED / BROKEN' })
   @IsIn(ASSET_CONDITIONS)
   condition!: AssetCondition;
 }

@@ -150,7 +150,7 @@ erDiagram
     citext asset_code UK
     text serial_number "UK ต่อสินค้า"
     text qr_code UK
-    asset_status status "state machine trigger"
+    asset_status status "9 statuses incl. DAMAGED (0026), state machine trigger"
     uuid current_holder_id FK }
   asset_assignments { uuid id PK
     uuid asset_id FK

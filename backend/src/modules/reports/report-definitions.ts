@@ -278,8 +278,9 @@ const warehouses: ReportDefinition = {
     col('utilisation', '% ใช้งาน', 'Used %', 'percent', 8),
     col('products', 'จำนวนสินค้า', 'Products', 'int', 8),
     col('quantity', 'จำนวนคงเหลือ', 'Quantity', 'qty', 10, true),
-    col('assets_in_stock', 'ทรัพย์สินในคลัง', 'Assets in stock', 'int', 9, true),
+    col('assets_in_stock', 'ทรัพย์สินพร้อมใช้งาน', 'Assets available', 'int', 9, true),
     col('assets_assigned', 'ทรัพย์สินที่เบิก', 'Assets issued', 'int', 9, true),
+    col('assets_damaged', 'ทรัพย์สินชำรุด', 'Assets damaged', 'int', 9, true),
   ],
   build(ctx) {
     const params = new SqlParams();
@@ -294,7 +295,7 @@ const warehouses: ReportDefinition = {
                    sl.slots, sl.used_slots, sl.slots - sl.used_slots AS empty_slots,
                    CASE WHEN sl.slots > 0 THEN round(sl.used_slots * 100.0 / sl.slots, 1)::text END AS utilisation,
                    st.products, ${qtyText('st.qty')} AS quantity,
-                   ast.in_stock AS assets_in_stock, ast.assigned AS assets_assigned, w.id AS warehouse_id
+                   ast.in_stock AS assets_in_stock, ast.assigned AS assets_assigned, ast.damaged AS assets_damaged, w.id AS warehouse_id
               FROM warehouses w
               LEFT JOIN users m ON m.id = w.manager_id
               CROSS JOIN LATERAL (
@@ -305,7 +306,8 @@ const warehouses: ReportDefinition = {
                 SELECT count(DISTINCT b.product_id)::int AS products, COALESCE(sum(b.quantity), 0) AS qty
                   FROM stock_balances b WHERE b.warehouse_id = w.id AND b.quantity > 0) st
               CROSS JOIN LATERAL (
-                SELECT count(*) FILTER (WHERE a.status = 'IN_STOCK')::int AS in_stock, count(*) FILTER (WHERE a.status = 'ASSIGNED')::int AS assigned
+                SELECT count(*) FILTER (WHERE a.status = 'IN_STOCK')::int AS in_stock, count(*) FILTER (WHERE a.status = 'ASSIGNED')::int AS assigned,
+                       count(*) FILTER (WHERE a.status = 'DAMAGED')::int AS damaged
                   FROM assets a WHERE a.warehouse_id = w.id AND a.voided_at IS NULL) ast
               ${where.sql}`,
       params: params.values,

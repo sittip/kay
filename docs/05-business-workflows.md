@@ -19,7 +19,14 @@ stateDiagram-v2
 stateDiagram-v2
   [*] --> IN_STOCK : Stock In (serial received)
   IN_STOCK --> ASSIGNED : Stock Out to employee
-  ASSIGNED --> IN_STOCK : Return (any condition)
+  ASSIGNED --> IN_STOCK : Return (usable condition)
+  ASSIGNED --> DAMAGED : Return DAMAGED / BROKEN
+  IN_STOCK --> DAMAGED : Condition edited to DAMAGED / BROKEN
+  DAMAGED --> IN_STOCK : Inspected, condition edited to NEW / GOOD / FAIR
+  DAMAGED --> REPAIR_REQUESTED : Repair request
+  DAMAGED --> RETIRED : Retire (ADJ OUT)
+  DAMAGED --> DISPOSED : Dispose (ADJ OUT)
+  REPAIRED --> DAMAGED : Close, condition still bad (no holder)
   IN_STOCK --> REPAIR_REQUESTED : Repair request (REP-YYYY-######)
   ASSIGNED --> REPAIR_REQUESTED : Repair request by holder / staff
   REPAIR_REQUESTED --> UNDER_REPAIR : Start repair
@@ -41,7 +48,7 @@ stateDiagram-v2
   DISPOSED --> [*]
 ```
 
-> บังคับโดยฐานข้อมูล (migration 0021, `fn_asset_transition_allowed` + `trg_asset_status_transition`): อนุญาต 23 การเปลี่ยนสถานะ (แผนภาพย่อบางเส้น: ทุกสถานะซ่อม `REPAIR_REQUESTED / UNDER_REPAIR / WAITING_PARTS` ออกไป `IN_STOCK` หรือ `ASSIGNED` ได้เมื่อยกเลิกหรือซ่อมไม่ได้) นอกนั้นถูกปฏิเสธด้วย `INVALID_ASSET_TRANSITION` แม้เขียน SQL ตรง; เข้า 4 สถานะซ่อมได้เฉพาะเมื่อมีใบแจ้งซ่อมที่ยังไม่ปิด/ยกเลิก และกลับ `IN_STOCK / ASSIGNED` ได้เมื่อไม่มีใบแจ้งซ่อมที่ยัง active; `DISPOSED` เป็นสถานะสุดท้าย; V3 ไม่มีสถานะ DAMAGED / LOST — สภาพเครื่องอยู่ที่ `condition`, ของหายเป็น `RETIRED` + `retirement_code = LOST`
+> บังคับโดยฐานข้อมูล (migration 0021 ปรับใน 0026, `fn_asset_transition_allowed` + `trg_asset_status_transition`): อนุญาต 34 การเปลี่ยนสถานะ (แผนภาพย่อบางเส้น: ทุกสถานะซ่อม `REPAIR_REQUESTED / UNDER_REPAIR / WAITING_PARTS / REPAIRED` ออกไป `IN_STOCK`, `DAMAGED` หรือ `ASSIGNED` ได้เมื่อยกเลิกหรือซ่อมไม่ได้; `RETIRED → DAMAGED` เมื่อพบของที่หายแต่ชำรุด) นอกนั้นถูกปฏิเสธด้วย `INVALID_ASSET_TRANSITION` แม้เขียน SQL ตรง; เข้า 4 สถานะซ่อมได้เฉพาะเมื่อมีใบแจ้งซ่อมที่ยังไม่ปิด/ยกเลิก และกลับ `IN_STOCK / ASSIGNED` ได้เมื่อไม่มีใบแจ้งซ่อมที่ยัง active; `DISPOSED` เป็นสถานะสุดท้าย; ASSET HUB Phase 4 (migration 0026) เพิ่มสถานะ `DAMAGED` = อยู่บนชั้นวางและสภาพ `DAMAGED / BROKEN` (CHECK `chk_asset_damaged`; `IN_STOCK` ต้องสภาพใช้งานได้ `chk_asset_in_stock`) — เบิกจ่ายไม่ได้ ไปต่อได้เฉพาะ แจ้งซ่อม / ปลดระวาง / จำหน่าย / กลับ `IN_STOCK` หลังตรวจสอบ; ของหายยังเป็น `RETIRED` + `retirement_code = LOST`
 
 ## 5.1 Stock In (รับสินค้าจาก Supplier)
 

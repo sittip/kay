@@ -252,8 +252,8 @@ export class AssetAssignmentDto {
 export class AssetActionsDto {
   @ApiProperty({ description: 'May edit notes / warranty / barcode / condition' }) edit!: boolean;
   @ApiProperty({ description: 'May report a repair (POST /repairs)' }) repair!: boolean;
-  @ApiProperty({ description: 'May retire (IN_STOCK -> RETIRED, ADJUSTMENT OUT)' }) retire!: boolean;
-  @ApiProperty({ description: 'May dispose (IN_STOCK with ADJUSTMENT OUT, or RETIRED)' }) dispose!: boolean;
+  @ApiProperty({ description: 'May retire (IN_STOCK or DAMAGED -> RETIRED, ADJUSTMENT OUT)' }) retire!: boolean;
+  @ApiProperty({ description: 'May dispose (IN_STOCK or DAMAGED with ADJUSTMENT OUT, or RETIRED)' }) dispose!: boolean;
 }
 
 export class AssetDetailDto extends AssetDto {

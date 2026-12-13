@@ -69,7 +69,7 @@ export class AvailabilityQueryDto {
 
   @ApiPropertyOptional({
     enum: ['issue', 'transfer'],
-    description: 'issue (default): IN_STOCK assets · transfer: also REPAIRED and on-shelf assets in repair (those need asset.override)',
+    description: 'issue (default): IN_STOCK assets (never DAMAGED) · transfer: also DAMAGED, REPAIRED and on-shelf assets in repair (those need asset.override)',
   })
   @IsOptional()
   @IsIn(['issue', 'transfer'])
@@ -106,7 +106,7 @@ export class AvailabilityDto {
   @ApiProperty({ format: 'uuid' }) warehouseId!: string;
   @ApiProperty({ description: 'Decimal string: total on hand in the warehouse' }) totalQuantity!: string;
   @ApiProperty({ type: [AvailableSlotDto], description: 'Slots with quantity > 0, largest first' }) slots!: AvailableSlotDto[];
-  @ApiProperty({ type: [AvailableAssetDto], description: 'SERIALIZED: IN_STOCK assets in the warehouse' }) assets!: AvailableAssetDto[];
+  @ApiProperty({ type: [AvailableAssetDto], description: 'SERIALIZED: IN_STOCK assets in the warehouse (plus DAMAGED / repair statuses for a transfer)' }) assets!: AvailableAssetDto[];
 }
 
 export class LedgerQueryDto extends PaginationQueryDto {

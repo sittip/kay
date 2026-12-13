@@ -5,17 +5,19 @@
 //
 // What can be reversed (otherwise 409 REVERSAL_NOT_ALLOWED with details.reason):
 //   STOCK_IN          the received stock must still be there (else INSUFFICIENT_STOCK); its assets must be
-//                     IN_STOCK in their receipt slot (ASSET_MOVED). The assets are voided (DISPOSED +
+//                     IN_STOCK / DAMAGED in their receipt slot (ASSET_MOVED). The assets are voided (DISPOSED +
 //                     voided_at) so the same serial numbers can be received again.
 //   STOCK_OUT         nothing returned yet (HAS_RETURNS: reverse the returns first); assets still held
 //                     under this issue (ASSET_MOVED). The assignment is closed by the reversal.
-//   TRANSFER          assets still in the destination slot, IN_STOCK or REPAIRED (ASSET_MOVED; an asset in
+//   TRANSFER          assets still in the destination slot, IN_STOCK, DAMAGED or REPAIRED (ASSET_MOVED; an asset in
 //                     repair is moved back only after its repair).
-//   RETURN            returned assets still IN_STOCK in the return slot (ASSET_MOVED). The assignment is
+//   RETURN            returned assets still IN_STOCK in the return slot (ASSET_MOVED; a DAMAGED one cannot go
+//                     back to its holder: inspect it first). The assignment is
 //                     re-opened.
 //   ADJUSTMENT,       lost / retired assets still RETIRED (DISPOSED: ASSET_DISPOSED — disposals are final),
-//   COUNT_ADJUSTMENT  found assets still IN_STOCK in the slot they were put into (ASSET_MOVED).
+//   COUNT_ADJUSTMENT  found assets still IN_STOCK / DAMAGED in the slot they were put into (ASSET_MOVED).
 //   REVERSAL          never (IS_REVERSAL). A REVERSED document: 409 ALREADY_REVERSED.
+import { SHELF_ASSET_STATUSES, shelfStatus } from '../assets/asset-rules';
 import { Injectable } from '@nestjs/common';
 import Decimal from 'decimal.js';
 import { AuditService } from '../../common/audit/audit.service';
@@ -59,8 +61,8 @@ interface OriginalItem {
   remarks: string | null;
 }
 
-const SHELF_STATUSES = ['IN_STOCK'];
-const TRANSFER_BACK = ['IN_STOCK', 'REPAIRED'];
+const SHELF_STATUSES: readonly string[] = SHELF_ASSET_STATUSES;
+const TRANSFER_BACK = ['IN_STOCK', 'DAMAGED', 'REPAIRED'];
 
 function refuse(reason: ReversalRefusal, extra: Record<string, unknown> = {}): never {
   throw new AppException('REVERSAL_NOT_ALLOWED', { details: { reason, ...extra } });
@@ -228,7 +230,7 @@ export class StockReversalService {
       const moved = () => refuse('ASSET_MOVED', { line: item.line_no, assetCode: asset.asset_code, status: asset.status });
       switch (original.transaction_type) {
         case 'STOCK_IN':
-          if (asset.status !== 'IN_STOCK' || !at(item.in_warehouse_id, item.to_location_id)) moved();
+          if (!SHELF_STATUSES.includes(asset.status) || !at(item.in_warehouse_id, item.to_location_id)) moved();
           break;
         case 'TRANSFER':
           if (!TRANSFER_BACK.includes(asset.status) || !at(item.in_warehouse_id, item.to_location_id)) moved();
@@ -300,16 +302,16 @@ export class StockReversalService {
             [assignment.id, reversal.id, actor.id, asset.condition],
           );
           await client.query(
-            `UPDATE assets SET status = 'IN_STOCK', warehouse_id = $2, location_id = $3, current_holder_id = NULL, current_department_id = NULL,
+            `UPDATE assets SET status = $5, warehouse_id = $2, location_id = $3, current_holder_id = NULL, current_department_id = NULL,
                                version = version + 1, updated_by = $4
               WHERE id = $1`,
-            [asset.id, item.out_warehouse_id, item.from_location_id, actor.id],
+            [asset.id, item.out_warehouse_id, item.from_location_id, actor.id, shelfStatus(asset.condition)],
           );
           history.push({
             ...base,
             eventType: 'RETURNED',
             fromStatus: 'ASSIGNED',
-            toStatus: 'IN_STOCK',
+            toStatus: shelfStatus(asset.condition),
             fromHolderId: asset.current_holder_id,
             toWarehouseId: item.out_warehouse_id,
             toLocationId: item.from_location_id,
@@ -362,12 +364,12 @@ export class StockReversalService {
         case 'COUNT_ADJUSTMENT':
           if (item.from_location_id) {
             await client.query(
-              `UPDATE assets SET status = 'IN_STOCK', warehouse_id = $2, location_id = $3, retired_at = NULL, retirement_code = NULL, retirement_note = NULL,
+              `UPDATE assets SET status = $5, warehouse_id = $2, location_id = $3, retired_at = NULL, retirement_code = NULL, retirement_note = NULL,
                                  version = version + 1, updated_by = $4
                 WHERE id = $1`,
-              [asset.id, item.out_warehouse_id, item.from_location_id, actor.id],
+              [asset.id, item.out_warehouse_id, item.from_location_id, actor.id, shelfStatus(asset.condition)],
             );
-            history.push({ ...base, eventType: 'ADJUSTED', fromStatus: 'RETIRED', toStatus: 'IN_STOCK', toWarehouseId: item.out_warehouse_id, toLocationId: item.from_location_id });
+            history.push({ ...base, eventType: 'ADJUSTED', fromStatus: 'RETIRED', toStatus: shelfStatus(asset.condition), toWarehouseId: item.out_warehouse_id, toLocationId: item.from_location_id });
           } else {
             await client.query(
               `UPDATE assets SET status = 'RETIRED', location_id = NULL, retired_at = now(), retirement_code = 'LOST', retirement_note = $3,

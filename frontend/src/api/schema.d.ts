@@ -1487,7 +1487,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Retire (lost / unrepairable / obsolete): IN_STOCK -> RETIRED with an ADJUSTMENT OUT document */
+        /** Retire (lost / unrepairable / obsolete): IN_STOCK or DAMAGED -> RETIRED with an ADJUSTMENT OUT document */
         post: operations["AssetsController_retire"];
         delete?: never;
         options?: never;
@@ -1504,7 +1504,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Dispose: IN_STOCK -> DISPOSED with an ADJUSTMENT OUT document (ADJ-YYYY-######), or RETIRED -> DISPOSED */
+        /** Dispose: IN_STOCK or DAMAGED -> DISPOSED with an ADJUSTMENT OUT document (ADJ-YYYY-######), or RETIRED -> DISPOSED */
         post: operations["AssetsController_dispose"];
         delete?: never;
         options?: never;
@@ -3553,7 +3553,7 @@ export interface components {
             quantity?: string;
             /**
              * Format: uuid
-             * @description SERIALIZED products: the IN_STOCK asset to hand over
+             * @description SERIALIZED products: the IN_STOCK asset to hand over (DAMAGED assets cannot be issued: 409 ASSET_NOT_AVAILABLE)
              */
             assetId?: string;
             /**
@@ -3728,7 +3728,7 @@ export interface components {
             quantity?: string;
             /**
              * Format: uuid
-             * @description SERIALIZED products: the asset to move (IN_STOCK or REPAIRED in fromWarehouseId; in repair only with overrideReason)
+             * @description SERIALIZED products: the asset to move (IN_STOCK, DAMAGED or REPAIRED in fromWarehouseId; in repair only with overrideReason)
              */
             assetId?: string;
             /**
@@ -3823,7 +3823,7 @@ export interface components {
              * @example 5
              */
             quantity?: string;
-            /** @description Inspected condition; the asset comes back IN_STOCK with it (report a repair for a broken one) */
+            /** @description Inspected condition: the asset comes back IN_STOCK, or DAMAGED (cannot be issued) when DAMAGED / BROKEN */
             condition: components["schemas"]["AssetCondition"];
         };
         CreateReturnDto: {
@@ -4110,7 +4110,7 @@ export interface components {
             quantity: string;
         };
         /** @enum {string} */
-        AssetStatus: "IN_STOCK" | "ASSIGNED" | "REPAIR_REQUESTED" | "UNDER_REPAIR" | "WAITING_PARTS" | "REPAIRED" | "RETIRED" | "DISPOSED";
+        AssetStatus: "IN_STOCK" | "ASSIGNED" | "DAMAGED" | "REPAIR_REQUESTED" | "UNDER_REPAIR" | "WAITING_PARTS" | "REPAIRED" | "RETIRED" | "DISPOSED";
         AvailableAssetDto: {
             /** Format: uuid */
             id: string;
@@ -4141,7 +4141,7 @@ export interface components {
             totalQuantity: string;
             /** @description Slots with quantity > 0, largest first */
             slots: components["schemas"]["AvailableSlotDto"][];
-            /** @description SERIALIZED: IN_STOCK assets in the warehouse */
+            /** @description SERIALIZED: IN_STOCK assets in the warehouse (plus DAMAGED / repair statuses for a transfer) */
             assets: components["schemas"]["AvailableAssetDto"][];
         };
         LedgerEntryDto: {
@@ -4524,9 +4524,9 @@ export interface components {
             edit: boolean;
             /** @description May report a repair (POST /repairs) */
             repair: boolean;
-            /** @description May retire (IN_STOCK -> RETIRED, ADJUSTMENT OUT) */
+            /** @description May retire (IN_STOCK or DAMAGED -> RETIRED, ADJUSTMENT OUT) */
             retire: boolean;
-            /** @description May dispose (IN_STOCK with ADJUSTMENT OUT, or RETIRED) */
+            /** @description May dispose (IN_STOCK or DAMAGED with ADJUSTMENT OUT, or RETIRED) */
             dispose: boolean;
         };
         AssetDetailDto: {
@@ -4685,6 +4685,8 @@ export interface components {
             assetCode: string;
             serialNumber: string;
             assetStatus: components["schemas"]["AssetStatus"];
+            /** @description Current condition; DAMAGED / BROKEN sends a shelf asset back DAMAGED */
+            assetCondition: components["schemas"]["AssetCondition"];
             /**
              * Format: uuid
              * @description Who holds the asset (it goes back to them when the request ends)
@@ -4836,6 +4838,8 @@ export interface components {
             assetCode: string;
             serialNumber: string;
             assetStatus: components["schemas"]["AssetStatus"];
+            /** @description Current condition; DAMAGED / BROKEN sends a shelf asset back DAMAGED */
+            assetCondition: components["schemas"]["AssetCondition"];
             /**
              * Format: uuid
              * @description Who holds the asset (it goes back to them when the request ends)
@@ -5000,8 +5004,11 @@ export interface components {
             /** @description Σ on-hand quantity (all units) */
             totalStockQty: string;
             totalAssets: number;
+            /** @description IN_STOCK: available (usable, on a store slot) */
             assetsInStock: number;
             assignedAssets: number;
+            /** @description DAMAGED: on a store slot, condition DAMAGED / BROKEN, cannot be issued */
+            assetsDamaged: number;
             /** @description REPAIR_REQUESTED + UNDER_REPAIR + WAITING_PARTS + REPAIRED */
             assetsInRepair: number;
             assetsUnderRepair: number;
@@ -5046,7 +5053,7 @@ export interface components {
         };
         AssetStatusCountDto: {
             /** @enum {string} */
-            status: "IN_STOCK" | "ASSIGNED" | "REPAIR_REQUESTED" | "UNDER_REPAIR" | "WAITING_PARTS" | "REPAIRED" | "RETIRED" | "DISPOSED";
+            status: "IN_STOCK" | "ASSIGNED" | "DAMAGED" | "REPAIR_REQUESTED" | "UNDER_REPAIR" | "WAITING_PARTS" | "REPAIRED" | "RETIRED" | "DISPOSED";
             count: number;
         };
         LowStockItemDto: {
@@ -5235,7 +5242,7 @@ export interface components {
             /** @enum {string} */
             transactionType?: "STOCK_IN" | "STOCK_OUT" | "TRANSFER" | "RETURN" | "ADJUSTMENT" | "COUNT_ADJUSTMENT" | "REVERSAL";
             /** @enum {string} */
-            assetStatus?: "IN_STOCK" | "ASSIGNED" | "REPAIR_REQUESTED" | "UNDER_REPAIR" | "WAITING_PARTS" | "REPAIRED" | "RETIRED" | "DISPOSED";
+            assetStatus?: "IN_STOCK" | "ASSIGNED" | "DAMAGED" | "REPAIR_REQUESTED" | "UNDER_REPAIR" | "WAITING_PARTS" | "REPAIRED" | "RETIRED" | "DISPOSED";
             /** @enum {string} */
             warrantyState?: "NONE" | "ACTIVE" | "EXPIRING" | "EXPIRED";
             /** @enum {string} */
@@ -9125,7 +9132,7 @@ export interface operations {
             query: {
                 productId: string;
                 warehouseId: string;
-                /** @description issue (default): IN_STOCK assets · transfer: also REPAIRED and on-shelf assets in repair (those need asset.override) */
+                /** @description issue (default): IN_STOCK assets (never DAMAGED) · transfer: also DAMAGED, REPAIRED and on-shelf assets in repair (those need asset.override) */
                 purpose?: "issue" | "transfer";
             };
             header?: never;
@@ -11189,7 +11196,7 @@ export interface operations {
                 employeeId?: string;
                 departmentId?: string;
                 transactionType?: "STOCK_IN" | "STOCK_OUT" | "TRANSFER" | "RETURN" | "ADJUSTMENT" | "COUNT_ADJUSTMENT" | "REVERSAL";
-                assetStatus?: "IN_STOCK" | "ASSIGNED" | "REPAIR_REQUESTED" | "UNDER_REPAIR" | "WAITING_PARTS" | "REPAIRED" | "RETIRED" | "DISPOSED";
+                assetStatus?: "IN_STOCK" | "ASSIGNED" | "DAMAGED" | "REPAIR_REQUESTED" | "UNDER_REPAIR" | "WAITING_PARTS" | "REPAIRED" | "RETIRED" | "DISPOSED";
                 warrantyState?: "NONE" | "ACTIVE" | "EXPIRING" | "EXPIRED";
                 stockStatus?: "LOW_STOCK" | "OUT_OF_STOCK";
                 slotState?: "EMPTY" | "IN_USE" | "FULL";
@@ -11264,7 +11271,7 @@ export interface operations {
                 employeeId?: string;
                 departmentId?: string;
                 transactionType?: "STOCK_IN" | "STOCK_OUT" | "TRANSFER" | "RETURN" | "ADJUSTMENT" | "COUNT_ADJUSTMENT" | "REVERSAL";
-                assetStatus?: "IN_STOCK" | "ASSIGNED" | "REPAIR_REQUESTED" | "UNDER_REPAIR" | "WAITING_PARTS" | "REPAIRED" | "RETIRED" | "DISPOSED";
+                assetStatus?: "IN_STOCK" | "ASSIGNED" | "DAMAGED" | "REPAIR_REQUESTED" | "UNDER_REPAIR" | "WAITING_PARTS" | "REPAIRED" | "RETIRED" | "DISPOSED";
                 warrantyState?: "NONE" | "ACTIVE" | "EXPIRING" | "EXPIRED";
                 stockStatus?: "LOW_STOCK" | "OUT_OF_STOCK";
                 slotState?: "EMPTY" | "IN_USE" | "FULL";

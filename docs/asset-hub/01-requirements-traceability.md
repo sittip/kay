@@ -39,7 +39,7 @@
 | ปิดใช้งานบัญชี | ✅ | `users.is_active` |
 | บันทึกประวัติการเข้าสู่ระบบ | 🟡 | เก็บ `users.last_login_at` และ `AUTH.LINK` ใน audit; ประวัติ login ทุกครั้งอยู่ที่ Supabase Auth logs ยังไม่ดึงมาแสดง |
 | `user_roles` (หลาย role) | ❌ ตัดสินใจไม่ทำ (D4) | 1 role ต่อผู้ใช้ |
-| สถานะครุภัณฑ์ Available / In Use / Under Repair / Waiting for Repair / Damaged / Retired / Disposed | 🟡 Phase 4 | ปัจจุบัน `IN_STOCK, ASSIGNED, REPAIR_REQUESTED, UNDER_REPAIR, WAITING_PARTS, REPAIRED, RETIRED, DISPOSED`; สภาพ (Damaged) อยู่ใน `asset_condition` |
+| สถานะครุภัณฑ์ Available / In Use / Under Repair / Waiting for Repair / Damaged / Retired / Disposed | ✅ Phase 4 | ทางเลือก A: คงรหัส enum เดิม แสดงชื่อตาม spec — `IN_STOCK`=พร้อมใช้งาน, `ASSIGNED`=ใช้งานอยู่, `REPAIR_REQUESTED`=รอซ่อม, `UNDER_REPAIR`=กำลังซ่อม (`WAITING_PARTS`=กำลังซ่อม · รออะไหล่), `DAMAGED`=ชำรุด (ใหม่, migration 0026), `RETIRED`=ปลดระวาง, `DISPOSED`=จำหน่าย, `REPAIRED`=ซ่อมเสร็จ รอส่งคืน; test: `assets.int-spec.ts`, `repairs.int-spec.ts`, `stock-movements.int-spec.ts`, E2E `assets.spec.ts` |
 | สถานะงานซ่อม New → Received → Diagnosing → In Progress → Waiting Parts → Completed / Unrepairable → Closed | 🟡 Phase 5 | ปัจจุบัน `REPAIR_REQUESTED, RECEIVED, UNDER_REPAIR, WAITING_PARTS, COMPLETED, CLOSED, CANCELLED` + `repair_outcome` (REPAIRED / NOT_REPAIRED) ใช้แทน Unrepairable; ยังไม่มี Diagnosing |
 | อะไหล่ซ่อม: เลือกจาก Inventory + Lot, ตัดสต็อก, คืนส่วนที่ไม่ใช้ | ❌ Phase 5 | ดูกฎข้อ 12 |
 | Filter รายงานตาม Lot | ❌ Phase 6 | Lot มีแล้ว (Phase 3): ตอนนี้กรองได้ที่ `/lots`, `/inventory/ledger?lotId=`, `/assets?lotId=` แต่ยังไม่มีในหน้ารายงาน |

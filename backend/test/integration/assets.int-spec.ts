@@ -251,12 +251,47 @@ describe('HTTP: asset management', () => {
   // --- condition and retirement ---------------------------------------------------------------------
 
   describe('condition and retirement', () => {
-    it('edits the condition without changing the status', async () => {
+    it('a damaged condition on the shelf makes the asset DAMAGED; inspected as usable it is IN_STOCK again', async () => {
       const [a] = await receive(1);
       const res = await http().patch(`/api/v1/assets/${a}`).set(await as(INV_ADMIN)).send({ condition: 'DAMAGED' }).then(status(200));
-      expect(res.body).toMatchObject({ status: 'IN_STOCK', condition: 'DAMAGED' });
+      expect(res.body).toMatchObject({ status: 'DAMAGED', condition: 'DAMAGED', actions: { edit: true, repair: true, retire: true, dispose: true } });
+      const changed = await one<{ event_type: string; from_status: string; to_status: string }>(
+        `SELECT event_type, from_status, to_status FROM asset_history WHERE asset_id = $1 AND event_type = 'STATUS_CHANGED'`,
+        [a],
+      );
+      expect(changed).toEqual({ event_type: 'STATUS_CHANGED', from_status: 'IN_STOCK', to_status: 'DAMAGED' });
+      // Another bad condition keeps it DAMAGED (plain UPDATED event)
+      const broken = await http().patch(`/api/v1/assets/${a}`).set(await as(INV_ADMIN)).send({ condition: 'BROKEN' }).then(status(200));
+      expect(broken.body.status).toBe('DAMAGED');
+      // Never issued while DAMAGED
+      const out = await issue(a, somchai);
+      expect(out.status).toBe(409);
+      expect(out.body.code).toBe('ASSET_NOT_AVAILABLE');
+      // The database refuses any writer: DAMAGED -> ASSIGNED, a usable DAMAGED unit, a broken IN_STOCK one
+      const hint = (sql: string, params: unknown[]) =>
+        service.query(sql, params).then(() => 'ok', (e: { hint?: string; constraint?: string }) => e.hint ?? e.constraint);
+      expect(await hint(`UPDATE assets SET status = 'ASSIGNED', location_id = NULL, current_holder_id = $2 WHERE id = $1`, [a, somchai])).toBe('INVALID_ASSET_TRANSITION');
+      expect(await hint(`UPDATE assets SET condition = 'GOOD' WHERE id = $1`, [a])).toBe('chk_asset_damaged');
+      expect(await hint(`UPDATE assets SET status = 'IN_STOCK' WHERE id = $1`, [a])).toBe('chk_asset_in_stock');
+      // Inspected: usable again
+      const ok = await http().patch(`/api/v1/assets/${a}`).set(await as(INV_ADMIN)).send({ condition: 'FAIR' }).then(status(200));
+      expect(ok.body).toMatchObject({ status: 'IN_STOCK', condition: 'FAIR' });
       await http().patch(`/api/v1/assets/${a}`).set(await as(INV_ADMIN)).send({ condition: 'MELTED' }).then(status(400));
       await http().post(`/api/v1/assets/${a}/status`).set(await as(ADMIN)).send({ status: 'DAMAGED', reason: 'ตกพื้น' }).then(status(404));
+    });
+
+    it('retires and disposes a DAMAGED asset with an ADJUSTMENT OUT', async () => {
+      const [a, b] = await receive(2);
+      for (const id of [a, b]) await http().patch(`/api/v1/assets/${id}`).set(await as(INV_ADMIN)).send({ condition: 'BROKEN' }).then(status(200));
+      const qtyBefore = Number(await balanceQty());
+      const retired = await retire(a, { code: 'UNREPAIRABLE', reason: 'ซ่อมไม่ได้' }, INV_ADMIN).then(status(201));
+      expect(retired.body.asset).toMatchObject({ status: 'RETIRED', locationId: null });
+      const disposed = await dispose(b, { method: 'SCRAPPED', reason: 'แตกหัก' }, INV_ADMIN).then(status(201));
+      expect(disposed.body.asset).toMatchObject({ status: 'DISPOSED' });
+      expect(disposed.body.transactionNo).toMatch(/^ADJ-/);
+      expect(Number(await balanceQty())).toBe(qtyBefore - 2);
+      const adj = await one<{ reason_code: string }>(`SELECT reason_code FROM stock_adjustments WHERE asset_id = $1`, [b]);
+      expect(adj.reason_code).toBe('DAMAGED');
     });
 
     it('retires an asset with an ADJUSTMENT OUT, then disposes it without stock, idempotently', async () => {
@@ -384,7 +419,11 @@ describe('HTTP: asset management', () => {
           case 'DISPOSED':
             return c.query(`UPDATE assets SET status = 'DISPOSED', location_id = NULL, current_holder_id = NULL, disposed_at = now(), retired_at = NULL, retirement_code = NULL WHERE id = $1`, [a]);
           default:
-            return c.query(`UPDATE assets SET status = $2, location_id = $3, current_holder_id = NULL, disposed_at = NULL, retired_at = NULL, retirement_code = NULL WHERE id = $1`, [a, s, slot]);
+            // On a slot the condition goes with the status: DAMAGED needs a damaged / broken unit, IN_STOCK a usable one.
+            return c.query(
+              `UPDATE assets SET status = $2, condition = $4, location_id = $3, current_holder_id = NULL, disposed_at = NULL, retired_at = NULL, retirement_code = NULL WHERE id = $1`,
+              [a, s, slot, s === 'DAMAGED' ? 'BROKEN' : 'GOOD'],
+            );
         }
       };
 
@@ -427,7 +466,7 @@ describe('HTTP: asset management', () => {
         ASSET_STATUSES.filter((to) => to !== from).map((to) => `${from}->${to}:${canTransition(from, to) ? 'ok' : 'denied'}`),
       );
       expect(results).toEqual(expected);
-      expect(results.filter((r) => r.endsWith(':ok'))).toHaveLength(23);
+      expect(results.filter((r) => r.endsWith(':ok'))).toHaveLength(34);
       expect(await assetRow(a)).toMatchObject({ status: 'IN_STOCK', location_id: slot });
     });
 

@@ -6606,7 +6606,7 @@
             "name": "purpose",
             "required": false,
             "in": "query",
-            "description": "issue (default): IN_STOCK assets · transfer: also REPAIRED and on-shelf assets in repair (those need asset.override)",
+            "description": "issue (default): IN_STOCK assets (never DAMAGED) · transfer: also DAMAGED, REPAIRED and on-shelf assets in repair (those need asset.override)",
             "schema": {
               "type": "string",
               "enum": [
@@ -8165,7 +8165,7 @@
             "bearer": []
           }
         ],
-        "summary": "Retire (lost / unrepairable / obsolete): IN_STOCK -> RETIRED with an ADJUSTMENT OUT document",
+        "summary": "Retire (lost / unrepairable / obsolete): IN_STOCK or DAMAGED -> RETIRED with an ADJUSTMENT OUT document",
         "tags": [
           "Assets"
         ]
@@ -8240,7 +8240,7 @@
             "bearer": []
           }
         ],
-        "summary": "Dispose: IN_STOCK -> DISPOSED with an ADJUSTMENT OUT document (ADJ-YYYY-######), or RETIRED -> DISPOSED",
+        "summary": "Dispose: IN_STOCK or DAMAGED -> DISPOSED with an ADJUSTMENT OUT document (ADJ-YYYY-######), or RETIRED -> DISPOSED",
         "tags": [
           "Assets"
         ]
@@ -10586,6 +10586,7 @@
               "enum": [
                 "IN_STOCK",
                 "ASSIGNED",
+                "DAMAGED",
                 "REPAIR_REQUESTED",
                 "UNDER_REPAIR",
                 "WAITING_PARTS",
@@ -10992,6 +10993,7 @@
               "enum": [
                 "IN_STOCK",
                 "ASSIGNED",
+                "DAMAGED",
                 "REPAIR_REQUESTED",
                 "UNDER_REPAIR",
                 "WAITING_PARTS",
@@ -15752,7 +15754,7 @@
           "assetId": {
             "type": "string",
             "format": "uuid",
-            "description": "SERIALIZED products: the IN_STOCK asset to hand over"
+            "description": "SERIALIZED products: the IN_STOCK asset to hand over (DAMAGED assets cannot be issued: 409 ASSET_NOT_AVAILABLE)"
           },
           "lotId": {
             "type": "string",
@@ -16233,7 +16235,7 @@
           "assetId": {
             "type": "string",
             "format": "uuid",
-            "description": "SERIALIZED products: the asset to move (IN_STOCK or REPAIRED in fromWarehouseId; in repair only with overrideReason)"
+            "description": "SERIALIZED products: the asset to move (IN_STOCK, DAMAGED or REPAIRED in fromWarehouseId; in repair only with overrideReason)"
           },
           "lotId": {
             "type": "string",
@@ -16451,7 +16453,7 @@
             "description": "QUANTITY lines: decimal string > 0, at most what is still out. Serialized lines are 1"
           },
           "condition": {
-            "description": "Inspected condition; the asset comes back IN_STOCK with it (report a repair for a broken one)",
+            "description": "Inspected condition: the asset comes back IN_STOCK, or DAMAGED (cannot be issued) when DAMAGED / BROKEN",
             "allOf": [
               {
                 "$ref": "#/components/schemas/AssetCondition"
@@ -17286,6 +17288,7 @@
         "enum": [
           "IN_STOCK",
           "ASSIGNED",
+          "DAMAGED",
           "REPAIR_REQUESTED",
           "UNDER_REPAIR",
           "WAITING_PARTS",
@@ -17390,7 +17393,7 @@
             }
           },
           "assets": {
-            "description": "SERIALIZED: IN_STOCK assets in the warehouse",
+            "description": "SERIALIZED: IN_STOCK assets in the warehouse (plus DAMAGED / repair statuses for a transfer)",
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/AvailableAssetDto"
@@ -18728,11 +18731,11 @@
           },
           "retire": {
             "type": "boolean",
-            "description": "May retire (IN_STOCK -> RETIRED, ADJUSTMENT OUT)"
+            "description": "May retire (IN_STOCK or DAMAGED -> RETIRED, ADJUSTMENT OUT)"
           },
           "dispose": {
             "type": "boolean",
-            "description": "May dispose (IN_STOCK with ADJUSTMENT OUT, or RETIRED)"
+            "description": "May dispose (IN_STOCK or DAMAGED with ADJUSTMENT OUT, or RETIRED)"
           }
         },
         "required": [
@@ -19342,6 +19345,14 @@
               }
             ]
           },
+          "assetCondition": {
+            "description": "Current condition; DAMAGED / BROKEN sends a shelf asset back DAMAGED",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AssetCondition"
+              }
+            ]
+          },
           "holderId": {
             "type": "string",
             "nullable": true,
@@ -19494,6 +19505,7 @@
           "assetCode",
           "serialNumber",
           "assetStatus",
+          "assetCondition",
           "holderId",
           "holderName",
           "sku",
@@ -19880,6 +19892,14 @@
               }
             ]
           },
+          "assetCondition": {
+            "description": "Current condition; DAMAGED / BROKEN sends a shelf asset back DAMAGED",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AssetCondition"
+              }
+            ]
+          },
           "holderId": {
             "type": "string",
             "nullable": true,
@@ -20052,6 +20072,7 @@
           "assetCode",
           "serialNumber",
           "assetStatus",
+          "assetCondition",
           "holderId",
           "holderName",
           "sku",
@@ -20406,10 +20427,15 @@
             "type": "number"
           },
           "assetsInStock": {
-            "type": "number"
+            "type": "number",
+            "description": "IN_STOCK: available (usable, on a store slot)"
           },
           "assignedAssets": {
             "type": "number"
+          },
+          "assetsDamaged": {
+            "type": "number",
+            "description": "DAMAGED: on a store slot, condition DAMAGED / BROKEN, cannot be issued"
           },
           "assetsInRepair": {
             "type": "number",
@@ -20476,6 +20502,7 @@
           "totalAssets",
           "assetsInStock",
           "assignedAssets",
+          "assetsDamaged",
           "assetsInRepair",
           "assetsUnderRepair",
           "assetsWaitingParts",
@@ -20570,6 +20597,7 @@
             "enum": [
               "IN_STOCK",
               "ASSIGNED",
+              "DAMAGED",
               "REPAIR_REQUESTED",
               "UNDER_REPAIR",
               "WAITING_PARTS",
@@ -21370,6 +21398,7 @@
             "enum": [
               "IN_STOCK",
               "ASSIGNED",
+              "DAMAGED",
               "REPAIR_REQUESTED",
               "UNDER_REPAIR",
               "WAITING_PARTS",

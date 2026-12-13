@@ -8,6 +8,7 @@
 // The adjustment posted at the end is counted_qty - book_qty, applied to the balance at posting time.
 // Movements before the line was counted are therefore part of the counted figure, movements after it
 // stay on top of the adjustment: nothing is lost and nothing is counted twice.
+import { SHELF_ASSET_STATUSES, shelfStatus } from '../assets/asset-rules';
 import { Injectable } from '@nestjs/common';
 import Decimal from 'decimal.js';
 import { AuditService } from '../../common/audit/audit.service';
@@ -35,7 +36,7 @@ import { AssetHistoryEntry, StockSupport } from './stock-support.service';
 
 const OPEN_STATUSES: StockCountStatus[] = ['DRAFT', 'IN_PROGRESS', 'COMPLETED'];
 /** Assets a count expects on their slot (V3: assets in repair are not counted; lost ones become RETIRED / LOST). */
-const SHELF_STATUSES = ['IN_STOCK'];
+const SHELF_STATUSES: readonly string[] = SHELF_ASSET_STATUSES;
 
 interface CountRow {
   id: string;
@@ -293,7 +294,7 @@ export class StockCountsService {
          SELECT $1, a.product_id, a.location_id, a.id, 1
            FROM assets a
            JOIN warehouse_locations l ON l.id = a.location_id
-          WHERE a.status = 'IN_STOCK' AND ${IN_SCOPE('$2', '$3')}`,
+          WHERE a.status IN ('IN_STOCK', 'DAMAGED') AND ${IN_SCOPE('$2', '$3')}`,
         [count.id, count.warehouse_id, count.scope_path],
       );
       await client.query(`UPDATE stock_counts SET status = 'IN_PROGRESS', snapshot_at = now(), started_at = now() WHERE id = $1`, [count.id]);
@@ -611,17 +612,17 @@ export class StockCountsService {
             );
           } else {
             await client.query(
-              `UPDATE assets SET status = 'IN_STOCK', warehouse_id = $2, location_id = $3, retired_at = NULL, retirement_code = NULL, retirement_note = NULL,
+              `UPDATE assets SET status = $5, warehouse_id = $2, location_id = $3, retired_at = NULL, retirement_code = NULL, retirement_note = NULL,
                                  version = version + 1, updated_by = $4
                 WHERE id = $1`,
-              [asset.id, wh, line.to!.locationId, actor.id],
+              [asset.id, wh, line.to!.locationId, actor.id, shelfStatus(asset.condition)],
             );
           }
           history.push({
             assetId: asset.id,
             eventType: 'ADJUSTED',
             fromStatus: asset.status,
-            toStatus: line.from ? 'RETIRED' : 'IN_STOCK',
+            toStatus: line.from ? 'RETIRED' : shelfStatus(asset.condition),
             fromWarehouseId: line.from ? wh : null,
             fromLocationId: line.from?.locationId ?? null,
             toWarehouseId: line.to ? wh : null,

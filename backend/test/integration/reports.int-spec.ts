@@ -313,7 +313,7 @@ describe('HTTP: dashboard & reports', () => {
       const summary = await report('stock-summary', { groupBy: 'WAREHOUSE' }, email);
       expect(summary.totals?.quantity).toBe(s.totalStockQty);
       const statusCounts = (await get('dashboard/asset-status', email).then(status(200))).body as { status: string; count: number }[];
-      expect(statusCounts).toHaveLength(8);
+      expect(statusCounts).toHaveLength(9);
       expect(statusCounts.filter((c) => !['DISPOSED', 'RETIRED'].includes(c.status)).reduce((n, c) => n + c.count, 0)).toBe(s.totalAssets);
     });
 

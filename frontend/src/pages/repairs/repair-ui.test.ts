@@ -6,12 +6,14 @@ describe('repair ui helpers', () => {
   it('reports only assets in service', () => {
     expect(canReport('IN_STOCK')).toBe(true);
     expect(canReport('ASSIGNED')).toBe(true);
+    expect(canReport('DAMAGED')).toBe(true);
     for (const s of ['REPAIR_REQUESTED', 'UNDER_REPAIR', 'WAITING_PARTS', 'REPAIRED', 'RETIRED', 'DISPOSED'] as const) expect(canReport(s)).toBe(false);
   });
 
-  it('returns the asset to its holder or the shelf', () => {
-    expect(serviceStatus('u1')).toBe('ASSIGNED');
-    expect(serviceStatus(null)).toBe('IN_STOCK');
+  it('returns the asset to its holder or the shelf (DAMAGED when broken)', () => {
+    expect(serviceStatus('u1', 'BROKEN')).toBe('ASSIGNED');
+    expect(serviceStatus(null, 'GOOD')).toBe('IN_STOCK');
+    expect(serviceStatus(null, 'BROKEN')).toBe('DAMAGED');
   });
 
   it('cleans the part rows of a log: no price, positive quantities, blank rows ignored', () => {

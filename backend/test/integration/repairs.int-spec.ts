@@ -237,6 +237,36 @@ describe('HTTP: repair management', () => {
       expect(await assetRow(a)).toMatchObject({ status: 'ASSIGNED', current_holder_id: somchai });
     });
 
+    it('repairs a DAMAGED shelf asset: repaired goes back IN_STOCK, not repaired or cancelled back to DAMAGED', async () => {
+      const [a, b, c] = await receive(3);
+      for (const id of [a, b, c]) await http().patch(`/api/v1/assets/${id}`).set(await as(ADMIN)).send({ condition: 'BROKEN' }).then(status(200));
+      expect(await assetRow(a)).toMatchObject({ status: 'DAMAGED' });
+
+      const fixed = await report(a).then(status(201));
+      expect(fixed.body.assetStatus).toBe('REPAIR_REQUESTED');
+      const before = await one<{ asset_status_before: string }>(`SELECT asset_status_before FROM repair_requests WHERE id = $1`, [fixed.body.id]);
+      expect(before.asset_status_before).toBe('DAMAGED');
+      await act(fixed.body.id, 'receive', OFFICER, { technicianId: technician }).then(status(200));
+      await act(fixed.body.id, 'start').then(status(200));
+      await act(fixed.body.id, 'complete', TECHNICIAN, { outcome: 'REPAIRED', result: 'เปลี่ยนจอ', conditionAfter: 'GOOD' }).then(status(200));
+      expect(await assetRow(a)).toMatchObject({ status: 'REPAIRED', condition: 'GOOD' });
+      const closed = await act(fixed.body.id, 'close', TECHNICIAN).then(status(200));
+      expect(closed.body.assetStatus).toBe('IN_STOCK');
+      expect(await assetRow(a)).toMatchObject({ status: 'IN_STOCK', condition: 'GOOD', location_id: slot });
+
+      const notFixed = await report(b).then(status(201));
+      await act(notFixed.body.id, 'receive', OFFICER, { technicianId: technician }).then(status(200));
+      await act(notFixed.body.id, 'start').then(status(200));
+      const done = await act(notFixed.body.id, 'complete', TECHNICIAN, { outcome: 'NOT_REPAIRED', result: 'ซ่อมไม่ได้', conditionAfter: 'BROKEN' }).then(status(200));
+      expect(done.body.assetStatus).toBe('DAMAGED');
+      expect(await assetRow(b)).toMatchObject({ status: 'DAMAGED', condition: 'BROKEN', location_id: slot });
+
+      const cancelled = await report(c).then(status(201));
+      const back = await act(cancelled.body.id, 'cancel', STAFF_BKK, { reason: 'แจ้งผิดเครื่อง' }).then(status(200));
+      expect(back.body.assetStatus).toBe('DAMAGED');
+      expect(await assetRow(c)).toMatchObject({ status: 'DAMAGED' });
+    });
+
     it('lets the reporter cancel only while the request is new', async () => {
       const [a, b] = await receive(2);
       await issue(a, somchai);

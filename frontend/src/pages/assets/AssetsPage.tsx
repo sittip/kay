@@ -19,7 +19,7 @@ import { AssetStatusBadge, ConditionBadge, WarrantyBadge } from './AssetComponen
 import { labelsHref } from './asset-ui';
 
 const PAGE_SIZE = 20;
-const TILES: AssetStatus[] = ['IN_STOCK', 'ASSIGNED', 'UNDER_REPAIR', 'RETIRED'];
+const TILES: AssetStatus[] = ['IN_STOCK', 'ASSIGNED', 'DAMAGED', 'UNDER_REPAIR', 'RETIRED'];
 
 export function AssetsPage() {
   const { t, pick } = useI18n();
@@ -139,7 +139,7 @@ export function AssetsPage() {
       />
 
       {staff && (
-        <div className="mb-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-6" aria-label={t('asset.summary')}>
+        <div className="mb-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7" aria-label={t('asset.summary')}>
           {TILES.map((s) => (
             <StatTile
               key={s}

@@ -120,7 +120,7 @@ export class InventoryService {
 
   /**
    * What can be issued (or moved): slots with stock and (serialized) the assets of one product in one warehouse —
-   * IN_STOCK for an issue; for a transfer also REPAIRED and assets in repair that sit on a slot.
+   * IN_STOCK for an issue (never DAMAGED); for a transfer also DAMAGED, REPAIRED and assets in repair that sit on a slot.
    */
   async availability(user: AuthUser, query: AvailabilityQueryDto): Promise<AvailabilityDto> {
     if (!canAccessWarehouse(user, query.warehouseId, 'view')) throw new AppException('WAREHOUSE_ACCESS_DENIED');

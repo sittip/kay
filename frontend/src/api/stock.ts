@@ -79,7 +79,7 @@ export function useLedger(params: LedgerListParams, enabled = true) {
   });
 }
 
-/** issue: IN_STOCK assets · transfer: also REPAIRED and on-shelf assets in repair (moving those needs asset.override). */
+/** issue: IN_STOCK assets (never DAMAGED) · transfer: also DAMAGED, REPAIRED and on-shelf assets in repair (moving those needs asset.override). */
 export type AvailabilityPurpose = 'issue' | 'transfer';
 
 export function useAvailability(productId: string | undefined, warehouseId: string | undefined, purpose: AvailabilityPurpose = 'issue') {

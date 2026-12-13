@@ -323,13 +323,24 @@ describe('HTTP: transfers, returns, adjustments, reversals, stock counts', () =>
       expect(await balance(mouse, slot)).toEqual({ q: '4' });
     });
 
-    it('returns an asset: closes the assignment, keeps a broken one IN_STOCK with its condition', async () => {
+    it('returns an asset: closes the assignment; a broken one comes back DAMAGED and cannot be issued until inspected', async () => {
       const { assetId } = await receiveAsset(slots[9], 'RTN-NB-1');
       const out = await issue([{ productId: notebook, assetId }]);
       const doc = (
         await postDoc('returns', STAFF_BKK, { warehouseId: hq, requesterId: employeeId, lines: [{ referenceItemId: out.items[0].id, toLocationId: slots[9], condition: 'BROKEN', remarks: 'จอแตก' }] }).then(status(201))
       ).body;
-      expect(await asset(assetId)).toMatchObject({ status: 'IN_STOCK', condition: 'BROKEN', location_id: slots[9], current_holder_id: null });
+      expect(await asset(assetId)).toMatchObject({ status: 'DAMAGED', condition: 'BROKEN', location_id: slots[9], current_holder_id: null });
+      const history = await one<{ from_status: string; to_status: string }>(
+        `SELECT from_status, to_status FROM asset_history WHERE asset_id = $1 AND event_type = 'RETURNED'`,
+        [assetId],
+      );
+      expect(history).toEqual({ from_status: 'ASSIGNED', to_status: 'DAMAGED' });
+      // DAMAGED cannot be issued (API refuses; the database state machine refuses any writer).
+      const blocked = await postDoc('stock-out', ADMIN, { warehouseId: hq, requesterId: employeeId, purpose: 'test', lines: [{ productId: notebook, assetId }] });
+      expect(blocked.status).toBe(409);
+      expect(blocked.body).toMatchObject({ code: 'ASSET_NOT_AVAILABLE', details: { status: 'DAMAGED' } });
+      const avail = await http().get('/api/v1/inventory/availability').query({ productId: notebook, warehouseId: hq }).set(await as(ADMIN)).expect(200);
+      expect(avail.body.assets.map((a: { id: string }) => a.id)).not.toContain(assetId);
       const assignment = await one<{ return_transaction_id: string; condition_on_return: string }>(
         'SELECT return_transaction_id, condition_on_return FROM asset_assignments WHERE asset_id = $1',
         [assetId],
@@ -337,8 +348,9 @@ describe('HTTP: transfers, returns, adjustments, reversals, stock counts', () =>
       expect(assignment).toEqual({ return_transaction_id: doc.id, condition_on_return: 'BROKEN' });
       const again = await postDoc('returns', STAFF_BKK, { warehouseId: hq, requesterId: employeeId, lines: [{ referenceItemId: out.items[0].id, toLocationId: slots[9], condition: 'GOOD' }] });
       expect(again.status).toBe(409);
-      // Make it usable again for the tests below
-      await http().patch(`/api/v1/assets/${assetId}`).set(await as(ADMIN)).send({ condition: 'FAIR' }).expect(200);
+      // Inspected and usable: the condition edit puts it back IN_STOCK (STATUS_CHANGED history), ready for the tests below
+      const fixed = await http().patch(`/api/v1/assets/${assetId}`).set(await as(ADMIN)).send({ condition: 'FAIR' }).expect(200);
+      expect(fixed.body).toMatchObject({ status: 'IN_STOCK', condition: 'FAIR' });
     });
   });
 

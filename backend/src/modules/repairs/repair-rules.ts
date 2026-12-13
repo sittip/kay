@@ -6,7 +6,7 @@
 //   UNDER_REPAIR / WAITING_PARTS --complete--> COMPLETED --close--> CLOSED
 //   any active status --cancel--> CANCELLED
 // Asset status follows the request: REPAIR_REQUESTED (requested / received), UNDER_REPAIR, WAITING_PARTS,
-// REPAIRED (completed, repaired) and back to IN_STOCK / ASSIGNED when closed, cancelled or not repairable.
+// REPAIRED (completed, repaired) and back to IN_STOCK / DAMAGED (by condition) / ASSIGNED when closed, cancelled or not repairable.
 import type { AssetStatus } from '../assets/asset-rules';
 
 export const REPAIR_STATUSES = ['REPAIR_REQUESTED', 'RECEIVED', 'UNDER_REPAIR', 'WAITING_PARTS', 'COMPLETED', 'CLOSED', 'CANCELLED'] as const;
@@ -55,10 +55,10 @@ export function isActiveRepair(status: RepairStatus): boolean {
 }
 
 /**
- * Asset status while the request is in `status`. `service` is where the asset goes back to (IN_STOCK on
- * its slot, ASSIGNED with its holder); `outcome` decides it for COMPLETED.
+ * Asset status while the request is in `status`. `service` is where the asset goes back to (IN_STOCK or
+ * DAMAGED on its slot by condition, ASSIGNED with its holder); `outcome` decides it for COMPLETED.
  */
-export function assetStatusFor(status: RepairStatus, service: 'IN_STOCK' | 'ASSIGNED', outcome?: RepairOutcome | null): AssetStatus {
+export function assetStatusFor(status: RepairStatus, service: 'IN_STOCK' | 'ASSIGNED' | 'DAMAGED', outcome?: RepairOutcome | null): AssetStatus {
   switch (status) {
     case 'REPAIR_REQUESTED':
     case 'RECEIVED':

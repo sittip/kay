@@ -19,7 +19,7 @@ import { AppException } from '../../common/errors/app-exception';
 import { buildOrderBy, likePattern } from '../../common/pagination/sort';
 import { DatabaseService, TxClient } from '../../database/database.service';
 import { insertAssetHistory } from '../assets/asset-history';
-import { serviceStatus, type AssetCondition, type AssetStatus } from '../assets/asset-rules';
+import { REPAIRABLE_FROM, serviceStatus, type AssetCondition, type AssetStatus } from '../assets/asset-rules';
 import { TODAY_BKK, Where } from '../assets/assets.service';
 import { assertActiveRef, iso, notFound } from '../master-data/shared';
 import { NotificationsService } from '../notifications/notifications.module';
@@ -86,7 +86,7 @@ const REPAIR_FROM = `
 
 const REPAIR_COLUMNS = `
   r.id, r.repair_no, r.legacy_no, r.status, r.problem_type, r.problem_detail, r.priority, r.asset_id,
-  a.asset_code::text AS asset_code, a.serial_number::text AS serial_number, a.status AS asset_status, a.current_holder_id AS holder_id, hd.full_name AS holder_name, p.sku::text AS sku,
+  a.asset_code::text AS asset_code, a.serial_number::text AS serial_number, a.status AS asset_status, a.condition AS asset_condition, a.current_holder_id AS holder_id, hd.full_name AS holder_name, p.sku::text AS sku,
   p.name AS product_name, p.name_th AS product_name_th, r.warehouse_id, w.code::text AS warehouse_code, r.reporter_id,
   rp.full_name AS reporter_name, r.department_id, d.name AS department_name, r.assigned_technician_id, tc.full_name AS technician_name,
   r.outcome, r.result, r.condition_after, r.vendor_name, r.supplier_id, s.name AS supplier_name, r.is_warranty_claim,
@@ -105,6 +105,7 @@ interface RepairRow {
   asset_code: string;
   serial_number: string;
   asset_status: AssetStatus;
+  asset_condition: AssetCondition;
   holder_id: string | null;
   holder_name: string | null;
   sku: string;
@@ -313,7 +314,7 @@ export class RepairsService {
       if (!staff && asset.current_holder_id !== actor.id) throw notFound('Asset', dto.assetId);
       // Business rules 13/14: only serialized electronic products switched on for repair (also enforced by the DB).
       if (!asset.repair_enabled) throw new AppException('REPAIR_NOT_ENABLED', { details: { assetCode: asset.asset_code } });
-      if (asset.status !== 'IN_STOCK' && asset.status !== 'ASSIGNED') {
+      if (!REPAIRABLE_FROM.includes(asset.status)) {
         const { rows: open } = await client.query<{ repair_no: string }>(
           `SELECT repair_no FROM repair_requests WHERE asset_id = $1 AND status IN ${ACTIVE_SQL}`,
           [asset.id],
@@ -597,7 +598,7 @@ export class RepairsService {
       const change = await apply(client, repair);
       const outcome = change.outcome ?? repair.outcome;
       const condition = change.condition ?? asset.condition;
-      const nextAsset = assetStatusFor(to, serviceStatus(asset.current_holder_id), outcome);
+      const nextAsset = assetStatusFor(to, serviceStatus(asset.current_holder_id, condition), outcome);
 
       const set = Object.entries(change.set).filter(([, v]) => v !== undefined);
       const values: unknown[] = [repair.id, to];
@@ -847,6 +848,7 @@ function toRepairDto(r: RepairRow): RepairDto {
     assetCode: r.asset_code,
     serialNumber: r.serial_number,
     assetStatus: r.asset_status,
+    assetCondition: r.asset_condition,
     holderId: r.holder_id,
     holderName: r.holder_name,
     sku: r.sku,

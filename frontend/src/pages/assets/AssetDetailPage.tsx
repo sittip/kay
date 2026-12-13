@@ -59,7 +59,8 @@ export function AssetDetailPage() {
           <span className="flex flex-wrap items-center gap-2">
             <span className="font-mono">{a.assetCode}</span>
             <AssetStatusBadge status={a.status} />
-            <ConditionBadge condition={a.condition} />
+            {/* A DAMAGED status already says "ชำรุด": the same condition badge would repeat it. */}
+            {!(a.status === 'DAMAGED' && a.condition === 'DAMAGED') && <ConditionBadge condition={a.condition} />}
           </span>
         }
         description={`${a.sku} · SN ${a.serialNumber}`}
@@ -85,6 +86,11 @@ export function AssetDetailPage() {
                   </Link>
                 </Button>
               </div>
+            </Alert>
+          )}
+          {a.status === 'DAMAGED' && (
+            <Alert variant="warning" title={t('asset.damagedTitle')}>
+              {t('asset.damagedHint')}
             </Alert>
           )}
           {a.status === 'RETIRED' && (

@@ -14,12 +14,12 @@ import { CreateAdjustmentDto, CreateReturnDto, CreateTransferDto, ReturnableItem
 import { StockWarningDto } from './dto/stock-document.dto';
 import { CreateResult, StockDocumentsService } from './stock-documents.service';
 import { balanceKey, EngineLine, StockEngine, touchedKeys } from './stock-engine.service';
-import { REPAIR_ASSET_STATUSES, TRANSFERABLE_FROM } from '../assets/asset-rules';
+import { REPAIR_ASSET_STATUSES, SHELF_ASSET_STATUSES, shelfStatus, TRANSFERABLE_FROM } from '../assets/asset-rules';
 import { assertAssetLines, isSerialized, loadStockSettings, requestHash } from './stock-rules';
 import { AssetHistoryEntry, LockedAsset, StockSupport, ValidationIssue } from './stock-support.service';
 
 /** Assets that can be counted lost by an adjustment: in the store, on their slot. */
-const SHELF_STATUSES = ['IN_STOCK'];
+const SHELF_STATUSES: readonly string[] = SHELF_ASSET_STATUSES;
 /** Assets a transfer moves without an override: in the store or back from repair (on their slot). */
 const TRANSFERABLE: readonly string[] = TRANSFERABLE_FROM;
 /** Assets in repair on their slot: a transfer moves them only with asset.override and a reason. */
@@ -362,8 +362,8 @@ export class StockMovementsService {
       for (const line of posted.lines) {
         if (!line.assetId) continue;
         const asset = assets.get(line.assetId)!;
-        // V3: a returned asset is IN_STOCK whatever its condition; a broken one is then reported for repair.
-        const status = 'IN_STOCK';
+        // Phase 4: a returned asset is IN_STOCK, or DAMAGED when returned DAMAGED / BROKEN (cannot be issued again).
+        const status = shelfStatus(dto.lines[line.requestIndex].condition);
         await client.query(
           `UPDATE assets SET status = $2, condition = $3, warehouse_id = $4, location_id = $5, current_holder_id = NULL, current_department_id = NULL,
                              version = version + 1, updated_by = $6
@@ -660,17 +660,17 @@ export class StockMovementsService {
           );
         } else {
           await client.query(
-            `UPDATE assets SET status = 'IN_STOCK', warehouse_id = $2, location_id = $3, retired_at = NULL, retirement_code = NULL, retirement_note = NULL,
+            `UPDATE assets SET status = $5, warehouse_id = $2, location_id = $3, retired_at = NULL, retirement_code = NULL, retirement_note = NULL,
                                version = version + 1, updated_by = $4
               WHERE id = $1`,
-            [asset.id, warehouseId, line.to!.locationId, actor.id],
+            [asset.id, warehouseId, line.to!.locationId, actor.id, shelfStatus(asset.condition)],
           );
         }
         history.push({
           assetId: asset.id,
           eventType: 'ADJUSTED',
           fromStatus: asset.status,
-          toStatus: line.from ? 'RETIRED' : 'IN_STOCK',
+          toStatus: line.from ? 'RETIRED' : shelfStatus(asset.condition),
           fromWarehouseId: line.from ? warehouseId : null,
           toWarehouseId: line.to ? warehouseId : null,
           fromLocationId: line.from?.locationId ?? null,

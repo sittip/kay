@@ -212,8 +212,9 @@ export class DashboardSummaryDto {
   @ApiProperty({ description: 'Products with stock > 0 in scope' }) productsInStock!: number;
   @ApiProperty({ description: 'Σ on-hand quantity (all units)' }) totalStockQty!: string;
   @ApiProperty() totalAssets!: number;
-  @ApiProperty() assetsInStock!: number;
+  @ApiProperty({ description: 'IN_STOCK: available (usable, on a store slot)' }) assetsInStock!: number;
   @ApiProperty() assignedAssets!: number;
+  @ApiProperty({ description: 'DAMAGED: on a store slot, condition DAMAGED / BROKEN, cannot be issued' }) assetsDamaged!: number;
   @ApiProperty({ description: 'REPAIR_REQUESTED + UNDER_REPAIR + WAITING_PARTS + REPAIRED' }) assetsInRepair!: number;
   @ApiProperty() assetsUnderRepair!: number;
   @ApiProperty() assetsWaitingParts!: number;

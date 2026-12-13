@@ -13,9 +13,9 @@ describe('asset ui helpers', () => {
     expect(isBadCondition('FAIR')).toBe(false);
   });
 
-  it('has a badge colour for every V3 status', () => {
+  it('has a badge colour for every status', () => {
     expect(Object.keys(STATUS_VARIANT).sort()).toEqual(
-      ['ASSIGNED', 'DISPOSED', 'IN_STOCK', 'REPAIRED', 'REPAIR_REQUESTED', 'RETIRED', 'UNDER_REPAIR', 'WAITING_PARTS'],
+      ['ASSIGNED', 'DAMAGED', 'DISPOSED', 'IN_STOCK', 'REPAIRED', 'REPAIR_REQUESTED', 'RETIRED', 'UNDER_REPAIR', 'WAITING_PARTS'],
     );
   });
 

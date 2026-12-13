@@ -26,6 +26,7 @@ export type AssetListParams = NonNullable<paths['/api/v1/assets']['get']['parame
 export const ASSET_STATUSES: AssetStatus[] = [
   'IN_STOCK',
   'ASSIGNED',
+  'DAMAGED',
   'REPAIR_REQUESTED',
   'UNDER_REPAIR',
   'WAITING_PARTS',

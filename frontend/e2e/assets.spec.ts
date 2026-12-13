@@ -29,7 +29,7 @@ test('asset lifecycle: repair request workflow, retire with an adjustment docume
   await login(page, 'inventory.admin@example.com');
   await openAsset(page, 'UPS1K-0002');
   const code = (await page.locator('h1 .font-mono').textContent())!.trim();
-  await expect(page.getByText('พร้อมใช้ (ในคลัง)').first()).toBeVisible();
+  await expect(page.getByText('พร้อมใช้งาน', { exact: true }).first()).toBeVisible();
   await expect(page.getByTestId('timeline-entry').first()).toContainText('รับเข้าคลัง');
 
   // Report a repair from the asset page: client validation first, then the API.
@@ -83,15 +83,17 @@ test('asset lifecycle: repair request workflow, retire with an adjustment docume
   await expect(complete).toBeHidden();
   await page.getByRole('button', { name: 'ปิดงาน', exact: true }).click();
   const closeDialog = page.getByRole('dialog', { name: /^ปิดงาน · REP-/ });
-  await expect(closeDialog).toContainText('ทรัพย์สินจะกลับเป็น "พร้อมใช้ (ในคลัง)"');
+  await expect(closeDialog).toContainText('ทรัพย์สินจะกลับเป็น "ชำรุด"');
   await closeDialog.getByRole('button', { name: 'ปิดงาน' }).click();
   await expect(closeDialog).toBeHidden();
   await expect(page.locator('h1')).toContainText('ปิดงาน');
   await expect(page.getByTestId('repair-status-entry')).toHaveCount(5);
 
-  // Back to the asset: in stock, broken; retire it (ADJUSTMENT OUT) then dispose without stock.
+  // Back to the asset: on the shelf, broken, so DAMAGED (cannot be issued); retire it (ADJUSTMENT OUT) then dispose without stock.
   await page.getByRole('link', { name: code }).click();
   await expect(page.locator('h1')).toContainText('เสีย/ใช้งานไม่ได้');
+  await expect(page.locator('h1')).toContainText('ชำรุด');
+  await expect(page.getByText('ทรัพย์สินชำรุด — เบิกจ่ายไม่ได้')).toBeVisible();
   await page.getByRole('tab', { name: 'การซ่อม' }).click();
   await expect(page.getByText('บอร์ดชาร์จไหม้ ไม่คุ้มซ่อม').first()).toBeVisible();
   await page.getByRole('button', { name: 'ปลดระวาง' }).click();
@@ -144,7 +146,7 @@ test('employee sees only the assets they hold', async ({ page }) => {
   await expect(rows.filter({ hasText: 'UPS1K-' })).toHaveCount(0);
 
   await rows.filter({ hasText: 'DL5440-0001' }).getByRole('link', { name: /^AST-/ }).click();
-  await expect(page.getByText('เบิกใช้งาน').first()).toBeVisible();
+  await expect(page.getByText('ใช้งานอยู่', { exact: true }).first()).toBeVisible();
   await expect(page.getByRole('button', { name: 'แก้ไข' })).toBeHidden();
   await expect(page.getByRole('button', { name: 'ปลดระวาง' })).toBeHidden();
 
@@ -161,7 +163,7 @@ test('employee sees only the assets they hold', async ({ page }) => {
   await cancel.getByRole('button', { name: 'ยกเลิกใบแจ้งซ่อม' }).click();
   await expect(cancel).toBeHidden();
   await expect(page.locator('h1')).toContainText('ยกเลิก');
-  await expect(page.getByText('เบิกใช้งาน').first()).toBeVisible();
+  await expect(page.getByText('ใช้งานอยู่', { exact: true }).first()).toBeVisible();
 });
 
 test('scanning: an asset QR or serial number opens the asset', async ({ page }) => {
@@ -180,4 +182,38 @@ test('scanning: an asset QR or serial number opens the asset', async ({ page }) 
   await dialog.getByLabel('หรือพิมพ์ / ใช้เครื่องสแกน').fill(`ast:${code.toLowerCase()}`);
   await dialog.getByRole('button', { name: 'ค้นหา' }).click();
   await expect(page.locator('h1 .font-mono')).toHaveText(code);
+});
+
+test('damaged asset: a broken condition makes it "ชำรุด" (not issuable); inspected as usable it is available again', async ({ page }) => {
+  await login(page, 'inventory.admin@example.com');
+  await openAsset(page, 'UPS1K-0003');
+  await expect(page.locator('h1')).toContainText('พร้อมใช้งาน');
+
+  await page.getByRole('button', { name: 'แก้ไข' }).click();
+  const edit = page.getByRole('dialog', { name: 'แก้ไขข้อมูลทรัพย์สิน' });
+  await edit.getByLabel('สภาพ').selectOption('BROKEN');
+  await edit.getByRole('button', { name: 'บันทึก' }).click();
+  await expect(edit).toBeHidden();
+  await expect(page.locator('h1')).toContainText('ชำรุด');
+  await expect(page.getByText('ทรัพย์สินชำรุด — เบิกจ่ายไม่ได้')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'แจ้งซ่อม', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'ปลดระวาง' })).toBeVisible();
+
+  // The "ชำรุด" tile of the asset list filters to it.
+  await goTo(page, 'จัดการครุภัณฑ์');
+  await page.getByRole('button', { name: /^ชำรุด/ }).click();
+  await expect(page).toHaveURL(/status=DAMAGED/);
+  const table = page.getByRole('table', { name: 'ทรัพย์สิน' });
+  await expect(table.getByRole('row').filter({ hasText: 'UPS1K-0003' })).toHaveCount(1);
+  await table.getByRole('row').filter({ hasText: 'UPS1K-0003' }).getByRole('link', { name: /^AST-/ }).click();
+
+  // Inspected and working: back to "พร้อมใช้งาน" with a status change in the history.
+  await page.getByRole('button', { name: 'แก้ไข' }).click();
+  await edit.getByLabel('สภาพ').selectOption('GOOD');
+  await edit.getByRole('button', { name: 'บันทึก' }).click();
+  await expect(edit).toBeHidden();
+  await expect(page.locator('h1')).toContainText('พร้อมใช้งาน');
+  await expect(page.getByText('ทรัพย์สินชำรุด — เบิกจ่ายไม่ได้')).toBeHidden();
+  await page.getByRole('tab', { name: 'ประวัติ' }).click();
+  await expect(page.getByTestId('timeline-entry').first()).toContainText('พร้อมใช้งาน');
 });

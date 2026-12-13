@@ -99,8 +99,9 @@ export function KpiPanels({ warehouseId }: { warehouseId: string }) {
           { label: t('dashboard.kpi.totalAssets'), value: n(data.totalAssets), to: report('assets') },
           { label: t('assetStatus.IN_STOCK'), value: n(data.assetsInStock), to: report('asset-status') },
           { label: t('assetStatus.ASSIGNED'), value: n(data.assignedAssets), to: report('asset-assignments') },
+          { label: t('assetStatus.DAMAGED'), value: n(data.assetsDamaged), to: '/assets?status=DAMAGED' },
           { label: t('assetStatus.UNDER_REPAIR'), value: n(data.assetsUnderRepair) },
-          { label: t('assetStatus.WAITING_PARTS'), value: n(data.assetsWaitingParts) },
+          { label: t('repairStatus.WAITING_PARTS'), value: n(data.assetsWaitingParts) },
           { label: t('assetStatus.RETIRED'), value: n(data.assetsRetired), to: report('asset-disposals') },
           { label: t('assetStatus.DISPOSED'), value: n(data.assetsDisposed), to: report('asset-disposals') },
         ]}

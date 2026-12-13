@@ -3,9 +3,10 @@
 // state machine (asset-rules.ts; the trigger of migration 0021 enforces it again), writes
 // asset_history and the audit log in the same transaction.
 //
-//   update   barcode / dates / notes / condition       (no status change)
-//   retire   IN_STOCK -> RETIRED   (ADJUSTMENT OUT through the Stock Engine: lost, unrepairable, obsolete)
-//   dispose  IN_STOCK -> DISPOSED  (ADJUSTMENT OUT) or RETIRED -> DISPOSED (already off the books)
+//   update   barcode / dates / notes / condition       (on a store slot the condition decides the status:
+//            IN_STOCK <-> DAMAGED, e.g. a damaged unit inspected and found usable goes back to IN_STOCK)
+//   retire   IN_STOCK / DAMAGED -> RETIRED   (ADJUSTMENT OUT through the Stock Engine: lost, unrepairable, obsolete)
+//   dispose  IN_STOCK / DAMAGED -> DISPOSED  (ADJUSTMENT OUT) or RETIRED -> DISPOSED (already off the books)
 // Issuing and returning assets happen only through stock documents (stock-out / returns), repairs
 // through repair requests (modules/repairs).
 import { Injectable } from '@nestjs/common';
@@ -18,7 +19,7 @@ import { fieldError, notFound } from '../master-data/shared';
 import { StockEngine } from '../stock/stock-engine.service';
 import { requestHash } from '../stock/stock-rules';
 import { insertAssetHistory } from './asset-history';
-import { canTransition, DISPOSABLE_FROM, isBadCondition, RETIRABLE_FROM, type AssetCondition, type AssetStatus, type RetirementCode } from './asset-rules';
+import { canTransition, DISPOSABLE_FROM, isBadCondition, RETIRABLE_FROM, SHELF_ASSET_STATUSES, shelfStatus, type AssetCondition, type AssetStatus, type RetirementCode } from './asset-rules';
 import { AssetsService, TODAY_BKK } from './assets.service';
 import { AssetDetailDto, DisposeAssetDto, DisposeResultDto, RetireAssetDto, UpdateAssetDto } from './dto/asset.dto';
 
@@ -86,18 +87,28 @@ export class AssetLifecycleService {
       }
       const changed = (Object.keys(next) as (keyof typeof next)[]).filter((k) => next[k] !== asset[k]);
       if (!changed.length) return;
+      // On a store slot the condition decides between IN_STOCK and DAMAGED (DAMAGED cannot be issued).
+      const status: AssetStatus = SHELF_ASSET_STATUSES.includes(asset.status) ? shelfStatus(next.condition) : asset.status;
 
       await client.query(
         `UPDATE assets SET barcode = $2, purchase_date = $3::date, warranty_start = $4::date, warranty_end = $5::date, notes = $6,
-                           condition = $7, version = version + 1, updated_by = $8
+                           condition = $7, status = $9, version = version + 1, updated_by = $8
           WHERE id = $1`,
-        [id, next.barcode, next.purchase_date, next.warranty_start, next.warranty_end, next.notes, next.condition, actor.id],
+        [id, next.barcode, next.purchase_date, next.warranty_start, next.warranty_end, next.notes, next.condition, actor.id, status],
       );
-      const oldValues = Object.fromEntries(changed.map((k) => [camel(k), asset[k]]));
-      const newValues = Object.fromEntries(changed.map((k) => [camel(k), next[k]]));
+      const oldValues: Record<string, unknown> = Object.fromEntries(changed.map((k) => [camel(k), asset[k]]));
+      const newValues: Record<string, unknown> = Object.fromEntries(changed.map((k) => [camel(k), next[k]]));
+      if (status !== asset.status) {
+        oldValues.status = asset.status;
+        newValues.status = status;
+      }
       await insertAssetHistory(client, {
         assetId: id,
-        eventType: 'UPDATED',
+        eventType: status !== asset.status ? 'STATUS_CHANGED' : 'UPDATED',
+        fromStatus: status !== asset.status ? asset.status : null,
+        toStatus: status !== asset.status ? status : null,
+        toWarehouseId: status !== asset.status ? asset.warehouse_id : null,
+        toLocationId: status !== asset.status ? asset.location_id : null,
         condition: next.condition,
         details: { changes: newValues, previous: oldValues },
         actorId: actor.id,

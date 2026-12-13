@@ -2371,4 +2371,100 @@ CREATE TRIGGER trg_lots_no_delete BEFORE DELETE ON lots FOR EACH ROW EXECUTE FUN
 CREATE TRIGGER trg_lots_no_truncate BEFORE TRUNCATE ON lots FOR EACH STATEMENT EXECUTE FUNCTION fn_history_no_delete();
 
 
+-- =====================================================================
+-- 23. ASSET HUB: ASSET STATUS DAMAGED (migration 0026)
+-- =====================================================================
+DROP TRIGGER trg_asset_status_transition ON assets;
+DROP FUNCTION fn_asset_status_transition();
+DROP FUNCTION fn_asset_transition_allowed(asset_status, asset_status);
+ALTER TABLE assets DROP CONSTRAINT chk_asset_in_stock, DROP CONSTRAINT chk_asset_assigned, DROP CONSTRAINT chk_asset_holder_status,
+  DROP CONSTRAINT chk_asset_repair_custody, DROP CONSTRAINT chk_asset_disposed, DROP CONSTRAINT chk_asset_off_books,
+  DROP CONSTRAINT chk_asset_retired, DROP CONSTRAINT chk_asset_voided;
+ALTER TABLE repair_requests DROP CONSTRAINT chk_repair_status_before;
+DROP INDEX idx_assets_warranty;
+ALTER TABLE assets ALTER COLUMN status DROP DEFAULT;
+
+INSERT INTO audit_logs(actor_id, actor_email, action, entity_type, entity_id, warehouse_id, old_values, new_values, request_id)
+SELECT NULL, NULL, 'ASSET.STATUS_MIGRATED', 'assets', a.id, a.warehouse_id,
+       jsonb_build_object('status', 'IN_STOCK', 'condition', a.condition),
+       jsonb_build_object('status', 'DAMAGED', 'assetCode', a.asset_code::text, 'reason', 'migration 0026: damaged assets cannot be issued'),
+       'migration-0026'
+  FROM assets a WHERE a.status = 'IN_STOCK' AND a.condition IN ('DAMAGED', 'BROKEN');
+
+CREATE TYPE asset_status_v4 AS ENUM (
+  'IN_STOCK', 'ASSIGNED', 'DAMAGED', 'REPAIR_REQUESTED', 'UNDER_REPAIR', 'WAITING_PARTS', 'REPAIRED', 'RETIRED', 'DISPOSED'
+);
+ALTER TABLE assets ALTER COLUMN status TYPE asset_status_v4
+  USING (CASE WHEN status = 'IN_STOCK' AND condition IN ('DAMAGED', 'BROKEN') THEN 'DAMAGED' ELSE status::text END)::asset_status_v4;
+ALTER TABLE asset_history ALTER COLUMN from_status TYPE asset_status_v4 USING from_status::text::asset_status_v4;
+ALTER TABLE asset_history ALTER COLUMN to_status TYPE asset_status_v4 USING to_status::text::asset_status_v4;
+ALTER TABLE repair_requests ALTER COLUMN asset_status_before TYPE asset_status_v4 USING asset_status_before::text::asset_status_v4;
+DROP TYPE asset_status;
+ALTER TYPE asset_status_v4 RENAME TO asset_status;
+ALTER TABLE assets ALTER COLUMN status SET DEFAULT 'IN_STOCK';
+
+ALTER TABLE assets ADD CONSTRAINT chk_asset_in_stock CHECK (
+  status <> 'IN_STOCK' OR (location_id IS NOT NULL AND current_holder_id IS NULL AND condition NOT IN ('DAMAGED', 'BROKEN')));
+ALTER TABLE assets ADD CONSTRAINT chk_asset_damaged CHECK (
+  status <> 'DAMAGED' OR (location_id IS NOT NULL AND current_holder_id IS NULL AND condition IN ('DAMAGED', 'BROKEN')));
+ALTER TABLE assets ADD CONSTRAINT chk_asset_assigned CHECK (
+  status <> 'ASSIGNED' OR (current_holder_id IS NOT NULL AND location_id IS NULL));
+ALTER TABLE assets ADD CONSTRAINT chk_asset_holder_status CHECK (
+  current_holder_id IS NULL OR status IN ('ASSIGNED', 'REPAIR_REQUESTED', 'UNDER_REPAIR', 'WAITING_PARTS', 'REPAIRED'));
+ALTER TABLE assets ADD CONSTRAINT chk_asset_repair_custody CHECK (
+  status NOT IN ('REPAIR_REQUESTED', 'UNDER_REPAIR', 'WAITING_PARTS', 'REPAIRED')
+  OR ((location_id IS NOT NULL) <> (current_holder_id IS NOT NULL)));
+ALTER TABLE assets ADD CONSTRAINT chk_asset_disposed CHECK ((status = 'DISPOSED') = (disposed_at IS NOT NULL));
+ALTER TABLE assets ADD CONSTRAINT chk_asset_off_books CHECK (
+  status NOT IN ('RETIRED', 'DISPOSED') OR (location_id IS NULL AND current_holder_id IS NULL));
+ALTER TABLE assets ADD CONSTRAINT chk_asset_retired CHECK (
+  (status <> 'RETIRED' OR (retired_at IS NOT NULL AND retirement_code IS NOT NULL))
+  AND (retired_at IS NULL OR status IN ('RETIRED', 'DISPOSED'))
+  AND ((retired_at IS NULL) = (retirement_code IS NULL)));
+ALTER TABLE assets ADD CONSTRAINT chk_asset_voided CHECK (voided_at IS NULL OR status = 'DISPOSED');
+ALTER TABLE repair_requests ADD CONSTRAINT chk_repair_status_before CHECK (asset_status_before IN ('IN_STOCK', 'ASSIGNED', 'DAMAGED'));
+CREATE INDEX idx_assets_warranty ON assets(warranty_end) WHERE status NOT IN ('DISPOSED', 'RETIRED');
+
+-- The asset state machine (docs/asset-hub/05 §3.4). Repair statuses still need an open repair request.
+CREATE FUNCTION fn_asset_transition_allowed(p_from asset_status, p_to asset_status)
+RETURNS boolean LANGUAGE sql IMMUTABLE AS $$
+  SELECT CASE p_from
+    WHEN 'IN_STOCK'         THEN p_to IN ('ASSIGNED', 'DAMAGED', 'REPAIR_REQUESTED', 'RETIRED', 'DISPOSED')
+    WHEN 'ASSIGNED'         THEN p_to IN ('IN_STOCK', 'DAMAGED', 'REPAIR_REQUESTED')
+    WHEN 'DAMAGED'          THEN p_to IN ('IN_STOCK', 'REPAIR_REQUESTED', 'RETIRED', 'DISPOSED')
+    WHEN 'REPAIR_REQUESTED' THEN p_to IN ('UNDER_REPAIR', 'WAITING_PARTS', 'REPAIRED', 'IN_STOCK', 'ASSIGNED', 'DAMAGED')
+    WHEN 'UNDER_REPAIR'     THEN p_to IN ('WAITING_PARTS', 'REPAIRED', 'IN_STOCK', 'ASSIGNED', 'DAMAGED')
+    WHEN 'WAITING_PARTS'    THEN p_to IN ('UNDER_REPAIR', 'REPAIRED', 'IN_STOCK', 'ASSIGNED', 'DAMAGED')
+    WHEN 'REPAIRED'         THEN p_to IN ('IN_STOCK', 'ASSIGNED', 'DAMAGED')
+    WHEN 'RETIRED'          THEN p_to IN ('IN_STOCK', 'DAMAGED', 'DISPOSED')
+    ELSE false                                   -- DISPOSED is terminal
+  END
+$$;
+
+CREATE FUNCTION fn_asset_status_transition() RETURNS trigger
+LANGUAGE plpgsql AS $$
+BEGIN
+  IF NOT fn_asset_transition_allowed(OLD.status, NEW.status) THEN
+    RAISE EXCEPTION 'Asset % cannot change from % to %', OLD.asset_code, OLD.status, NEW.status
+      USING ERRCODE = 'check_violation', HINT = 'INVALID_ASSET_TRANSITION';
+  END IF;
+  IF NEW.status IN ('REPAIR_REQUESTED', 'UNDER_REPAIR', 'WAITING_PARTS', 'REPAIRED') AND NOT EXISTS (
+       SELECT 1 FROM repair_requests r WHERE r.asset_id = NEW.id AND r.status NOT IN ('CLOSED', 'CANCELLED')) THEN
+    RAISE EXCEPTION 'Asset % needs an open repair request to be %', OLD.asset_code, NEW.status
+      USING ERRCODE = 'check_violation', HINT = 'INVALID_ASSET_TRANSITION';
+  END IF;
+  IF NEW.status IN ('IN_STOCK', 'ASSIGNED', 'DAMAGED') AND EXISTS (
+       SELECT 1 FROM repair_requests r
+        WHERE r.asset_id = NEW.id AND r.status IN ('REPAIR_REQUESTED', 'RECEIVED', 'UNDER_REPAIR', 'WAITING_PARTS')) THEN
+    RAISE EXCEPTION 'Asset % still has an active repair request', OLD.asset_code
+      USING ERRCODE = 'check_violation', HINT = 'INVALID_ASSET_TRANSITION';
+  END IF;
+  RETURN NEW;
+END $$;
+
+CREATE TRIGGER trg_asset_status_transition
+  BEFORE UPDATE OF status ON assets
+  FOR EACH ROW WHEN (OLD.status IS DISTINCT FROM NEW.status)
+  EXECUTE FUNCTION fn_asset_status_transition();
+
 COMMIT;
