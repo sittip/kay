@@ -10,6 +10,8 @@ import { NewRepairPage } from '@/pages/repairs/NewRepairPage';
 import { RepairDetailPage } from '@/pages/repairs/RepairDetailPage';
 import { RepairsPage } from '@/pages/repairs/RepairsPage';
 import { LoginPage } from '@/pages/auth/LoginPage';
+import { LotDetailPage } from '@/pages/lots/LotDetailPage';
+import { LotsPage } from '@/pages/lots/LotsPage';
 import { SetPasswordPage } from '@/pages/auth/SetPasswordPage';
 import { MasterDataPage } from '@/pages/master-data/MasterDataPage';
 import { ProductDetailPage } from '@/pages/products/ProductDetailPage';
@@ -129,6 +131,22 @@ export function App() {
             element={
               <RequirePermission any={['inventory.read']}>
                 <InventoryPage />
+              </RequirePermission>
+            }
+          />
+          <Route
+            path="lots"
+            element={
+              <RequirePermission any={['inventory.read']}>
+                <LotsPage />
+              </RequirePermission>
+            }
+          />
+          <Route
+            path="lots/:id"
+            element={
+              <RequirePermission any={['inventory.read']}>
+                <LotDetailPage />
               </RequirePermission>
             }
           />

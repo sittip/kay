@@ -31,9 +31,11 @@ export interface TransferLine {
   assetId: string;
   toLocationId: string;
   quantity: string;
+  /** QUANTITY lines: a chosen lot; empty = FIFO. */
+  lotId: string;
 }
 
-export const emptyTransferLine = (): TransferLine => ({ uid: uid(), product: null, fromLocationId: '', assetId: '', toLocationId: '', quantity: '' });
+export const emptyTransferLine = (): TransferLine => ({ uid: uid(), product: null, fromLocationId: '', assetId: '', toLocationId: '', quantity: '', lotId: '' });
 
 /**
  * Same rules as the API: a destination is required, quantities fit what is on hand per source slot,
@@ -110,7 +112,7 @@ export function buildTransferBody(
     lines: lines.map((l) =>
       l.product!.trackingType === 'SERIALIZED'
         ? { productId: l.product!.id, assetId: l.assetId, toLocationId: l.toLocationId }
-        : { productId: l.product!.id, fromLocationId: l.fromLocationId, toLocationId: l.toLocationId, quantity: l.quantity.trim() },
+        : { productId: l.product!.id, fromLocationId: l.fromLocationId, toLocationId: l.toLocationId, quantity: l.quantity.trim(), ...(l.lotId ? { lotId: l.lotId } : {}) },
     ),
   };
 }

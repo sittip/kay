@@ -4,7 +4,7 @@
 รองรับสินค้า 7 ประเภท (IT Equipment, Electronic Equipment, Spare Parts, Office Supplies, Consumables,
 Tools & Equipment, General Asset) และการติดตาม 2 แบบ (QUANTITY / SERIALIZED)
 
-> ต่อยอดจาก IAMS 2.0.0 — เอกสาร Phase 1/2 ของ ASSET HUB อยู่ที่ [`docs/asset-hub/`](docs/asset-hub/README.md)
+> ต่อยอดจาก IAMS 2.0.0 — เอกสาร Phase 1–3 ของ ASSET HUB อยู่ที่ [`docs/asset-hub/`](docs/asset-hub/README.md)
 > (ชื่อ package `@iams/*` และฐานข้อมูล `iams*` ยังคงเดิม)
 
 **Stack**: React + TypeScript · Tailwind + shadcn/ui · NestJS 11 · PostgreSQL 16 · Supabase Auth/Storage · Docker · Swagger
@@ -23,7 +23,7 @@ Tools & Equipment, General Asset) และการติดตาม 2 แบ�
 | 8. Transfer / Return / Adjustment / Count | ✅ โอนย้าย, รับคืน, ปรับปรุงยอด, ตรวจนับ (blind count), กลับรายการ |
 | 9. Dashboard & Reports | ✅ KPI + กราฟจาก ledger, ส่งออก Excel/PDF (ฟอนต์ไทย), งานส่งออกเบื้องหลัง; V3-D: KPI คลัง/ครุภัณฑ์/งานซ่อม, Repair Dashboard, 27 รายงานเรียงคอลัมน์ได้ |
 | 10. Testing & Deployment | ✅ hardening + security review (OWASP), Docker image non-root, CI/CD + release gate, k6 load test, backup/restore drill, runbook, คู่มือผู้ใช้ — **UAT: รอผู้ใช้งานลงนาม** ([แผน UAT](docs/11-uat-plan.md)) |
-| ASSET HUB Phase 1–2 | ✅ เอกสาร requirement/architecture/ERD/permission ([docs/asset-hub](docs/asset-hub/README.md)); permission catalogue + custom role, สินค้าเปิดแจ้งซ่อม (`repair_enabled`), Audit Log, ตั้งค่าระบบ, ห้ามลบประวัติงานซ่อม/การมอบหมาย/ปรับยอด — Lot, สถานะตาม spec และ Phase 3–8 ยังไม่ทำ ([roadmap](docs/asset-hub/06-roadmap.md)) |
+| ASSET HUB Phase 1–3 | ✅ เอกสาร requirement/architecture/ERD/permission ([docs/asset-hub](docs/asset-hub/README.md)); permission catalogue + custom role, สินค้าเปิดแจ้งซ่อม (`repair_enabled`), Audit Log, ตั้งค่าระบบ, ห้ามลบประวัติงานซ่อม/การมอบหมาย/ปรับยอด; **Lot** (รับเข้าสร้าง Lot, เบิก FIFO หรือเลือก Lot, ประวัติต่อ Lot, ครุภัณฑ์อ้างอิง Lot) — สถานะตาม spec, อะไหล่ซ่อมตัดสต็อก และ Phase 4–8 ที่เหลือยังไม่ทำ ([roadmap](docs/asset-hub/06-roadmap.md)) |
 | V3 (2.0.0) | ✅ ตัดข้อมูลการเงิน, 7 บทบาท + Sidebar 6 เมนู, งานแจ้งซ่อม + แจ้งเตือน, เลขเอกสารรายปี, Dashboard + 27 รายงาน, hardening (V3-E) — ดู [CHANGELOG](CHANGELOG.md) และ [change spec](docs/12-v3-change-spec.md) |
 
 ## โครงสร้าง Repository

@@ -9,6 +9,7 @@ import { Link, useNavigate } from 'react-router';
 import { toast } from 'sonner';
 import { ApiError } from '@/api/client';
 import { usePostTransfer } from '@/api/movements';
+import { LotSelect } from './LotSelect';
 import { newIdempotencyKey, stockKeys, useAvailability, useWarehouseSlots, type Availability } from '@/api/stock';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
@@ -65,7 +66,7 @@ function TransferLineRow({
           value={line.product}
           serializedOnly={assetOnly}
           invalid={!!err('productId')}
-          onChange={(product) => onChange({ product, fromLocationId: '', assetId: '', quantity: product?.trackingType === 'SERIALIZED' ? '1' : '' })}
+          onChange={(product) => onChange({ product, fromLocationId: '', assetId: '', lotId: '', quantity: product?.trackingType === 'SERIALIZED' ? '1' : '' })}
         />
         {err('productId') && <p className="text-xs text-destructive">{err('productId')}</p>}
         {data && <p className="text-xs text-muted-foreground">{t('stockOut.onHandInWarehouse', { qty: formatQty(data.totalQuantity, locale), unit })}</p>}
@@ -85,7 +86,7 @@ function TransferLineRow({
       ) : (
         <>
           <FormField id={`from-${line.uid}`} label={t('transfer.fromSlot')} error={err('fromLocationId')}>
-            <Select id={`from-${line.uid}`} value={line.fromLocationId} onChange={(e) => onChange({ fromLocationId: e.target.value })} disabled={!data}>
+            <Select id={`from-${line.uid}`} value={line.fromLocationId} onChange={(e) => onChange({ fromLocationId: e.target.value, lotId: '' })} disabled={!data}>
               <option value="">{data && data.slots.length === 0 ? t('stockOut.noStock') : t('stock.selectSlot')}</option>
               {data?.slots.map((s) => (
                 <option key={s.locationId} value={s.locationId}>
@@ -115,6 +116,18 @@ function TransferLineRow({
           <Trash2 />
         </Button>
       </div>
+      {!serialized && line.product && line.fromLocationId && fromWarehouseId && (
+        <LotSelect
+          id={`lot-${line.uid}`}
+          className="lg:col-span-2 lg:col-start-2"
+          productId={line.product.id}
+          warehouseId={fromWarehouseId}
+          locationId={line.fromLocationId}
+          value={line.lotId}
+          onChange={(lotId) => onChange({ lotId })}
+          error={err('lotId')}
+        />
+      )}
     </div>
   );
 }
@@ -214,7 +227,7 @@ export function TransferPage() {
                 value={header.fromWarehouseId}
                 onChange={(fromWarehouseId) => {
                   setHeader((h) => ({ ...h, fromWarehouseId }));
-                  setLines((ls) => ls.map((l) => ({ ...l, fromLocationId: '', assetId: '' })));
+                  setLines((ls) => ls.map((l) => ({ ...l, fromLocationId: '', assetId: '', lotId: '' })));
                 }}
               />
             </FormField>

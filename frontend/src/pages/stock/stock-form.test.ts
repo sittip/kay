@@ -73,14 +73,32 @@ describe('stock form', () => {
       remarks: null,
       lines: [
         { productId: 'p1', toLocationId: 's', quantity: '2' },
-        { productId: 'p3', toLocationId: 's', quantity: '1', serialNumbers: ['SN1'], warrantyEnd: null },
+        { productId: 'p3', toLocationId: 's', quantity: '1', serialNumbers: ['SN1'] },
       ],
     });
+    // lot details: only what was entered is sent (the API fills the defaults)
+    expect(
+      buildStockInBody(header, [{ ...emptyInLine(), product: pcs, toLocationId: 's', quantity: '2', lotNo: ' L-1 ', brand: 'Acme', warrantyEnd: '2027-01-01' }]).lines,
+    ).toEqual([{ productId: 'p1', toLocationId: 's', quantity: '2', lotNo: 'L-1', brand: 'Acme', warrantyEnd: '2027-01-01' }]);
     const out = buildStockOutBody({ warehouseId: 'w', transactionDate: '2026-12-10', requesterId: '', purpose: ' x ', referenceDocNo: '', remarks: '' }, [
       { ...emptyOutLine(), product: pcs, fromLocationId: 's', quantity: '1' },
       { ...emptyOutLine(), product: laptop, assetId: 'a', expectedReturnAt: '2027-01-01' },
     ]);
     expect(out).toMatchObject({ requesterId: undefined, purpose: 'x', lines: [{ fromLocationId: 's', quantity: '1' }, { assetId: 'a', expectedReturnAt: '2027-01-01' }] });
+    expect(out.lines[0]).not.toHaveProperty('lotId');
+    const chosen = buildStockOutBody({ warehouseId: 'w', transactionDate: '', requesterId: '', purpose: 'x', referenceDocNo: '', remarks: '' }, [
+      { ...emptyOutLine(), product: pcs, fromLocationId: 's', quantity: '1', lotId: 'lot-1' },
+    ]);
+    expect(chosen.lines[0]).toEqual({ productId: 'p1', fromLocationId: 's', quantity: '1', lotId: 'lot-1' });
+  });
+
+  it('checks lot details on receipt lines', () => {
+    const errors = validateInLines([
+      { ...emptyInLine(), product: pcs, toLocationId: 's', quantity: '1', lotNo: 'A', warrantyStart: '2026-05-01', warrantyEnd: '2026-01-01' },
+      { ...emptyInLine(), product: pcs, toLocationId: 's', quantity: '1', lotNo: 'a' },
+      { ...emptyInLine(), product: laptop, toLocationId: 's', quantity: '1', serials: 'X', lotNo: 'A' },
+    ]);
+    expect(errors).toEqual({ 'lines.0.warrantyEnd': 'lot.warrantyOrder', 'lines.1.lotNo': 'lot.noRepeated' });
   });
 
   it('maps API errors to request lines', () => {
@@ -88,6 +106,7 @@ describe('stock form', () => {
     expect(linesFromError('ASSET_NOT_AVAILABLE', { lines: [1], assetId: 'a' })).toEqual([1]);
     expect(linesFromError('DUPLICATE_SERIAL', { serials: [{ line: 4, serialNumber: 'x' }] })).toEqual([4]);
     expect(linesFromError('VALIDATION_ERROR', [{ field: 'lines.5.quantity' }, { field: 'purpose' }])).toEqual([5]);
+    expect(linesFromError('INSUFFICIENT_LOT_STOCK', { shortages: [{ lines: [1], lotId: 'l' }] })).toEqual([1]);
     expect(linesFromError('FORBIDDEN', undefined)).toEqual([]);
   });
 });

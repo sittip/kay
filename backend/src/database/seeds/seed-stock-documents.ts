@@ -100,6 +100,7 @@ async function insertLedger(
     warehouseId: string;
     locationId: string;
     assetId: string | null;
+    lotId?: string | null;
     quantity: string;
     date: string;
     createdBy: string;
@@ -108,10 +109,33 @@ async function insertLedger(
   // balance_qty_after is computed by trigger fn_ledger_apply().
   await client.query(
     `INSERT INTO stock_ledger(transaction_id, transaction_item_id, transaction_type, direction, product_id, warehouse_id,
-                              location_id, asset_id, quantity, balance_qty_after, posted_at, created_by)
-     VALUES ($2, $3, $4, $5, $6, $7, $8, $9, $10, 0, ${POSTED_AT_SQL}, $11)`,
-    [row.date, row.txId, row.itemId, row.type, row.direction, row.productId, row.warehouseId, row.locationId, row.assetId, row.quantity, row.createdBy],
+                              location_id, asset_id, lot_id, quantity, balance_qty_after, posted_at, created_by)
+     VALUES ($2, $3, $4, $5, $6, $7, $8, $9, $12, $10, 0, ${POSTED_AT_SQL}, $11)`,
+    [row.date, row.txId, row.itemId, row.type, row.direction, row.productId, row.warehouseId, row.locationId, row.assetId, row.quantity, row.createdBy, row.lotId ?? null],
   );
+}
+
+/**
+ * One RECEIPT lot per receipt line, as the stock engine creates it: number "<receipt no>-<line>",
+ * brand / model from the product, warranty from the receipt date. Issues of seed stock without a lot
+ * fall back to FIFO in the database (trigger fn_ledger_lot_apply).
+ */
+async function insertReceiptLot(
+  client: TxClient,
+  lot: { productId: string; warehouseId: string; lotNo: string; txId: string; supplierId: string; quantity: string; date: string; createdBy: string },
+): Promise<string> {
+  const { rows } = await client.query<{ id: string }>(
+    `INSERT INTO lots(product_id, warehouse_id, lot_no, kind, receipt_transaction_id, supplier_id, received_at, received_quantity,
+                      brand, model, warranty_start, warranty_end, created_by, updated_by)
+     SELECT p.id, $2, $3, 'RECEIPT', $4, $5, ${POSTED_AT_SQL}, $6::numeric, p.brand, p.model,
+            CASE WHEN p.warranty_months IS NULL THEN NULL ELSE $1::date END,
+            CASE WHEN p.warranty_months IS NULL THEN NULL ELSE ($1::date + make_interval(months => p.warranty_months))::date END,
+            $8, $8
+       FROM products p WHERE p.id = $7
+     RETURNING id`,
+    [lot.date, lot.warehouseId, lot.lotNo, lot.txId, lot.supplierId, lot.quantity, lot.productId, lot.createdBy],
+  );
+  return rows[0].id;
 }
 
 async function audit(client: TxClient, actorId: string, action: string, entityId: string, warehouseId: string, newValues: unknown): Promise<void> {
@@ -149,6 +173,16 @@ export async function postSeedStockIn(client: TxClient, ids: MasterDataIds, doc:
     assertQuantity(line.sku, qty, product);
     const locationId = requireId(ids.locations, locationKey(doc.warehouseCode, line.slot), 'location');
     totalQty = totalQty.plus(qty);
+    const lotId = await insertReceiptLot(client, {
+      productId: product.id,
+      warehouseId,
+      lotNo: `${header.transactionNo}-${String(doc.lines.indexOf(line) + 1).padStart(3, '0')}`,
+      txId: header.id,
+      supplierId: requireId(ids.suppliers, doc.supplierCode, 'supplier'),
+      quantity: qty.toFixed(4),
+      date: doc.transactionDate,
+      createdBy: actor,
+    });
 
     if (product.tracking_type === 'SERIALIZED') {
       const serials = line.serials ?? [];
@@ -158,16 +192,16 @@ export async function postSeedStockIn(client: TxClient, ids: MasterDataIds, doc:
       for (const serial of serials) {
         const { rows: assetRows } = await client.query<{ id: string }>(
           `INSERT INTO assets(asset_code, product_id, serial_number, qr_code, status, condition, warehouse_id, location_id,
-                              supplier_id, receipt_transaction_id, purchase_date,
+                              supplier_id, receipt_transaction_id, lot_id, purchase_date,
                               warranty_start, warranty_end, created_by, updated_by)
-           SELECT c.code, p.id, $2, 'AST:' || c.code, 'IN_STOCK', 'NEW', $3, $4, $5, $6, $7::date,
+           SELECT c.code, p.id, $2, 'AST:' || c.code, 'IN_STOCK', 'NEW', $3, $4, $5, $6, $9, $7::date,
                   $7::date, CASE WHEN p.warranty_months IS NULL THEN NULL
                                  ELSE ($7::date + make_interval(months => p.warranty_months))::date END,
                   $8, $8
              FROM products p, (SELECT fn_next_document_no('AST', '') AS code) c
             WHERE p.id = $1
            RETURNING id`,
-          [product.id, serial, warehouseId, locationId, requireId(ids.suppliers, doc.supplierCode, 'supplier'), header.id, doc.transactionDate, actor],
+          [product.id, serial, warehouseId, locationId, requireId(ids.suppliers, doc.supplierCode, 'supplier'), header.id, doc.transactionDate, actor, lotId],
         );
         const assetId = assetRows[0].id;
         assetIds.push({ assetId, locationId });
@@ -176,7 +210,7 @@ export async function postSeedStockIn(client: TxClient, ids: MasterDataIds, doc:
            VALUES ($1, $2, $3, $4, $5, $6, 1) RETURNING id`,
           [header.id, ++lineNo, product.id, assetId, serial, locationId],
         );
-        ledgerRows.push({ txId: header.id, itemId: itemRows[0].id, type: 'STOCK_IN', direction: 'IN', productId: product.id, warehouseId, locationId, assetId, quantity: '1', date: doc.transactionDate, createdBy: actor });
+        ledgerRows.push({ txId: header.id, itemId: itemRows[0].id, type: 'STOCK_IN', direction: 'IN', productId: product.id, warehouseId, locationId, assetId, lotId, quantity: '1', date: doc.transactionDate, createdBy: actor });
       }
     } else {
       const { rows: itemRows } = await client.query<{ id: string }>(
@@ -184,7 +218,7 @@ export async function postSeedStockIn(client: TxClient, ids: MasterDataIds, doc:
          VALUES ($1, $2, $3, $4, $5) RETURNING id`,
         [header.id, ++lineNo, product.id, locationId, qty.toFixed(4)],
       );
-      ledgerRows.push({ txId: header.id, itemId: itemRows[0].id, type: 'STOCK_IN', direction: 'IN', productId: product.id, warehouseId, locationId, assetId: null, quantity: qty.toFixed(4), date: doc.transactionDate, createdBy: actor });
+      ledgerRows.push({ txId: header.id, itemId: itemRows[0].id, type: 'STOCK_IN', direction: 'IN', productId: product.id, warehouseId, locationId, assetId: null, lotId, quantity: qty.toFixed(4), date: doc.transactionDate, createdBy: actor });
     }
   }
 

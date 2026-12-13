@@ -9,7 +9,7 @@
 - Error รูปแบบเดียว: `{ code, message (TH/EN), details[], requestId }`; error จาก constraint / trigger ของ DB ถูกแปลงเป็น code เดียวกับที่ API ใช้ (`pg-error.mapper.ts`)
 - รายการทั้งหมดมี pagination (`page`, `pageSize`), sort และ search
 
-## 2. Endpoint ตาม module (118 paths, จาก openapi.json ปัจจุบัน)
+## 2. Endpoint ตาม module (121 paths, จาก openapi.json ปัจจุบัน)
 
 | Module | Endpoint หลัก |
 |---|---|
@@ -20,9 +20,10 @@
 | master data | `/departments`, `/units`, `/categories` (+ `/tree`), `/suppliers`: list / create / get / update / `PATCH …/status` |
 | products | CRUD + `/lookup`, `/export`, `/import` (+ template), `/{id}/stock`, `/{id}/movements`, รูปภาพ (signed upload) |
 | warehouses / locations | CRUD คลัง, `/warehouses/{id}/locations` (+ `/tree`, `/bulk`), `/locations/{id}` (+ `/contents`, `/status`, `/lookup`) |
-| stock | `POST /stock-in`, `POST /stock-out`, `POST /transfers`, `POST /returns` (+ `/returnable`), `POST /adjustments`, `/stock-counts` (สร้าง → เริ่ม → scan/นับ → complete → post), `GET /stock-transactions` (+ `/{id}/reverse`, ไฟล์แนบ) |
-| inventory | `GET /inventory/balances`, `/availability`, `/ledger` |
-| assets | `GET /assets` (+ `/stats`, `/lookup` QR/serial), `GET/PATCH /assets/{id}`, `/history`, `/assignments`, `/repairs`, `POST /{id}/retire`, `POST /{id}/dispose` |
+| stock | `POST /stock-in` (บรรทัดละ: `lotNo`, `brand`, `model`, `specification`, `warrantyStart/End`), เบิก/โอน/ปรับยอดรับ `lotId` (ไม่ใส่ = FIFO), รายการในเอกสารมี `lotId`/`lotNo`, `POST /stock-out`, `POST /transfers`, `POST /returns` (+ `/returnable`), `POST /adjustments`, `/stock-counts` (สร้าง → เริ่ม → scan/นับ → complete → post), `GET /stock-transactions` (+ `/{id}/reverse`, ไฟล์แนบ) |
+| inventory | `GET /inventory/balances`, `/availability`, `/ledger` (+ `lotId`), `/lot-balances` (Lot ที่มีของใน slot เรียงตาม FIFO) |
+| lots **(Phase 3)** | `GET /lots` (ค้นหา, คลัง, สินค้า, มีของ), `GET /lots/{id}` (ที่อยู่ปัจจุบัน, จำนวนครุภัณฑ์/การเคลื่อนไหว), `PATCH /lots/{id}` (ยี่ห้อ รุ่น สเปก ประกัน หมายเหตุ; If-Match; ต้องมี `stock.in.create` + สิทธิ์ operate คลังที่รับ Lot) |
+| assets | `GET /assets` (+ `lotId`, `/stats`, `/lookup` QR/serial), `GET/PATCH /assets/{id}`, `/history`, `/assignments`, `/repairs`, `POST /{id}/retire`, `POST /{id}/dispose` |
 | repairs | `GET/POST /repairs`, `/stats`, `/technicians`, `POST /{id}/receive · assign · start · wait-parts · complete · close · cancel · logs`, ไฟล์แนบ |
 | dashboard / reports | `/dashboard/*` (10 ชุดข้อมูล), `/reports` (preview, export Excel/PDF, background jobs) |
 | notifications / health | `/notifications` (+ read), `/health`, `/health/live` |

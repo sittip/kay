@@ -87,5 +87,6 @@ kay/
 - เป้าหมาย 20–50 ผู้ใช้พร้อมกัน, หลายคลัง; transaction สต็อกต่อคลังถูก serialize ด้วย row lock ของ balance
 - ทดสอบแล้ว: เบิกพร้อมกัน 50 request ต่อ balance เดียวไม่ติดลบ, โอน A→B และ B→A พร้อมกันไม่ deadlock (`stock*.int-spec`)
 
-### ADR-6: Lot เป็นข้อมูลเสริม ไม่แก้ประวัติ (Phase 3)
-- Ledger เดิมเป็น immutable จึงไม่ backfill `lot_id` ลงในประวัติ; ยอดคงเหลือต่อ lot อยู่ในตาราง `lot_balances` ที่กระทบยอดกับ `stock_balances` ได้เสมอ (ดู 06)
+### ADR-6: Lot เป็นข้อมูลเสริม ไม่แก้ประวัติ (Phase 3, ทำแล้ว)
+- Ledger เดิมเป็น immutable จึงไม่ backfill `lot_id` ลงในประวัติ (`chk_ledger_lot_required` เป็น `NOT VALID`: บังคับเฉพาะแถวใหม่); ยอดคงเหลือต่อ lot อยู่ใน `lot_balances` ซึ่ง trigger แบบ deferred ตรวจว่าเท่ากับ `stock_balances` ทุก (สินค้า, ช่องเก็บ) ก่อน commit
+- Stock engine เป็นผู้เลือก Lot (ครุภัณฑ์ → Lot ที่ผู้ใช้เลือก → Lot ของบรรทัดที่อ้างอิง → FIFO แยกบรรทัด); trigger ใน DB เป็นด่านสุดท้ายสำหรับการเขียนที่ไม่ผ่าน engine (เช่น seed) — ไม่มีคอลัมน์ `stock_transaction_items.lot_id` เพราะบรรทัดหนึ่งอาจถูกแยกหลาย Lot; Lot ของบรรทัดอ่านจาก ledger

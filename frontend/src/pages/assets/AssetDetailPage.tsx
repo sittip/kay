@@ -253,6 +253,15 @@ function AssetInfo({ asset: a }: { asset: AssetDetail }) {
             {a.purchaseDate ? formatDate(a.purchaseDate, locale) : '—'}
             {a.supplierName && <span className="block text-xs text-muted-foreground">{a.supplierName}</span>}
           </Field>
+          <Field label={t('lot.lot')}>
+            {a.lotId && a.lotNo ? (
+              <Link to={`/lots/${a.lotId}`} className="font-mono text-navy-700 hover:underline" data-testid="asset-lot">
+                {a.lotNo}
+              </Link>
+            ) : (
+              '—'
+            )}
+          </Field>
           <Field label={t('asset.warranty')}>
             {a.warrantyEnd ? (
               <>

@@ -217,11 +217,31 @@ export function StockInPage() {
                       >
                         <Textarea id={`sn-${line.uid}`} rows={3} className="font-mono" value={line.serials} onChange={(e) => setLine(i, { serials: e.target.value })} />
                       </FormField>
-                      <FormField id={`wr-${line.uid}`} label={t('stockIn.warrantyEnd')} hint={t('stockIn.warrantyHint')} error={err(i, 'warrantyEnd')}>
-                        <Input id={`wr-${line.uid}`} type="date" value={line.warrantyEnd} onChange={(e) => setLine(i, { warrantyEnd: e.target.value })} />
-                      </FormField>
                     </>
                   )}
+                  <details className="lg:col-span-4" open={!!(err(i, 'lotNo') || err(i, 'warrantyEnd') || err(i, 'warrantyStart'))}>
+                    <summary className="cursor-pointer text-sm font-medium text-muted-foreground hover:text-foreground">{t('lot.detailsOptional')}</summary>
+                    <div className="mt-3 grid gap-3 md:grid-cols-3">
+                      <FormField id={`lot-${line.uid}`} label={t('lot.lotNo')} hint={t('lot.lotNoHint')} error={err(i, 'lotNo')}>
+                        <Input id={`lot-${line.uid}`} maxLength={60} value={line.lotNo} onChange={(e) => setLine(i, { lotNo: e.target.value })} />
+                      </FormField>
+                      <FormField id={`brand-${line.uid}`} label={t('lot.brand')} hint={t('lot.fromProductHint')} error={err(i, 'brand')}>
+                        <Input id={`brand-${line.uid}`} maxLength={100} value={line.brand} onChange={(e) => setLine(i, { brand: e.target.value })} />
+                      </FormField>
+                      <FormField id={`model-${line.uid}`} label={t('lot.model')} hint={t('lot.fromProductHint')} error={err(i, 'model')}>
+                        <Input id={`model-${line.uid}`} maxLength={100} value={line.model} onChange={(e) => setLine(i, { model: e.target.value })} />
+                      </FormField>
+                      <FormField id={`ws-${line.uid}`} label={t('lot.warrantyStart')} hint={t('lot.warrantyStartHint')} error={err(i, 'warrantyStart')}>
+                        <Input id={`ws-${line.uid}`} type="date" value={line.warrantyStart} onChange={(e) => setLine(i, { warrantyStart: e.target.value })} />
+                      </FormField>
+                      <FormField id={`wr-${line.uid}`} label={t('stockIn.warrantyEnd')} hint={t('stockIn.warrantyHint')} error={err(i, 'warrantyEnd')}>
+                        <Input id={`wr-${line.uid}`} type="date" min={line.warrantyStart || undefined} value={line.warrantyEnd} onChange={(e) => setLine(i, { warrantyEnd: e.target.value })} />
+                      </FormField>
+                      <FormField id={`spec-${line.uid}`} label={t('lot.specification')} error={err(i, 'specification')}>
+                        <Textarea id={`spec-${line.uid}`} rows={1} maxLength={1000} value={line.specification} onChange={(e) => setLine(i, { specification: e.target.value })} />
+                      </FormField>
+                    </div>
+                  </details>
                 </div>
               );
             })}

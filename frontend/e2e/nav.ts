@@ -10,6 +10,7 @@ export const MENU = {
 const GROUP_OF: Record<string, string> = {
   สินค้า: MENU.inventory,
   สต็อกคงเหลือ: MENU.inventory,
+  'Lot สินค้า': MENU.inventory,
   รับเข้า: MENU.inventory,
   เบิกจ่าย: MENU.inventory,
   โอนย้าย: MENU.inventory,

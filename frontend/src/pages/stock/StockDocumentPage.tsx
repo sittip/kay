@@ -107,6 +107,7 @@ export function DocumentLinesTable({ doc }: { doc: StockDocumentDetail }) {
           <TableHead className="w-10">#</TableHead>
           <TableHead>{t('product.product')}</TableHead>
           <TableHead>{t('stock.slotMove')}</TableHead>
+          <TableHead>{t('lot.lot')}</TableHead>
           <TableHead>{t('stock.serialOrAsset')}</TableHead>
           <TableHead className="text-right">{t('stock.quantity')}</TableHead>
         </TableRow>
@@ -128,6 +129,15 @@ export function DocumentLinesTable({ doc }: { doc: StockDocumentDetail }) {
                 <>+ {i.toLocationCode}</>
               ) : (
                 <>− {i.fromLocationCode}</>
+              )}
+            </TableCell>
+            <TableCell className="font-mono text-xs whitespace-nowrap" data-testid={`line-lot-${i.lineNo}`}>
+              {i.lotId && i.lotNo ? (
+                <Link to={`/lots/${i.lotId}`} className="text-navy-700 hover:underline print:text-black print:no-underline">
+                  {i.lotNo}
+                </Link>
+              ) : (
+                '—'
               )}
             </TableCell>
             <TableCell className="text-xs">
@@ -153,7 +163,7 @@ export function DocumentLinesTable({ doc }: { doc: StockDocumentDetail }) {
           </TableRow>
         ))}
         <TableRow className="font-medium">
-          <TableCell colSpan={4} className="text-right">
+          <TableCell colSpan={5} className="text-right">
             {t('stock.total')}
           </TableCell>
           <TableCell className="text-right tabular-nums">{formatQty(doc.totalQuantity, locale)}</TableCell>

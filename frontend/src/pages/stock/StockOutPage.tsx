@@ -7,6 +7,7 @@ import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { toast } from 'sonner';
 import { ApiError } from '@/api/client';
+import { LotSelect } from './LotSelect';
 import { newIdempotencyKey, stockKeys, useAvailability, usePostStockOut, useRequesters, type Availability } from '@/api/stock';
 import { useAuth } from '@/auth/AuthProvider';
 import { Button } from '@/components/ui/button';
@@ -87,7 +88,7 @@ function OutLineRow({
           value={line.product}
           serializedOnly={assetOnly}
           invalid={!!err('productId')}
-          onChange={(product) => onChange({ product, fromLocationId: '', assetId: '', quantity: product?.trackingType === 'SERIALIZED' ? '1' : '' })}
+          onChange={(product) => onChange({ product, fromLocationId: '', assetId: '', lotId: '', quantity: product?.trackingType === 'SERIALIZED' ? '1' : '' })}
         />
         {err('productId') && <p className="text-xs text-destructive">{err('productId')}</p>}
         {data && (
@@ -115,7 +116,7 @@ function OutLineRow({
       ) : (
         <>
           <FormField id={`from-${line.uid}`} label={t('stockOut.fromSlot')} error={err('fromLocationId')}>
-            <Select id={`from-${line.uid}`} value={line.fromLocationId} onChange={(e) => onChange({ fromLocationId: e.target.value })} disabled={!data}>
+            <Select id={`from-${line.uid}`} value={line.fromLocationId} onChange={(e) => onChange({ fromLocationId: e.target.value, lotId: '' })} disabled={!data}>
               <option value="">{data && data.slots.length === 0 ? t('stockOut.noStock') : t('stock.selectSlot')}</option>
               {data?.slots.map((s) => (
                 <option key={s.locationId} value={s.locationId}>
@@ -134,6 +135,18 @@ function OutLineRow({
           <Trash2 />
         </Button>
       </div>
+      {!serialized && line.product && line.fromLocationId && warehouseId && (
+        <LotSelect
+          id={`lot-${line.uid}`}
+          className="lg:col-span-2 lg:col-start-2"
+          productId={line.product.id}
+          warehouseId={warehouseId}
+          locationId={line.fromLocationId}
+          value={line.lotId}
+          onChange={(lotId) => onChange({ lotId })}
+          error={err('lotId')}
+        />
+      )}
     </div>
   );
 }
@@ -224,7 +237,7 @@ export function StockOutPage() {
                 value={header.warehouseId}
                 onChange={(warehouseId) => {
                   setHeader((h) => ({ ...h, warehouseId }));
-                  setLines((ls) => ls.map((l) => ({ ...l, fromLocationId: '', assetId: '' })));
+                  setLines((ls) => ls.map((l) => ({ ...l, fromLocationId: '', assetId: '', lotId: '' })));
                 }}
               />
             </FormField>

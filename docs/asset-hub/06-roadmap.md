@@ -6,33 +6,42 @@
 |---|---|---|
 | 1 Requirement & Architecture | Requirements, Architecture, ERD, Workflow, Permission Matrix, API Structure | ✅ เอกสารชุดนี้ (ตรวจกับ code/DB จริง) |
 | 2 Foundation | Project structure, DB, Auth, RBAC, Master Data, Layout & Navigation | ✅ รอบนี้: RBAC catalogue + custom role, repair_enabled + item type ใหม่, Audit Log, Settings, ห้ามลบประวัติ (0024), branding |
-| 3 Inventory | Warehouse, Location, Product, **Lot**, Receiving, Issue, Return, Transfer, Adjustment, Count, Balance | 🟡 ทุกอย่างมีแล้ว **ยกเว้น Lot** (ออกแบบ + dry run แล้ว ดูข้อ 2) |
-| 4 Asset | Registry, Serial, Assignment, Movement, QR, Warranty | 🟡 มีครบ; เหลือ **ปรับสถานะให้ตรง spec** (ข้อ 3) และ `assets.lot_id` |
+| 3 Inventory | Warehouse, Location, Product, **Lot**, Receiving, Issue, Return, Transfer, Adjustment, Count, Balance | ✅ Lot ทำแล้ว (migration 0025, API, หน้าจอ, test) ดูข้อ 2 |
+| 4 Asset | Registry, Serial, Assignment, Movement, QR, Warranty | 🟡 มีครบ (รวม `assets.lot_id`); เหลือ **ปรับสถานะให้ตรง spec** (ข้อ 3) |
 | 5 Repair | Request, Technician, Workflow, History, **Spare Parts** | 🟡 เหลือ **ตัดสต็อกอะไหล่จริงตาม Lot** (กฎข้อ 12) และสถานะตาม spec |
-| 6 Dashboard & Reports | KPI, Analytics, Reports, Excel/CSV/PDF | 🟡 มี Excel/PDF; **ยังไม่มี CSV**; filter ตาม Lot หลัง Phase 3 |
+| 6 Dashboard & Reports | KPI, Analytics, Reports, Excel/CSV/PDF | 🟡 มี Excel/PDF; **ยังไม่มี CSV**; ยังไม่มี filter ตาม Lot ในรายงาน |
 | 7 QA & Security | Unit, Integration, API, E2E, Permission, Stock, Security, Performance | 🟡 มี test ทุกชั้นแล้ว; ยังไม่มี load test 20–50 ผู้ใช้ และ security scan รอบ ASSET HUB |
 | 8 Production Deployment | Cloud, Env, Deploy DB/Backend/Frontend | ❌ ยังไม่ deploy (มีคู่มือเดิม `docs/13-deploy-vercel.md` แต่ยังไม่ได้ทำ/ทดสอบในรอบนี้) |
 
-## 2. Lot (Phase 3): ออกแบบและผล dry run
+## 2. Lot (Phase 3): ทำแล้ว
 
-### การออกแบบ
-- `lots`: 1 แถวต่อบรรทัดรับเข้าที่ POSTED (`kind = RECEIPT`, `receipt_item_id UNIQUE`), เลข lot = `<เลขที่ใบรับ>-<บรรทัด 3 หลัก>`;
-  สต็อกที่ย้อนไปหาใบรับไม่ได้ (โอน, คืน, ปรับยอด, ข้อมูลตั้งต้น) อยู่ใน lot `OPENING-<คลัง>` ต่อ (สินค้า, คลัง)
-- `lot_balances (lot_id, location_id)`: ยอดต่อ lot ต่อช่องเก็บ, `quantity >= 0`; ผลรวมต้องเท่ากับ `stock_balances` เสมอ
-- `stock_ledger.lot_id`, `stock_transaction_items.lot_id`: ใส่เฉพาะรายการใหม่; **ประวัติเดิมไม่ถูกแก้** (ledger immutable, กฎข้อ 18)
-- `assets.lot_id`: ครุภัณฑ์อ้างอิง lot ของบรรทัดที่รับเข้า (กฎข้อ 9)
-- Phase 3 จะให้ stock engine เลือก lot (FIFO ตามวันที่รับ หรือผู้ใช้เลือก) และอัปเดต `lot_balances` ใน transaction เดียวกับ ledger โดยมี trigger ตรวจว่าผลรวมตรงกัน
+### สิ่งที่สร้างจริง (migration `0025_lots`)
+- `lots`: `kind = RECEIPT` 1 Lot ต่อบรรทัดรับเข้า (เลข Lot กำหนดเองได้ ไม่ซ้ำต่อสินค้า, ค่าเริ่มต้น `<เลขที่ใบรับ>-<บรรทัด 3 หลัก>`), เก็บ supplier, วันที่/จำนวนรับเข้า, ยี่ห้อ, รุ่น, สเปก, ประกัน, หมายเหตุ;
+  `kind = OPENING` (`OPENING-<คลัง>`) ต่อ (สินค้า, คลัง) สำหรับสต็อกที่ย้อนไปหาใบรับไม่ได้ และของที่เพิ่มจากการปรับยอด
+- `lot_balances (lot_id, location_id)`: `quantity >= 0`; เขียนได้เฉพาะจาก trigger ของ ledger (`fn_lot_balance_guard`), TRUNCATE ไม่ได้
+- `stock_ledger.lot_id`: ทุกแถวใหม่ต้องมี (`chk_ledger_lot_required NOT VALID`); **ประวัติเดิมไม่ถูกแก้**
+- `assets.lot_id`: ครุภัณฑ์อ้างอิง Lot ที่รับเข้า (กฎข้อ 9)
+- ห้ามลบ Lot (`HISTORY_IMMUTABLE`), ห้ามแก้ สินค้า/คลัง/เลข Lot/ประเภท/ใบรับ/วันที่และจำนวนรับ (`LOT_IMMUTABLE`); แก้ได้เฉพาะยี่ห้อ รุ่น สเปก ประกัน หมายเหตุ ผ่าน `PATCH /lots/{id}` (audit `LOT.UPDATE`)
 
-### ผล dry run (รันจริง, rollback ทั้งหมด)
-สคริปต์: [`lot-design-dryrun.sql`](lot-design-dryrun.sql) บนสำเนาฐานข้อมูล E2E (`createdb -T iams_e2e`)
-
-| รอบ | ผล |
+### กฎการเลือก Lot ของ stock engine
+| เอกสาร | Lot |
 |---|---|
-| ข้อมูลปกติ | lot RECEIPT 54 รายการ, `lot_balances` 51 แถว, ยอดรวม lot 2036 = ยอดคงเหลือ 2036, ครุภัณฑ์ได้ lot 31/31, ไม่มีแถวใน ledger ถูกแก้, Down ลบได้สะอาด |
-| บังคับให้มีสต็อกที่ไม่มีใบรับ | lot RECEIPT 53 + OPENING 1 (40 หน่วย), ยอดรวมยังตรง 2036 = 2036 |
+| รับเข้า | สร้าง Lot ใหม่ต่อบรรทัด |
+| เบิก / โอน / ปรับลด | Lot ของครุภัณฑ์ (Serialized) หรือ Lot ที่ผู้ใช้เลือก ไม่เลือก = FIFO (OPENING ก่อน แล้วตามวันที่รับ) แยกบรรทัดเมื่อใช้หลาย Lot |
+| โอน (ปลายทาง) | Lot เดิม |
+| รับคืน / ยกเลิกเอกสาร | Lot ของบรรทัดต้นทางที่อ้างอิง |
+| ปรับเพิ่ม / ตรวจนับเกิน | Lot OPENING ของคลัง |
 
-ข้อจำกัดที่ต้องตัดสินใจใน Phase 3: การแบ่งยอดคงเหลือเดิมเข้า lot ใช้สมมติฐาน FIFO (ที่เหลือคือใบรับล่าสุดที่เข้าช่องนั้น)
-ไม่ใช่ข้อมูลจริงของ lot ในอดีต ซึ่งระบบเดิมไม่เคยเก็บ
+### Backfill ข้อมูลเดิม (ผลจริงบนฐาน E2E ก่อนแก้ seed)
+- 1 Lot RECEIPT ต่อ (ใบรับ, สินค้า) = 39 Lot; ยอด Lot 2038 = ยอดคงเหลือ 2038; ครุภัณฑ์ไม่มี Lot 0/32
+- ยอดคงเหลือเดิมแบ่งเข้า Lot ด้วยสมมติฐาน FIFO (ที่เหลือในช่องคือใบรับล่าสุดที่เข้าช่องนั้น) ส่วนที่เกินเข้า OPENING —
+  เป็นการประมาณ ไม่ใช่ข้อมูลจริงในอดีต ซึ่งระบบเดิมไม่เคยเก็บ
+- seed ข้อมูลตัวอย่างสร้าง Lot RECEIPT ต่อบรรทัดเหมือน engine: 37 Lot, 0 OPENING, ยอด 2036 = 2036
+
+### ยังไม่ทำ
+- Filter / คอลัมน์ Lot ในหน้ารายงานและ export (Phase 6)
+- เลือก Lot ในการเบิกอะไหล่ซ่อม (Phase 5 พร้อมกฎข้อ 12)
+- วันหมดอายุ (expiry) — spec ไม่ได้กำหนด จึงไม่ได้เพิ่ม
 
 ## 3. ปรับสถานะให้ตรง spec (Phase 4 / 5)
 

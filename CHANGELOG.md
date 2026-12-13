@@ -13,8 +13,16 @@
   - `GET /audit-logs` (+ `/facets`), `GET /settings`, `PATCH /settings/:key` (ตรวจค่าราย key, If-Match, audit `SETTING.UPDATE`)
   - หน้าจอ: จัดการบทบาท (สร้าง/ลบ), บันทึกการใช้งาน (Audit Log), ตั้งค่าระบบ, ช่อง "เปิดใช้งานแจ้งซ่อม" ในสินค้า; เปลี่ยนชื่อแสดงผลเป็น ASSET HUB
   - E2E `asset-hub.spec.ts`; `PW_CHROMIUM_PATH` สำหรับ Chromium ที่ติดตั้งไว้แล้ว
+- **ASSET HUB Phase 3: Lot**
+  - migration `0025`: `lots`, `lot_balances`, `stock_ledger.lot_id`, `assets.lot_id`; backfill สต็อกเดิมเข้า Lot ของใบรับ (FIFO) และ Lot `OPENING-<คลัง>`; ห้ามลบ Lot, ห้ามแก้เลข Lot/จำนวน, `lot_balances` เปลี่ยนได้จาก ledger เท่านั้น, ตรวจยอด Lot = ยอดคงเหลือก่อน commit
+  - stock engine: รับเข้า 1 บรรทัด = 1 Lot (เลข Lot, ยี่ห้อ, รุ่น, สเปก, ประกัน); เบิก/โอน/ปรับลด ตัด FIFO (แยกบรรทัดเมื่อใช้หลาย Lot) หรือ Lot ที่เลือก; โอนคง Lot เดิม; รับคืนและยกเลิกเอกสารกลับเข้า Lot เดิม; ปรับเพิ่มเข้า Lot OPENING
+  - API: `GET /lots`, `GET/PATCH /lots/{id}` (audit `LOT.UPDATE`), `GET /inventory/lot-balances`; `lotId`/`lotNo` ใน ledger, ครุภัณฑ์ และรายการในเอกสาร; error `LOT_NOT_FOUND`, `LOT_NO_TAKEN`, `INSUFFICIENT_LOT_STOCK`, `LOT_PRODUCT_MISMATCH`, `LOT_ASSET_MISMATCH`, `LOT_REQUIRED`, `LOT_IMMUTABLE`
+  - หน้าจอ: เมนู "Lot สินค้า" (รายการ + รายละเอียด: ที่อยู่ปัจจุบัน, ครุภัณฑ์ใน Lot, ประวัติรับ/จ่าย, แก้ไข), ข้อมูล Lot ในใบรับเข้า, เลือก Lot ในการเบิกและโอน, คอลัมน์ Lot ในเอกสาร, Lot ในหน้าครุภัณฑ์, ปุ่ม Lot ในหน้าสินค้า
+  - `checkIntegrity` มี `lotMismatches`; seed สร้าง Lot ต่อบรรทัดรับเข้า; `lots.int-spec.ts` (8 tests), E2E `lots.spec.ts`
 
 ### Changed
+- ใบรับเข้า: `warrantyEnd` ใช้กับทุกบรรทัด (เป็นประกันของ Lot) ไม่ใช่เฉพาะ Serialized; ไม่ส่งช่องว่างไปให้ API
+- การเบิกแบบไม่เลือก Lot ที่ต้องใช้หลาย Lot จะถูกแยกเป็นหลายบรรทัดในเอกสาร (จำนวนรวมเท่าเดิม)
 - **Breaking (DB)**: คอลัมน์ `roles.permissions` ถูกลบ (ย้ายข้อมูลอัตโนมัติใน `0022`; Down migration คืนค่าได้)
 
 ### Fixed

@@ -11,6 +11,7 @@ import {
   Database,
   FileText,
   History,
+  Layers,
   LayoutDashboard,
   Laptop,
   Package,
@@ -74,6 +75,7 @@ export const NAV: NavSection[] = [
     items: [
       { to: '/products', label: 'nav.products', icon: Package, permissions: ['product.read'] },
       { to: '/inventory', label: 'nav.inventory', icon: Boxes, permissions: ['inventory.read'] },
+      { to: '/lots', label: 'nav.lots', icon: Layers, permissions: ['inventory.read'] },
       { to: '/stock-in', label: 'nav.stockIn', icon: ArrowDownToLine, permissions: ['stock.in.create'] },
       { to: '/stock-out', label: 'nav.stockOut', icon: ArrowUpFromLine, permissions: ['stock.out.create', 'stock.out.self', 'asset.issue'] },
       { to: '/transfers', label: 'nav.transfers', icon: ArrowLeftRight, permissions: ['stock.transfer.create', 'asset.issue'] },

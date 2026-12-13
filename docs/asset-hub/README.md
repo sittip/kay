@@ -7,11 +7,11 @@
 |---|---|
 | [01-requirements-traceability.md](01-requirements-traceability.md) | Requirement ของ ASSET HUB → สถานะในระบบ (มีแล้ว / บางส่วน / ยังไม่มี), การจับคู่ชื่อตาราง, **Business Rules 20 ข้อ → จุดบังคับใช้ → test** |
 | [02-architecture.md](02-architecture.md) | System Architecture, Project Structure, Architecture Decisions (ADR) |
-| [03-er-diagram.md](03-er-diagram.md) | ER Diagram (ตารางจริงหลัง migration 0023 + ตาราง Lot ที่ออกแบบไว้สำหรับ Phase 3) |
+| [03-er-diagram.md](03-er-diagram.md) | ER Diagram (ตารางจริงหลัง migration 0025 รวม Lot) |
 | [04-permission-matrix.md](04-permission-matrix.md) | Role ของ ASSET HUB 5 role ↔ role ในระบบ 7 role, permission 37 รายการ, warehouse scope |
 | [05-api-and-workflows.md](05-api-and-workflows.md) | โครงสร้าง API (118 paths) และ Workflow หลัก |
-| [06-roadmap.md](06-roadmap.md) | แผน Phase 3–8, Lot design + ผล dry run, การปรับ status ให้ตรง spec |
-| [lot-design-dryrun.sql](lot-design-dryrun.sql) | สคริปต์ทดลอง DDL + backfill ของ Lot (rollback ทั้งหมด ไม่ใช่ migration) |
+| [06-roadmap.md](06-roadmap.md) | แผน Phase 3–8, Lot ที่ทำแล้ว (กฎการเลือก Lot, backfill), การปรับ status ให้ตรง spec |
+| [lot-design-dryrun.sql](lot-design-dryrun.sql) | สคริปต์ทดลองช่วงออกแบบ (Phase 1; ของจริงคือ `backend/migrations/0025_lots.sql`) |
 
 เอกสารเดิมของ IAMS (`docs/01` … `docs/13`) ยังเป็นรายละเอียดอ้างอิงของ module ที่มีอยู่แล้ว
 

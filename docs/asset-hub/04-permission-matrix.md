@@ -61,6 +61,7 @@ Warehouse scope: `ALL` = ทุกคลังทุกการกระทำ;
 
 - **Technician "เบิกใช้อะไหล่ตามสิทธิ์"**: ยังไม่มี เพราะการเบิกอะไหล่ในงานซ่อมยังไม่ตัดสต็อก (กฎข้อ 12) → Phase 5 จะเพิ่มสิทธิ์ `repair.parts.issue` ที่ตัดสต็อกผ่าน stock engine
 - **Asset Admin "จัดการ QR Code"**: ครอบคลุมด้วย `asset.read` (พิมพ์ QR) และ `asset.manage`
+- **Lot (Phase 3)**: ไม่มีสิทธิ์แยก — ดู Lot ใช้ `inventory.read` (เห็นเฉพาะ Lot ของคลังที่มีสิทธิ์ดู หรือที่มีของอยู่ในคลังนั้น); แก้ข้อมูล Lot ใช้ `stock.in.create` + สิทธิ์ operate คลังที่รับ Lot (`lots.int-spec`)
 - **Inventory Admin "ดูรายงานคลัง"** และ **Asset Admin "ดูรายงานครุภัณฑ์"**: ใช้ `report.read` ร่วมกัน ยังไม่แยกตามประเภทรายงาน
 
 ## 4. การบังคับใช้และการทดสอบ

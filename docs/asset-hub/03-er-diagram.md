@@ -92,9 +92,11 @@ erDiagram
   stock_transactions ||--o{ stock_adjustments : "transaction_id"
   stock_counts ||--|{ stock_count_items : "stock_count_id"
   stock_counts ||--o| stock_transactions : "adjustment_transaction_id"
-  lots ||--o{ lot_balances : "lot_id (Phase 3)"
-  stock_transaction_items ||--o| lots : "receipt_item_id (Phase 3)"
-  lots ||--o{ stock_ledger : "lot_id ใหม่เท่านั้น (Phase 3)"
+  lots ||--o{ lot_balances : "lot_id"
+  stock_transactions ||--o{ lots : "receipt_transaction_id"
+  products ||--o{ lots : "product_id"
+  lots ||--o{ stock_ledger : "lot_id (แถวใหม่ตั้งแต่ 0025)"
+  warehouse_locations ||--o{ lot_balances : "location_id"
 
   stock_transactions { uuid id PK
     text transaction_no UK
@@ -115,9 +117,13 @@ erDiagram
     uuid location_id FK
     numeric quantity ">= 0" }
   lots { uuid id PK
-    text lot_no "UK ต่อสินค้า"
+    citext lot_no "UK ต่อสินค้า"
     text kind "RECEIPT | OPENING"
-    date expiry_date }
+    uuid receipt_transaction_id FK
+    numeric received_quantity
+    text brand
+    text model
+    date warranty_end }
   lot_balances { uuid lot_id PK,FK
     uuid location_id PK,FK
     numeric quantity ">= 0" }
@@ -128,7 +134,7 @@ erDiagram
 ```mermaid
 erDiagram
   products ||--o{ assets : "product_id"
-  lots ||--o{ assets : "lot_id (Phase 3)"
+  lots ||--o{ assets : "lot_id"
   warehouse_locations ||--o{ assets : "location_id"
   users ||--o{ assets : "current_holder_id (คนเดียว)"
   assets ||--o{ asset_assignments : "asset_id (เปิดอยู่ได้ 1)"

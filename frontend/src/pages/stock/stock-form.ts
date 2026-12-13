@@ -22,6 +22,12 @@ export interface InLine {
   quantity: string;
   /** Serial numbers, one per line (or separated by commas). */
   serials: string;
+  /** Lot details (optional; the API fills defaults): number, brand, model, specification, warranty. */
+  lotNo: string;
+  brand: string;
+  model: string;
+  specification: string;
+  warrantyStart: string;
   warrantyEnd: string;
 }
 
@@ -32,6 +38,8 @@ export interface OutLine {
   quantity: string;
   assetId: string;
   expectedReturnAt: string;
+  /** QUANTITY lines: a chosen lot; empty = FIFO. */
+  lotId: string;
 }
 
 /** Field errors keyed like the API: "lines.0.quantity". */
@@ -40,8 +48,20 @@ export type LineErrors = Record<string, MessageKey>;
 let counter = 0;
 const uid = () => `l${++counter}`;
 
-export const emptyInLine = (): InLine => ({ uid: uid(), product: null, toLocationId: '', quantity: '', serials: '', warrantyEnd: '' });
-export const emptyOutLine = (): OutLine => ({ uid: uid(), product: null, fromLocationId: '', quantity: '', assetId: '', expectedReturnAt: '' });
+export const emptyInLine = (): InLine => ({
+  uid: uid(),
+  product: null,
+  toLocationId: '',
+  quantity: '',
+  serials: '',
+  lotNo: '',
+  brand: '',
+  model: '',
+  specification: '',
+  warrantyStart: '',
+  warrantyEnd: '',
+});
+export const emptyOutLine = (): OutLine => ({ uid: uid(), product: null, fromLocationId: '', quantity: '', assetId: '', expectedReturnAt: '', lotId: '' });
 
 export function parseSerials(text: string): string[] {
   return text
@@ -66,12 +86,20 @@ function quantityError(value: string, product: ProductLite): MessageKey | null {
 export function validateInLines(lines: readonly InLine[]): LineErrors {
   const errors: LineErrors = {};
   const seen = new Set<string>();
+  const lotNos = new Set<string>();
   lines.forEach((line, i) => {
     if (!line.product) {
       errors[`lines.${i}.productId`] = 'validation.required';
       return;
     }
     if (!line.toLocationId) errors[`lines.${i}.toLocationId`] = 'validation.required';
+    if (line.warrantyStart && line.warrantyEnd && line.warrantyEnd < line.warrantyStart) errors[`lines.${i}.warrantyEnd`] = 'lot.warrantyOrder';
+    const lotNo = line.lotNo.trim();
+    if (lotNo) {
+      const key = `${line.product.id}:${lotNo.toLowerCase()}`;
+      if (lotNos.has(key)) errors[`lines.${i}.lotNo`] = 'lot.noRepeated';
+      lotNos.add(key);
+    }
     const q = quantityError(line.quantity, line.product);
     if (q) errors[`lines.${i}.quantity`] = q;
     if (line.product.trackingType === 'SERIALIZED' && !q) {
@@ -145,9 +173,20 @@ export function buildStockInBody(
       productId: l.product!.id,
       toLocationId: l.toLocationId,
       quantity: l.quantity.trim(),
-      ...(l.product!.trackingType === 'SERIALIZED' ? { serialNumbers: parseSerials(l.serials), warrantyEnd: l.warrantyEnd || null } : {}),
+      ...(l.product!.trackingType === 'SERIALIZED' ? { serialNumbers: parseSerials(l.serials) } : {}),
+      ...lotFields(l),
     })),
   };
+}
+
+/** Lot details actually entered (empty fields are left to the API defaults). */
+function lotFields(l: InLine) {
+  const out: Partial<Record<'lotNo' | 'brand' | 'model' | 'specification' | 'warrantyStart' | 'warrantyEnd', string>> = {};
+  for (const key of ['lotNo', 'brand', 'model', 'specification', 'warrantyStart', 'warrantyEnd'] as const) {
+    const v = l[key].trim();
+    if (v) out[key] = v;
+  }
+  return out;
 }
 
 export function buildStockOutBody(
@@ -164,7 +203,7 @@ export function buildStockOutBody(
     lines: lines.map((l) =>
       l.product!.trackingType === 'SERIALIZED'
         ? { productId: l.product!.id, assetId: l.assetId, expectedReturnAt: l.expectedReturnAt || null }
-        : { productId: l.product!.id, fromLocationId: l.fromLocationId, quantity: l.quantity.trim() },
+        : { productId: l.product!.id, fromLocationId: l.fromLocationId, quantity: l.quantity.trim(), ...(l.lotId ? { lotId: l.lotId } : {}) },
     ),
   };
 }
@@ -179,7 +218,7 @@ export function linesFromError(code: string, details: unknown): number[] {
       if (m) out.add(Number(m[1]));
     }
   } else if (d && typeof d === 'object') {
-    if (code === 'INSUFFICIENT_STOCK' && Array.isArray(d.shortages)) {
+    if ((code === 'INSUFFICIENT_STOCK' || code === 'INSUFFICIENT_LOT_STOCK') && Array.isArray(d.shortages)) {
       for (const s of d.shortages as Array<{ lines?: number[] }>) s.lines?.forEach((i) => out.add(i));
     }
     if (Array.isArray(d.lines)) (d.lines as number[]).forEach((i) => out.add(i));

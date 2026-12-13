@@ -11,6 +11,7 @@ describe('sidebar navigation', () => {
       '/',
       '/products',
       '/inventory',
+      '/lots',
       '/stock-out',
       '/stock-transactions',
       '/assets',

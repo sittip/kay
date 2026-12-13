@@ -1,5 +1,5 @@
 // /products/:id — product information, image, stock by warehouse / location and the ledger movements.
-import { ArrowLeft, ImageOff, Pencil, Power, PowerOff, Trash2, Upload } from 'lucide-react';
+import { ArrowLeft, ImageOff, Layers, Pencil, Power, PowerOff, Trash2, Upload } from 'lucide-react';
 import { useRef, useState, type ReactNode } from 'react';
 import { Link, useParams } from 'react-router';
 import { toast } from 'sonner';
@@ -62,15 +62,25 @@ export function ProductDetailPage() {
           </span>
         }
         actions={
-          canManage && (
+          (canManage || canSeeLedger) && (
             <>
-              <StatusButton product={p} onConflict={refetch} />
-              <Button asChild>
-                <Link to={`/products/${p.id}/edit`}>
-                  <Pencil />
-                  {t('common.edit')}
-                </Link>
-              </Button>
+              {canSeeLedger && (
+                <Button variant="outline" asChild>
+                  <Link to={`/lots?productId=${p.id}`}>
+                    <Layers />
+                    {t('lot.title')}
+                  </Link>
+                </Button>
+              )}
+              {canManage && <StatusButton product={p} onConflict={refetch} />}
+              {canManage && (
+                <Button asChild>
+                  <Link to={`/products/${p.id}/edit`}>
+                    <Pencil />
+                    {t('common.edit')}
+                  </Link>
+                </Button>
+              )}
             </>
           )
         }

@@ -1,7 +1,7 @@
 # 01 — Requirements Traceability (ASSET HUB ↔ ระบบปัจจุบัน)
 
 สถานะ: ✅ มีและมี test, 🟡 มีบางส่วน, ❌ ยังไม่มี (ระบุ Phase ที่จะทำ)
-ตรวจกับ code และฐานข้อมูลจริงหลัง migration 0023 (ไม่ได้อ้างจากเอกสารเดิม)
+ตรวจกับ code และฐานข้อมูลจริงหลัง migration 0025 (ไม่ได้อ้างจากเอกสารเดิม)
 
 ## 1. Business Rules 20 ข้อ (spec หัวข้อ 13)
 
@@ -14,8 +14,8 @@
 | 5 | สินค้าต้องระบุ Tracking Mode | ✅ | `products.tracking_type NOT NULL` | `products.int-spec` |
 | 6 | Serialized ติดตามรายชิ้น | ✅ | `chk_tx_item_serial_qty` (qty = 1 ต่อบรรทัด), 1 แถวใน `assets` ต่อชิ้น, `chk_products_asset_serialized` | `stock.int-spec` serialized receipt |
 | 7 | Quantity ติดตามตามจำนวน | ✅ | `stock_balances` ต่อ (product, location), `units.allow_decimal` | `stock.int-spec` |
-| 8 | สินค้าหนึ่งรายการมีหลาย Lot | ❌ Phase 3 | ออกแบบแล้ว: ตาราง `lots`, `lot_balances` (ดู 03, 06) | dry run `lot-design-dryrun.sql` ผ่าน (ยังไม่ใช่ migration) |
-| 9 | Asset อ้างอิง Product และ Lot | 🟡 | `assets.product_id` ✅; `assets.lot_id` ❌ Phase 3 | dry run: asset 31/31 ที่มาจากใบรับเข้าได้ lot |
+| 8 | สินค้าหนึ่งรายการมีหลาย Lot | ✅ Phase 3 | migration `0025`: `lots` (`uq_lots_product_lot_no`), `lot_balances`; รับเข้า 1 บรรทัด = 1 Lot; เบิก/โอน/ปรับลด ตัด FIFO หรือ Lot ที่เลือก; trigger `fn_ledger_lot_apply` + `fn_ledger_lot_reconcile` (ยอด Lot = ยอดคงเหลือเสมอ); ห้ามลบ Lot / แก้เลข Lot และจำนวน | `lots.int-spec` (8 tests), `checkIntegrity.lotMismatches` หลังทุก test ของ stock/assets/repairs/reports; E2E `lots.spec` |
+| 9 | Asset อ้างอิง Product และ Lot | ✅ | `assets.product_id`, `assets.lot_id` (ใส่ตอนรับเข้า; trigger ห้าม ledger ของครุภัณฑ์ใช้ Lot อื่น `LOT_ASSET_MISMATCH`) | `lots.int-spec` "a serialized receipt puts its items in the lot"; ข้อมูล seed: 0 ครุภัณฑ์ที่ไม่มี Lot |
 | 10 | โอนคลังบันทึกต้นทางและปลายทาง | ✅ | `chk_tx_transfer_target`, ledger OUT + IN คู่กันใน transaction เดียว | `schema-verification.sql` "transfer moved the quantity atomically"; `stock-movements.int-spec` |
 | 11 | ปรับยอดต้องระบุเหตุผล | ✅ | `stock_adjustments.chk_adj_reason_code`, `chk_adj_reason_text` (≥ 3 ตัวอักษร) | `assets.int-spec` adjustment; E2E `movements.spec` |
 | 12 | เบิกอะไหล่ซ่อมต้องตัดสต็อกจริง | ❌ Phase 5 | **ปัจจุบันไม่ตัดสต็อก**: `repair_log_parts` เป็นเพียงบันทึก (มี `product_id` อ้างอิงได้) | ต้องเพิ่ม: เบิกผ่าน stock engine (STOCK_OUT อ้างอิงงานซ่อม) + เลือก Lot |
@@ -42,7 +42,7 @@
 | สถานะครุภัณฑ์ Available / In Use / Under Repair / Waiting for Repair / Damaged / Retired / Disposed | 🟡 Phase 4 | ปัจจุบัน `IN_STOCK, ASSIGNED, REPAIR_REQUESTED, UNDER_REPAIR, WAITING_PARTS, REPAIRED, RETIRED, DISPOSED`; สภาพ (Damaged) อยู่ใน `asset_condition` |
 | สถานะงานซ่อม New → Received → Diagnosing → In Progress → Waiting Parts → Completed / Unrepairable → Closed | 🟡 Phase 5 | ปัจจุบัน `REPAIR_REQUESTED, RECEIVED, UNDER_REPAIR, WAITING_PARTS, COMPLETED, CLOSED, CANCELLED` + `repair_outcome` (REPAIRED / NOT_REPAIRED) ใช้แทน Unrepairable; ยังไม่มี Diagnosing |
 | อะไหล่ซ่อม: เลือกจาก Inventory + Lot, ตัดสต็อก, คืนส่วนที่ไม่ใช้ | ❌ Phase 5 | ดูกฎข้อ 12 |
-| Filter รายงานตาม Lot | ❌ Phase 6 | ขึ้นกับ Lot (Phase 3) |
+| Filter รายงานตาม Lot | ❌ Phase 6 | Lot มีแล้ว (Phase 3): ตอนนี้กรองได้ที่ `/lots`, `/inventory/ledger?lotId=`, `/assets?lotId=` แต่ยังไม่มีในหน้ารายงาน |
 | ไม่เก็บราคา/ต้นทุน | ✅ | `financial-guard` test ทั้ง API และ UI; คอลัมน์ราคาเดิมถูกลบแล้ว |
 | เบิกจ่ายไม่มีขั้นอนุมัติ | ✅ | เอกสาร POSTED ในคำสั่งเดียว |
 | QR Code ต้องผ่านการตรวจสิทธิ์ก่อนดูข้อมูล | ✅ | QR = `AST:<code>` เปิดหน้า `/assets/...` ซึ่งต้อง login |
@@ -53,7 +53,7 @@
 |---|---|---|
 | warehouses, storage_locations | `warehouses`, `warehouse_locations` | 4 ระดับ ZONE / RACK / SHELF / SLOT |
 | products, product_categories, units, suppliers | `products`, `categories`, `units`, `suppliers` | |
-| lots | — | Phase 3 (ออกแบบแล้ว) |
+| lots | `lots`, `lot_balances` | Phase 3 (migration 0025); Lot ที่ตัดจ่ายอยู่ใน `stock_ledger.lot_id` |
 | stock_transactions, stock_transaction_items | `stock_transactions`, `stock_transaction_items` | ประเภท STOCK_IN / OUT / TRANSFER / RETURN / ADJUSTMENT / COUNT_ADJUSTMENT / REVERSAL |
 | stock_balances | `stock_balances` | อัปเดตโดย trigger จาก `stock_ledger` เท่านั้น |
 | stock_movements | `stock_ledger` | append-only |
