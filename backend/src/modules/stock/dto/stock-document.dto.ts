@@ -57,6 +57,17 @@ export const Quantity = () =>
 
 export const DateOnly = () => applyDecorators(IsISO8601({ strict: true }), Matches(/^\d{4}-\d{2}-\d{2}$/, { message: '$property must be YYYY-MM-DD' }));
 
+/** Optional lot to move (QUANTITY lines); without it the engine takes the oldest lots first (FIFO). */
+export const LotIdProperty = () =>
+  applyDecorators(
+    ApiPropertyOptional({ type: String, format: 'uuid', nullable: true, description: 'QUANTITY lines: the lot to take; default FIFO (oldest lots first, split when needed)' }),
+    IsOptional(),
+    EmptyToNull(),
+    IsUUID(),
+  );
+
+const OptionalText = (max: number) => applyDecorators(IsOptional(), EmptyToNull(), IsString(), MaxLength(max));
+
 // ---------------------------------------------------------------------------------------------- requests
 
 export class StockInLineDto {
@@ -82,11 +93,37 @@ export class StockInLineDto {
   @MaxLength(100, { each: true })
   serialNumbers?: string[];
 
-  @ApiPropertyOptional({ type: String, format: 'date', nullable: true, description: 'SERIALIZED: warranty end (default: receipt date + product warranty months)' })
+  @ApiPropertyOptional({ type: String, format: 'date', nullable: true, description: 'Warranty start of the lot (SERIALIZED: of its items; default the receipt date)' })
+  @IsOptional()
+  @EmptyToNull()
+  @DateOnly()
+  warrantyStart?: string | null;
+
+  @ApiPropertyOptional({ type: String, format: 'date', nullable: true, description: 'Warranty end of the lot (SERIALIZED: of its items; default: receipt date + product warranty months)' })
   @IsOptional()
   @EmptyToNull()
   @DateOnly()
   warrantyEnd?: string | null;
+
+  @ApiPropertyOptional({ type: String, nullable: true, maxLength: 60, description: 'Lot number; default "<receipt no>-<line>". Unique per product' })
+  @IsOptional()
+  @EmptyToNull()
+  @IsString()
+  @Matches(/^\S(.*\S)?$/, { message: '$property must not start or end with spaces' })
+  @MaxLength(60)
+  lotNo?: string | null;
+
+  @ApiPropertyOptional({ type: String, nullable: true, maxLength: 100, description: 'Lot brand (default: the product brand)' })
+  @OptionalText(100)
+  brand?: string | null;
+
+  @ApiPropertyOptional({ type: String, nullable: true, maxLength: 100, description: 'Lot model (default: the product model)' })
+  @OptionalText(100)
+  model?: string | null;
+
+  @ApiPropertyOptional({ type: String, nullable: true, maxLength: 1000 })
+  @OptionalText(1000)
+  specification?: string | null;
 
   @ApiPropertyOptional({ type: String, nullable: true, maxLength: 500 })
   @IsOptional()
@@ -154,6 +191,9 @@ export class StockOutLineDto {
   @IsOptional()
   @IsUUID()
   assetId?: string;
+
+  @LotIdProperty()
+  lotId?: string | null;
 
   @ApiPropertyOptional({ type: String, format: 'date', nullable: true, description: 'SERIALIZED: expected return date' })
   @IsOptional()
@@ -413,6 +453,8 @@ export class StockTransactionItemDto {
   @ApiProperty({ nullable: true, type: String, format: 'uuid' }) toLocationId!: string | null;
   @ApiProperty({ nullable: true, type: String }) toLocationCode!: string | null;
   @ApiProperty({ description: 'Decimal string' }) quantity!: string;
+  @ApiProperty({ nullable: true, type: String, format: 'uuid', description: 'Lot moved by this line (null for lines posted before lots existed)' }) lotId!: string | null;
+  @ApiProperty({ nullable: true, type: String }) lotNo!: string | null;
   @ApiProperty({ nullable: true, type: String, format: 'date' }) expectedReturnAt!: string | null;
   @ApiProperty({ nullable: true, enum: ['NEW', 'GOOD', 'FAIR', 'DAMAGED', 'BROKEN'], enumName: 'AssetCondition', description: 'RETURN: inspected condition' })
   condition!: 'NEW' | 'GOOD' | 'FAIR' | 'DAMAGED' | 'BROKEN' | null;

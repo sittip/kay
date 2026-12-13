@@ -6742,6 +6742,16 @@
             }
           },
           {
+            "name": "lotId",
+            "required": false,
+            "in": "query",
+            "description": "Movements of one lot",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
             "name": "transactionType",
             "required": false,
             "in": "query",
@@ -6815,6 +6825,344 @@
         "summary": "Stock ledger (append-only), newest first",
         "tags": [
           "Inventory"
+        ]
+      }
+    },
+    "/api/v1/lots": {
+      "get": {
+        "operationId": "LotsController_list",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "sort",
+            "required": false,
+            "in": "query",
+            "description": "field:dir[,field:dir] e.g. fullName:asc,createdAt:desc",
+            "schema": {
+              "example": "fullName:asc",
+              "type": "string"
+            }
+          },
+          {
+            "name": "search",
+            "required": false,
+            "in": "query",
+            "description": "Free-text search",
+            "schema": {
+              "maxLength": 100,
+              "type": "string"
+            }
+          },
+          {
+            "name": "productId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "warehouseId",
+            "required": false,
+            "in": "query",
+            "description": "Lots received into, or holding stock in, this warehouse",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "kind",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/LotKind"
+            }
+          },
+          {
+            "name": "hasStock",
+            "required": false,
+            "in": "query",
+            "description": "Only lots with stock on hand",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/LotDto"
+                      }
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/PageMetaDto"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List lots (search: lot no, SKU, product, receipt no, brand, model, supplier)",
+        "tags": [
+          "Lots"
+        ]
+      }
+    },
+    "/api/v1/lots/{id}": {
+      "get": {
+        "operationId": "LotsController_findOne",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LotDetailDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Lot with where it is now; history: GET /inventory/ledger?lotId=, items: GET /assets?lotId=. Returns ETag",
+        "tags": [
+          "Lots"
+        ]
+      },
+      "patch": {
+        "operationId": "LotsController_update",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "description": "ETag from GET; 412 if the lot changed since",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateLotDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LotDetailDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Edit brand, model, specification, warranty, remarks (audited). Lot number, product and quantities never change",
+        "tags": [
+          "Lots"
+        ]
+      }
+    },
+    "/api/v1/inventory/lot-balances": {
+      "get": {
+        "operationId": "LotsController_balances",
+        "parameters": [
+          {
+            "name": "productId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "warehouseId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "locationId",
+            "required": false,
+            "in": "query",
+            "description": "One slot",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/LotBalanceDto"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Lots of a product with stock in a warehouse (or one slot), in FIFO issue order",
+        "tags": [
+          "Lots"
         ]
       }
     },
@@ -7262,6 +7610,16 @@
             "required": false,
             "in": "query",
             "description": "Department of the current holder",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "lotId",
+            "required": false,
+            "in": "query",
+            "description": "Assets received in one lot",
             "schema": {
               "format": "uuid",
               "type": "string"
@@ -10999,6 +11357,14 @@
               "SYSTEM_ROLE_LOCKED",
               "REPAIR_NOT_ENABLED",
               "REPAIR_ENABLED_NOT_ALLOWED",
+              "LOT_NOT_FOUND",
+              "LOT_PRODUCT_MISMATCH",
+              "LOT_ASSET_MISMATCH",
+              "INSUFFICIENT_LOT_STOCK",
+              "LOT_REQUIRED",
+              "LOT_NO_TAKEN",
+              "LOT_IMMUTABLE",
+              "LOT_BALANCE_MISMATCH",
               "SETTING_READ_ONLY",
               "ROLE_CODE_TAKEN",
               "ROLE_IN_USE",
@@ -14749,11 +15115,40 @@
               "type": "string"
             }
           },
+          "warrantyStart": {
+            "type": "string",
+            "format": "date",
+            "nullable": true,
+            "description": "Warranty start of the lot (SERIALIZED: of its items; default the receipt date)"
+          },
           "warrantyEnd": {
             "type": "string",
             "format": "date",
             "nullable": true,
-            "description": "SERIALIZED: warranty end (default: receipt date + product warranty months)"
+            "description": "Warranty end of the lot (SERIALIZED: of its items; default: receipt date + product warranty months)"
+          },
+          "lotNo": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 60,
+            "description": "Lot number; default \"<receipt no>-<line>\". Unique per product"
+          },
+          "brand": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 100,
+            "description": "Lot brand (default: the product brand)"
+          },
+          "model": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 100,
+            "description": "Lot model (default: the product model)"
+          },
+          "specification": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 1000
           },
           "remarks": {
             "type": "string",
@@ -14900,6 +15295,16 @@
             "type": "string",
             "description": "Decimal string"
           },
+          "lotId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid",
+            "description": "Lot moved by this line (null for lines posted before lots existed)"
+          },
+          "lotNo": {
+            "type": "string",
+            "nullable": true
+          },
           "expectedReturnAt": {
             "type": "string",
             "nullable": true,
@@ -14962,6 +15367,8 @@
           "toLocationId",
           "toLocationCode",
           "quantity",
+          "lotId",
+          "lotNo",
           "expectedReturnAt",
           "condition",
           "referenceItemId",
@@ -15346,6 +15753,12 @@
             "type": "string",
             "format": "uuid",
             "description": "SERIALIZED products: the IN_STOCK asset to hand over"
+          },
+          "lotId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true,
+            "description": "QUANTITY lines: the lot to take; default FIFO (oldest lots first, split when needed)"
           },
           "expectedReturnAt": {
             "type": "string",
@@ -15822,6 +16235,12 @@
             "format": "uuid",
             "description": "SERIALIZED products: the asset to move (IN_STOCK or REPAIRED in fromWarehouseId; in repair only with overrideReason)"
           },
+          "lotId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true,
+            "description": "QUANTITY lines: the lot to take; default FIFO (oldest lots first, split when needed)"
+          },
           "toLocationId": {
             "type": "string",
             "format": "uuid",
@@ -16115,6 +16534,12 @@
             "type": "string",
             "format": "uuid",
             "description": "SERIALIZED: the asset (newQuantity 0 = lost, 1 = found)"
+          },
+          "lotId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true,
+            "description": "QUANTITY: the lot the difference is taken from / put into; default FIFO (decrease) or the OPENING lot (increase)"
           },
           "newQuantity": {
             "type": "string",
@@ -17051,6 +17476,16 @@
             "type": "string",
             "nullable": true
           },
+          "lotId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid",
+            "description": "Lot the quantity moved in or out of (null only for rows posted before lots existed)"
+          },
+          "lotNo": {
+            "type": "string",
+            "nullable": true
+          },
           "quantityChange": {
             "type": "string",
             "description": "Decimal string, signed"
@@ -17079,9 +17514,459 @@
           "locationId",
           "locationCode",
           "assetCode",
+          "lotId",
+          "lotNo",
           "quantityChange",
           "balanceQtyAfter",
           "createdByName"
+        ]
+      },
+      "LotKind": {
+        "type": "string",
+        "enum": [
+          "RECEIPT",
+          "OPENING"
+        ]
+      },
+      "LotDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "lotNo": {
+            "type": "string"
+          },
+          "kind": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/LotKind"
+              }
+            ]
+          },
+          "productId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "sku": {
+            "type": "string"
+          },
+          "productName": {
+            "type": "string"
+          },
+          "productNameTh": {
+            "type": "string",
+            "nullable": true
+          },
+          "trackingType": {
+            "type": "string",
+            "enum": [
+              "QUANTITY",
+              "SERIALIZED"
+            ]
+          },
+          "unitCode": {
+            "type": "string"
+          },
+          "warehouseId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Warehouse the lot was received into"
+          },
+          "warehouseCode": {
+            "type": "string"
+          },
+          "warehouseName": {
+            "type": "string"
+          },
+          "receiptTransactionId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid"
+          },
+          "receiptTransactionNo": {
+            "type": "string",
+            "nullable": true
+          },
+          "supplierId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid"
+          },
+          "supplierName": {
+            "type": "string",
+            "nullable": true
+          },
+          "receivedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "receivedQuantity": {
+            "type": "string",
+            "nullable": true,
+            "description": "Decimal string; null for an OPENING lot"
+          },
+          "onHandQuantity": {
+            "type": "string",
+            "description": "Decimal string: on hand now, all locations"
+          },
+          "brand": {
+            "type": "string",
+            "nullable": true
+          },
+          "model": {
+            "type": "string",
+            "nullable": true
+          },
+          "specification": {
+            "type": "string",
+            "nullable": true
+          },
+          "warrantyStart": {
+            "type": "string",
+            "nullable": true,
+            "format": "date"
+          },
+          "warrantyEnd": {
+            "type": "string",
+            "nullable": true,
+            "format": "date"
+          },
+          "remarks": {
+            "type": "string",
+            "nullable": true
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "version": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "lotNo",
+          "kind",
+          "productId",
+          "sku",
+          "productName",
+          "productNameTh",
+          "trackingType",
+          "unitCode",
+          "warehouseId",
+          "warehouseCode",
+          "warehouseName",
+          "receiptTransactionId",
+          "receiptTransactionNo",
+          "supplierId",
+          "supplierName",
+          "receivedAt",
+          "receivedQuantity",
+          "onHandQuantity",
+          "brand",
+          "model",
+          "specification",
+          "warrantyStart",
+          "warrantyEnd",
+          "remarks",
+          "createdAt",
+          "updatedAt",
+          "version"
+        ]
+      },
+      "LotLocationBalanceDto": {
+        "type": "object",
+        "properties": {
+          "warehouseId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "warehouseCode": {
+            "type": "string"
+          },
+          "locationId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "locationCode": {
+            "type": "string"
+          },
+          "quantity": {
+            "type": "string",
+            "description": "Decimal string"
+          }
+        },
+        "required": [
+          "warehouseId",
+          "warehouseCode",
+          "locationId",
+          "locationCode",
+          "quantity"
+        ]
+      },
+      "LotDetailDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "lotNo": {
+            "type": "string"
+          },
+          "kind": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/LotKind"
+              }
+            ]
+          },
+          "productId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "sku": {
+            "type": "string"
+          },
+          "productName": {
+            "type": "string"
+          },
+          "productNameTh": {
+            "type": "string",
+            "nullable": true
+          },
+          "trackingType": {
+            "type": "string",
+            "enum": [
+              "QUANTITY",
+              "SERIALIZED"
+            ]
+          },
+          "unitCode": {
+            "type": "string"
+          },
+          "warehouseId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Warehouse the lot was received into"
+          },
+          "warehouseCode": {
+            "type": "string"
+          },
+          "warehouseName": {
+            "type": "string"
+          },
+          "receiptTransactionId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid"
+          },
+          "receiptTransactionNo": {
+            "type": "string",
+            "nullable": true
+          },
+          "supplierId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid"
+          },
+          "supplierName": {
+            "type": "string",
+            "nullable": true
+          },
+          "receivedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "receivedQuantity": {
+            "type": "string",
+            "nullable": true,
+            "description": "Decimal string; null for an OPENING lot"
+          },
+          "onHandQuantity": {
+            "type": "string",
+            "description": "Decimal string: on hand now, all locations"
+          },
+          "brand": {
+            "type": "string",
+            "nullable": true
+          },
+          "model": {
+            "type": "string",
+            "nullable": true
+          },
+          "specification": {
+            "type": "string",
+            "nullable": true
+          },
+          "warrantyStart": {
+            "type": "string",
+            "nullable": true,
+            "format": "date"
+          },
+          "warrantyEnd": {
+            "type": "string",
+            "nullable": true,
+            "format": "date"
+          },
+          "remarks": {
+            "type": "string",
+            "nullable": true
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "version": {
+            "type": "string"
+          },
+          "balances": {
+            "description": "Where the lot is now (quantity > 0)",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LotLocationBalanceDto"
+            }
+          },
+          "assetCount": {
+            "type": "number",
+            "description": "SERIALIZED: items received in the lot"
+          },
+          "movementCount": {
+            "type": "number",
+            "description": "Ledger movements of the lot"
+          },
+          "canEdit": {
+            "type": "boolean",
+            "description": "Whether the user may edit the descriptive fields"
+          }
+        },
+        "required": [
+          "id",
+          "lotNo",
+          "kind",
+          "productId",
+          "sku",
+          "productName",
+          "productNameTh",
+          "trackingType",
+          "unitCode",
+          "warehouseId",
+          "warehouseCode",
+          "warehouseName",
+          "receiptTransactionId",
+          "receiptTransactionNo",
+          "supplierId",
+          "supplierName",
+          "receivedAt",
+          "receivedQuantity",
+          "onHandQuantity",
+          "brand",
+          "model",
+          "specification",
+          "warrantyStart",
+          "warrantyEnd",
+          "remarks",
+          "createdAt",
+          "updatedAt",
+          "version",
+          "balances",
+          "assetCount",
+          "movementCount",
+          "canEdit"
+        ]
+      },
+      "UpdateLotDto": {
+        "type": "object",
+        "properties": {
+          "brand": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 100
+          },
+          "model": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 100
+          },
+          "specification": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 1000
+          },
+          "warrantyStart": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
+          },
+          "warrantyEnd": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
+          },
+          "remarks": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 500
+          }
+        }
+      },
+      "LotBalanceDto": {
+        "type": "object",
+        "properties": {
+          "lotId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "lotNo": {
+            "type": "string"
+          },
+          "kind": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/LotKind"
+              }
+            ]
+          },
+          "receivedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "warrantyEnd": {
+            "type": "string",
+            "nullable": true,
+            "format": "date"
+          },
+          "locationId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "locationCode": {
+            "type": "string"
+          },
+          "quantity": {
+            "type": "string",
+            "description": "Decimal string"
+          }
+        },
+        "required": [
+          "lotId",
+          "lotNo",
+          "kind",
+          "receivedAt",
+          "warrantyEnd",
+          "locationId",
+          "locationCode",
+          "quantity"
         ]
       },
       "AuditLogDto": {
@@ -17421,6 +18306,16 @@
             "nullable": true,
             "format": "uuid"
           },
+          "lotId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid",
+            "description": "Lot the asset was received in"
+          },
+          "lotNo": {
+            "type": "string",
+            "nullable": true
+          },
           "supplierName": {
             "type": "string",
             "nullable": true
@@ -17528,6 +18423,8 @@
           "departmentId",
           "departmentName",
           "supplierId",
+          "lotId",
+          "lotNo",
           "supplierName",
           "purchaseDate",
           "warrantyStart",
@@ -17955,6 +18852,16 @@
             "nullable": true,
             "format": "uuid"
           },
+          "lotId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid",
+            "description": "Lot the asset was received in"
+          },
+          "lotNo": {
+            "type": "string",
+            "nullable": true
+          },
           "supplierName": {
             "type": "string",
             "nullable": true
@@ -18108,6 +19015,8 @@
           "departmentId",
           "departmentName",
           "supplierId",
+          "lotId",
+          "lotNo",
           "supplierName",
           "purchaseDate",
           "warrantyStart",

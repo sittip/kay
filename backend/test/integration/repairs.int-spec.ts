@@ -118,6 +118,7 @@ describe('HTTP: repair management', () => {
       negativeBalances: 0,
       openAssignmentsWithoutHolder: 0,
       repairStatusMismatches: 0,
+      lotMismatches: 0,
     });
   });
 

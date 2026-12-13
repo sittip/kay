@@ -5,7 +5,7 @@ import { Transform, Type } from 'class-transformer';
 import { ArrayMaxSize, ArrayMinSize, IsArray, IsIn, IsOptional, IsString, IsUUID, Matches, MaxLength, MinLength, ValidateNested } from 'class-validator';
 import { EmptyToNull, Trim } from '../../../common/dto/transforms';
 import { DECIMAL_PATTERN } from '../../products/dto/product.dto';
-import { DateOnly, MAX_DOCUMENT_LINES, Quantity, toDecimalString } from './stock-document.dto';
+import { DateOnly, LotIdProperty, MAX_DOCUMENT_LINES, Quantity, toDecimalString } from './stock-document.dto';
 
 export const ASSET_CONDITIONS = ['NEW', 'GOOD', 'FAIR', 'DAMAGED', 'BROKEN'] as const;
 export type AssetCondition = (typeof ASSET_CONDITIONS)[number];
@@ -75,6 +75,9 @@ export class TransferLineDto extends LineRemarks {
   @IsOptional()
   @IsUUID()
   assetId?: string;
+
+  @LotIdProperty()
+  lotId?: string | null;
 
   @ApiProperty({ format: 'uuid', description: 'Active SLOT of toWarehouseId' })
   @IsUUID()
@@ -218,6 +221,12 @@ export class AdjustmentLineDto {
   @IsOptional()
   @IsUUID()
   assetId?: string;
+
+  @ApiPropertyOptional({ type: String, format: 'uuid', nullable: true, description: 'QUANTITY: the lot the difference is taken from / put into; default FIFO (decrease) or the OPENING lot (increase)' })
+  @IsOptional()
+  @EmptyToNull()
+  @IsUUID()
+  lotId?: string | null;
 
   @ApiProperty({ example: '48', description: 'Quantity after the adjustment (decimal string >= 0)' })
   @apply(NonNegativeDecimal('newQuantity'))

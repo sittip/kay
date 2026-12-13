@@ -130,6 +130,11 @@ export class LedgerQueryDto extends PaginationQueryDto {
   @IsUUID()
   transactionId?: string;
 
+  @ApiPropertyOptional({ format: 'uuid', description: 'Movements of one lot' })
+  @IsOptional()
+  @IsUUID()
+  lotId?: string;
+
   @ApiPropertyOptional({ enum: DOCUMENT_TYPES, enumName: 'TransactionType' })
   @IsOptional()
   @IsIn(DOCUMENT_TYPES)
@@ -164,6 +169,8 @@ export class LedgerEntryDto {
   @ApiProperty({ format: 'uuid' }) locationId!: string;
   @ApiProperty() locationCode!: string;
   @ApiProperty({ nullable: true, type: String }) assetCode!: string | null;
+  @ApiProperty({ nullable: true, type: String, format: 'uuid', description: 'Lot the quantity moved in or out of (null only for rows posted before lots existed)' }) lotId!: string | null;
+  @ApiProperty({ nullable: true, type: String }) lotNo!: string | null;
   @ApiProperty({ description: 'Decimal string, signed' }) quantityChange!: string;
   @ApiProperty({ description: 'Decimal string' }) balanceQtyAfter!: string;
   @ApiProperty() createdByName!: string;

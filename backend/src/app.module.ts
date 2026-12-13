@@ -18,6 +18,7 @@ import { ProductsModule } from './modules/products/products.controller';
 import { ReportsModule } from './modules/reports/reports.controller';
 import { RolesModule } from './modules/roles/roles.module';
 import { StockModule } from './modules/stock/stock.controller';
+import { LotsModule } from './modules/lots/lots.controller';
 import { AssetsModule } from './modules/assets/assets.controller';
 import { NotificationsModule } from './modules/notifications/notifications.module';
 import { RepairsModule } from './modules/repairs/repairs.controller';
@@ -57,6 +58,7 @@ import { WarehousesModule } from './modules/warehouses/warehouses.controller';
     SuppliersModule,
     ProductsModule,
     StockModule,
+    LotsModule,
     SystemModule,
     AssetsModule,
     RepairsModule,

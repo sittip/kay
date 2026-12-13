@@ -1238,6 +1238,58 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/lots": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List lots (search: lot no, SKU, product, receipt no, brand, model, supplier) */
+        get: operations["LotsController_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/lots/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Lot with where it is now; history: GET /inventory/ledger?lotId=, items: GET /assets?lotId=. Returns ETag */
+        get: operations["LotsController_findOne"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Edit brand, model, specification, warranty, remarks (audited). Lot number, product and quantities never change */
+        patch: operations["LotsController_update"];
+        trace?: never;
+    };
+    "/api/v1/inventory/lot-balances": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Lots of a product with stock in a warehouse (or one slot), in FIFO issue order */
+        get: operations["LotsController_balances"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/audit-logs": {
         parameters: {
             query?: never;
@@ -2069,7 +2121,7 @@ export interface components {
              * @example DUPLICATE_EMAIL
              * @enum {string}
              */
-            code: "VALIDATION_ERROR" | "MALFORMED_REQUEST" | "UNAUTHENTICATED" | "TOKEN_EXPIRED" | "USER_NOT_PROVISIONED" | "USER_INACTIVE" | "FORBIDDEN" | "WAREHOUSE_ACCESS_DENIED" | "NOT_FOUND" | "ROUTE_NOT_FOUND" | "DUPLICATE_VALUE" | "DUPLICATE_EMAIL" | "DUPLICATE_EMPLOYEE_CODE" | "DUPLICATE_CODE" | "DUPLICATE_SKU" | "DUPLICATE_BARCODE" | "CATEGORY_CYCLE" | "CATEGORY_ITEM_TYPE_MISMATCH" | "DEPARTMENT_CYCLE" | "IN_USE" | "PRODUCT_FIELD_LOCKED" | "PRODUCT_HAS_STOCK" | "WAREHOUSE_HAS_STOCK" | "LOCATION_HAS_STOCK" | "WAREHOUSE_INACTIVE" | "LOCATION_INACTIVE" | "LOCATION_PARENT_INACTIVE" | "LOCATION_STRUCTURE_LOCKED" | "LOCATION_LEVEL_FULL" | "WAREHOUSE_CODE_LOCKED" | "LOCATION_BULK_TOO_LARGE" | "INACTIVE_REFERENCE" | "IMPORT_INVALID" | "INVALID_FILE" | "STORAGE_ERROR" | "REFERENCE_CONSTRAINT" | "INVALID_STATE" | "BUSINESS_RULE_VIOLATION" | "INSUFFICIENT_STOCK" | "IDEMPOTENCY_KEY_REUSED" | "ASSET_NOT_AVAILABLE" | "DUPLICATE_SERIAL" | "SLOT_CAPACITY_EXCEEDED" | "DOCUMENT_DATE_OUT_OF_RANGE" | "INVALID_ASSET_TRANSITION" | "REPAIR_INVALID_STATUS" | "REPAIR_ALREADY_OPEN" | "ASSET_IN_REPAIR" | "ALREADY_REVERSED" | "REVERSAL_NOT_ALLOWED" | "RETURN_EXCEEDS_ISSUED" | "ASSET_NOT_RETURNABLE" | "BALANCE_CHANGED" | "COUNT_SCOPE_BUSY" | "COUNT_INVALID_STATUS" | "COUNT_INCOMPLETE" | "COUNT_ITEM_NOT_IN_SCOPE" | "REPORT_TOO_LARGE" | "REPORT_JOB_NOT_READY" | "SELF_SERVICE_ONLY" | "SELF_SERVICE_DISABLED" | "CANNOT_MODIFY_SELF" | "LAST_SUPER_ADMIN" | "SUPER_ADMIN_PERMISSIONS_LOCKED" | "SYSTEM_ROLE_NAME_LOCKED" | "SYSTEM_ROLE_LOCKED" | "REPAIR_NOT_ENABLED" | "REPAIR_ENABLED_NOT_ALLOWED" | "SETTING_READ_ONLY" | "ROLE_CODE_TAKEN" | "ROLE_IN_USE" | "EMAIL_LINKED" | "ALREADY_LINKED" | "EMAIL_REQUIRED" | "PRECONDITION_FAILED" | "PAYLOAD_TOO_LARGE" | "TOO_MANY_REQUESTS" | "INVITE_FAILED" | "SUPABASE_NOT_CONFIGURED" | "SERVICE_BUSY" | "INTERNAL_ERROR";
+            code: "VALIDATION_ERROR" | "MALFORMED_REQUEST" | "UNAUTHENTICATED" | "TOKEN_EXPIRED" | "USER_NOT_PROVISIONED" | "USER_INACTIVE" | "FORBIDDEN" | "WAREHOUSE_ACCESS_DENIED" | "NOT_FOUND" | "ROUTE_NOT_FOUND" | "DUPLICATE_VALUE" | "DUPLICATE_EMAIL" | "DUPLICATE_EMPLOYEE_CODE" | "DUPLICATE_CODE" | "DUPLICATE_SKU" | "DUPLICATE_BARCODE" | "CATEGORY_CYCLE" | "CATEGORY_ITEM_TYPE_MISMATCH" | "DEPARTMENT_CYCLE" | "IN_USE" | "PRODUCT_FIELD_LOCKED" | "PRODUCT_HAS_STOCK" | "WAREHOUSE_HAS_STOCK" | "LOCATION_HAS_STOCK" | "WAREHOUSE_INACTIVE" | "LOCATION_INACTIVE" | "LOCATION_PARENT_INACTIVE" | "LOCATION_STRUCTURE_LOCKED" | "LOCATION_LEVEL_FULL" | "WAREHOUSE_CODE_LOCKED" | "LOCATION_BULK_TOO_LARGE" | "INACTIVE_REFERENCE" | "IMPORT_INVALID" | "INVALID_FILE" | "STORAGE_ERROR" | "REFERENCE_CONSTRAINT" | "INVALID_STATE" | "BUSINESS_RULE_VIOLATION" | "INSUFFICIENT_STOCK" | "IDEMPOTENCY_KEY_REUSED" | "ASSET_NOT_AVAILABLE" | "DUPLICATE_SERIAL" | "SLOT_CAPACITY_EXCEEDED" | "DOCUMENT_DATE_OUT_OF_RANGE" | "INVALID_ASSET_TRANSITION" | "REPAIR_INVALID_STATUS" | "REPAIR_ALREADY_OPEN" | "ASSET_IN_REPAIR" | "ALREADY_REVERSED" | "REVERSAL_NOT_ALLOWED" | "RETURN_EXCEEDS_ISSUED" | "ASSET_NOT_RETURNABLE" | "BALANCE_CHANGED" | "COUNT_SCOPE_BUSY" | "COUNT_INVALID_STATUS" | "COUNT_INCOMPLETE" | "COUNT_ITEM_NOT_IN_SCOPE" | "REPORT_TOO_LARGE" | "REPORT_JOB_NOT_READY" | "SELF_SERVICE_ONLY" | "SELF_SERVICE_DISABLED" | "CANNOT_MODIFY_SELF" | "LAST_SUPER_ADMIN" | "SUPER_ADMIN_PERMISSIONS_LOCKED" | "SYSTEM_ROLE_NAME_LOCKED" | "SYSTEM_ROLE_LOCKED" | "REPAIR_NOT_ENABLED" | "REPAIR_ENABLED_NOT_ALLOWED" | "LOT_NOT_FOUND" | "LOT_PRODUCT_MISMATCH" | "LOT_ASSET_MISMATCH" | "INSUFFICIENT_LOT_STOCK" | "LOT_REQUIRED" | "LOT_NO_TAKEN" | "LOT_IMMUTABLE" | "LOT_BALANCE_MISMATCH" | "SETTING_READ_ONLY" | "ROLE_CODE_TAKEN" | "ROLE_IN_USE" | "EMAIL_LINKED" | "ALREADY_LINKED" | "EMAIL_REQUIRED" | "PRECONDITION_FAILED" | "PAYLOAD_TOO_LARGE" | "TOO_MANY_REQUESTS" | "INVITE_FAILED" | "SUPABASE_NOT_CONFIGURED" | "SERVICE_BUSY" | "INTERNAL_ERROR";
             /** @example อีเมลนี้ถูกใช้แล้ว */
             message: string;
             /**
@@ -3292,9 +3344,21 @@ export interface components {
             serialNumbers?: string[];
             /**
              * Format: date
-             * @description SERIALIZED: warranty end (default: receipt date + product warranty months)
+             * @description Warranty start of the lot (SERIALIZED: of its items; default the receipt date)
+             */
+            warrantyStart?: string | null;
+            /**
+             * Format: date
+             * @description Warranty end of the lot (SERIALIZED: of its items; default: receipt date + product warranty months)
              */
             warrantyEnd?: string | null;
+            /** @description Lot number; default "<receipt no>-<line>". Unique per product */
+            lotNo?: string | null;
+            /** @description Lot brand (default: the product brand) */
+            brand?: string | null;
+            /** @description Lot model (default: the product model) */
+            model?: string | null;
+            specification?: string | null;
             remarks?: string | null;
         };
         CreateStockInDto: {
@@ -3344,6 +3408,12 @@ export interface components {
             toLocationCode: string | null;
             /** @description Decimal string */
             quantity: string;
+            /**
+             * Format: uuid
+             * @description Lot moved by this line (null for lines posted before lots existed)
+             */
+            lotId: string | null;
+            lotNo: string | null;
             /** Format: date */
             expectedReturnAt: string | null;
             /** @description RETURN: inspected condition */
@@ -3486,6 +3556,11 @@ export interface components {
              * @description SERIALIZED products: the IN_STOCK asset to hand over
              */
             assetId?: string;
+            /**
+             * Format: uuid
+             * @description QUANTITY lines: the lot to take; default FIFO (oldest lots first, split when needed)
+             */
+            lotId?: string | null;
             /**
              * Format: date
              * @description SERIALIZED: expected return date
@@ -3658,6 +3733,11 @@ export interface components {
             assetId?: string;
             /**
              * Format: uuid
+             * @description QUANTITY lines: the lot to take; default FIFO (oldest lots first, split when needed)
+             */
+            lotId?: string | null;
+            /**
+             * Format: uuid
              * @description Active SLOT of toWarehouseId
              */
             toLocationId: string;
@@ -3784,6 +3864,11 @@ export interface components {
              * @description SERIALIZED: the asset (newQuantity 0 = lost, 1 = found)
              */
             assetId?: string;
+            /**
+             * Format: uuid
+             * @description QUANTITY: the lot the difference is taken from / put into; default FIFO (decrease) or the OPENING lot (increase)
+             */
+            lotId?: string | null;
             /**
              * @description Quantity after the adjustment (decimal string >= 0)
              * @example 48
@@ -4083,11 +4168,154 @@ export interface components {
             locationId: string;
             locationCode: string;
             assetCode: string | null;
+            /**
+             * Format: uuid
+             * @description Lot the quantity moved in or out of (null only for rows posted before lots existed)
+             */
+            lotId: string | null;
+            lotNo: string | null;
             /** @description Decimal string, signed */
             quantityChange: string;
             /** @description Decimal string */
             balanceQtyAfter: string;
             createdByName: string;
+        };
+        /** @enum {string} */
+        LotKind: "RECEIPT" | "OPENING";
+        LotDto: {
+            /** Format: uuid */
+            id: string;
+            lotNo: string;
+            kind: components["schemas"]["LotKind"];
+            /** Format: uuid */
+            productId: string;
+            sku: string;
+            productName: string;
+            productNameTh: string | null;
+            /** @enum {string} */
+            trackingType: "QUANTITY" | "SERIALIZED";
+            unitCode: string;
+            /**
+             * Format: uuid
+             * @description Warehouse the lot was received into
+             */
+            warehouseId: string;
+            warehouseCode: string;
+            warehouseName: string;
+            /** Format: uuid */
+            receiptTransactionId: string | null;
+            receiptTransactionNo: string | null;
+            /** Format: uuid */
+            supplierId: string | null;
+            supplierName: string | null;
+            /** Format: date-time */
+            receivedAt: string;
+            /** @description Decimal string; null for an OPENING lot */
+            receivedQuantity: string | null;
+            /** @description Decimal string: on hand now, all locations */
+            onHandQuantity: string;
+            brand: string | null;
+            model: string | null;
+            specification: string | null;
+            /** Format: date */
+            warrantyStart: string | null;
+            /** Format: date */
+            warrantyEnd: string | null;
+            remarks: string | null;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+            version: string;
+        };
+        LotLocationBalanceDto: {
+            /** Format: uuid */
+            warehouseId: string;
+            warehouseCode: string;
+            /** Format: uuid */
+            locationId: string;
+            locationCode: string;
+            /** @description Decimal string */
+            quantity: string;
+        };
+        LotDetailDto: {
+            /** Format: uuid */
+            id: string;
+            lotNo: string;
+            kind: components["schemas"]["LotKind"];
+            /** Format: uuid */
+            productId: string;
+            sku: string;
+            productName: string;
+            productNameTh: string | null;
+            /** @enum {string} */
+            trackingType: "QUANTITY" | "SERIALIZED";
+            unitCode: string;
+            /**
+             * Format: uuid
+             * @description Warehouse the lot was received into
+             */
+            warehouseId: string;
+            warehouseCode: string;
+            warehouseName: string;
+            /** Format: uuid */
+            receiptTransactionId: string | null;
+            receiptTransactionNo: string | null;
+            /** Format: uuid */
+            supplierId: string | null;
+            supplierName: string | null;
+            /** Format: date-time */
+            receivedAt: string;
+            /** @description Decimal string; null for an OPENING lot */
+            receivedQuantity: string | null;
+            /** @description Decimal string: on hand now, all locations */
+            onHandQuantity: string;
+            brand: string | null;
+            model: string | null;
+            specification: string | null;
+            /** Format: date */
+            warrantyStart: string | null;
+            /** Format: date */
+            warrantyEnd: string | null;
+            remarks: string | null;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+            version: string;
+            /** @description Where the lot is now (quantity > 0) */
+            balances: components["schemas"]["LotLocationBalanceDto"][];
+            /** @description SERIALIZED: items received in the lot */
+            assetCount: number;
+            /** @description Ledger movements of the lot */
+            movementCount: number;
+            /** @description Whether the user may edit the descriptive fields */
+            canEdit: boolean;
+        };
+        UpdateLotDto: {
+            brand?: string | null;
+            model?: string | null;
+            specification?: string | null;
+            /** Format: date */
+            warrantyStart?: string | null;
+            /** Format: date */
+            warrantyEnd?: string | null;
+            remarks?: string | null;
+        };
+        LotBalanceDto: {
+            /** Format: uuid */
+            lotId: string;
+            lotNo: string;
+            kind: components["schemas"]["LotKind"];
+            /** Format: date-time */
+            receivedAt: string;
+            /** Format: date */
+            warrantyEnd: string | null;
+            /** Format: uuid */
+            locationId: string;
+            locationCode: string;
+            /** @description Decimal string */
+            quantity: string;
         };
         AuditLogDto: {
             /** Format: uuid */
@@ -4186,6 +4414,12 @@ export interface components {
             departmentName: string | null;
             /** Format: uuid */
             supplierId: string | null;
+            /**
+             * Format: uuid
+             * @description Lot the asset was received in
+             */
+            lotId: string | null;
+            lotNo: string | null;
             supplierName: string | null;
             /** Format: date */
             purchaseDate: string | null;
@@ -4329,6 +4563,12 @@ export interface components {
             departmentName: string | null;
             /** Format: uuid */
             supplierId: string | null;
+            /**
+             * Format: uuid
+             * @description Lot the asset was received in
+             */
+            lotId: string | null;
+            lotNo: string | null;
             supplierName: string | null;
             /** Format: date */
             purchaseDate: string | null;
@@ -8935,6 +9175,8 @@ export interface operations {
                 /** @description Exact slot */
                 locationId?: string;
                 transactionId?: string;
+                /** @description Movements of one lot */
+                lotId?: string;
                 transactionType?: components["schemas"]["TransactionType"];
                 /** @description Posted on or after (Asia/Bangkok) */
                 dateFrom?: string;
@@ -8959,6 +9201,170 @@ export interface operations {
                 };
             };
             /** @description FORBIDDEN / WAREHOUSE_ACCESS_DENIED */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    LotsController_list: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description field:dir[,field:dir] e.g. fullName:asc,createdAt:desc */
+                sort?: string;
+                /** @description Free-text search */
+                search?: string;
+                productId?: string;
+                /** @description Lots received into, or holding stock in, this warehouse */
+                warehouseId?: string;
+                kind?: components["schemas"]["LotKind"];
+                /** @description Only lots with stock on hand */
+                hasStock?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["LotDto"][];
+                        meta: components["schemas"]["PageMetaDto"];
+                    };
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    LotsController_findOne: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LotDetailDto"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    LotsController_update: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description ETag from GET; 412 if the lot changed since */
+                "If-Match"?: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateLotDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LotDetailDto"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    LotsController_balances: {
+        parameters: {
+            query: {
+                productId: string;
+                warehouseId: string;
+                /** @description One slot */
+                locationId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LotBalanceDto"][];
+                };
+            };
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -9151,6 +9557,8 @@ export interface operations {
                 holderId?: string;
                 /** @description Department of the current holder */
                 departmentId?: string;
+                /** @description Assets received in one lot */
+                lotId?: string;
                 /** @description EXPIRING = ends within the alert window (setting asset.warranty_alert_days) */
                 warranty?: components["schemas"]["WarrantyState"];
                 /** @description Only assets I currently hold */

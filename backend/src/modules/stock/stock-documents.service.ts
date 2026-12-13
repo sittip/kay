@@ -148,7 +148,7 @@ export class StockDocumentsService {
       const issues: ValidationIssue[] = [];
       const lines: EngineLine[] = [];
       const serialsSeen = new Map<string, number>(); // product:serial(lower) -> request line
-      const newAssets: { requestIndex: number; productId: string; serial: string; locationId: string; warrantyEnd: string | null }[] = [];
+      const newAssets: { requestIndex: number; productId: string; serial: string; locationId: string; warrantyStart: string | null; warrantyEnd: string | null }[] = [];
 
       dto.lines.forEach((line, i) => {
         const product = this.support.requireProduct(products, line.productId, `lines.${i}.productId`);
@@ -158,6 +158,19 @@ export class StockDocumentsService {
           issues.push({ field: `lines.${i}.quantity`, messages: ['quantity must be a whole number for this unit'] });
           return;
         }
+        if (line.warrantyStart && line.warrantyEnd && line.warrantyEnd < line.warrantyStart) {
+          issues.push({ field: `lines.${i}.warrantyEnd`, messages: ['warrantyEnd cannot be before warrantyStart'] });
+        }
+        const newLot = {
+          lotNo: line.lotNo ?? null,
+          supplierId: dto.supplierId ?? null,
+          brand: line.brand ?? null,
+          model: line.model ?? null,
+          specification: line.specification ?? null,
+          warrantyStart: line.warrantyStart ?? null,
+          warrantyEnd: line.warrantyEnd ?? null,
+          remarks: line.remarks ?? null,
+        };
         if (product.tracking_type === 'SERIALIZED') {
           const serials = line.serialNumbers ?? [];
           if (!qty.equals(serials.length)) {
@@ -174,18 +187,19 @@ export class StockDocumentsService {
               return;
             }
             serialsSeen.set(key, i);
-            newAssets.push({ requestIndex: i, productId: product.id, serial, locationId: location.id, warrantyEnd: line.warrantyEnd ?? null });
-            lines.push({ requestIndex: i, productId: product.id, to: { warehouseId, locationId: location.id }, quantity: '1', serialNumber: serial, remarks: line.remarks ?? null });
+            newAssets.push({ requestIndex: i, productId: product.id, serial, locationId: location.id, warrantyStart: line.warrantyStart ?? null, warrantyEnd: line.warrantyEnd ?? null });
+            lines.push({ requestIndex: i, productId: product.id, to: { warehouseId, locationId: location.id }, quantity: '1', serialNumber: serial, remarks: line.remarks ?? null, newLot });
           });
         } else {
           if (line.serialNumbers?.length) {
             issues.push({ field: `lines.${i}.serialNumbers`, messages: ['serial numbers are only for serialized products'] });
             return;
           }
-          lines.push({ requestIndex: i, productId: product.id, to: { warehouseId, locationId: location.id }, quantity: qty.toFixed(), remarks: line.remarks ?? null });
+          lines.push({ requestIndex: i, productId: product.id, to: { warehouseId, locationId: location.id }, quantity: qty.toFixed(), remarks: line.remarks ?? null, newLot });
         }
       });
       if (issues.length) throw new AppException('VALIDATION_ERROR', { details: issues });
+      await this.assertLotNumbersFree(client, dto.lines);
 
       await this.assertSerialsUnused(client, newAssets);
       const warnings = await this.support.checkCapacity(client, settings, products, locations, lines);
@@ -315,10 +329,10 @@ export class StockDocumentsService {
           if (!asset || asset.product_id !== product.id || asset.status !== 'IN_STOCK' || asset.warehouse_id !== warehouseId || !asset.location_id) {
             throw new AppException('ASSET_NOT_AVAILABLE', { details: { lines: [i], assetId: line.assetId, status: asset?.status ?? null } });
           }
-          return { requestIndex: i, productId: product.id, from: { warehouseId, locationId: asset.location_id }, quantity: '1', assetId: asset.id, serialNumber: asset.serial_number, remarks: line.remarks ?? null };
+          return { requestIndex: i, productId: product.id, from: { warehouseId, locationId: asset.location_id }, quantity: '1', assetId: asset.id, serialNumber: asset.serial_number, remarks: line.remarks ?? null, lotId: line.lotId ?? null };
         }
         const location = this.support.requireSlot(locations, line.fromLocationId!, warehouseId, `lines.${i}.fromLocationId`, false);
-        return { requestIndex: i, productId: product.id, from: { warehouseId, locationId: location.id }, quantity: new Decimal(line.quantity!).toFixed(), remarks: line.remarks ?? null };
+        return { requestIndex: i, productId: product.id, from: { warehouseId, locationId: location.id }, quantity: new Decimal(line.quantity!).toFixed(), remarks: line.remarks ?? null, lotId: line.lotId ?? null };
       });
 
       const balances = await this.engine.lockBalances(client, touchedKeys(lines));
@@ -500,7 +514,8 @@ export class StockDocumentsService {
               trim_scale(i.quantity)::text AS quantity,
               to_char(aa.expected_return_at, 'YYYY-MM-DD') AS expected_return_at, i.condition, i.reference_item_id,
               trim_scale(i.returned_quantity)::text AS returned_quantity, sa.reason_code,
-              trim_scale(sa.qty_before)::text AS qty_before, trim_scale(sa.qty_after)::text AS qty_after, i.remarks
+              trim_scale(sa.qty_before)::text AS qty_before, trim_scale(sa.qty_after)::text AS qty_after, i.remarks,
+              lt.id AS lot_id, lt.lot_no::text AS lot_no
          FROM stock_transaction_items i
          JOIN products p ON p.id = i.product_id
          JOIN units u ON u.id = p.unit_id
@@ -509,6 +524,9 @@ export class StockDocumentsService {
          LEFT JOIN warehouse_locations tl ON tl.id = i.to_location_id
          LEFT JOIN asset_assignments aa ON aa.issue_item_id = i.id
          LEFT JOIN stock_adjustments sa ON sa.transaction_item_id = i.id
+         LEFT JOIN LATERAL (SELECT lg.lot_id FROM stock_ledger lg WHERE lg.transaction_item_id = i.id AND lg.lot_id IS NOT NULL
+                             ORDER BY lg.entry_no LIMIT 1) il ON true
+         LEFT JOIN lots lt ON lt.id = il.lot_id
         WHERE i.transaction_id = $1
         ORDER BY i.line_no`,
       [id],
@@ -557,6 +575,33 @@ export class StockDocumentsService {
     return canAccessWarehouse(user, row.warehouse_id, 'adjust') && (row.to_warehouse_id === null || canAccessWarehouse(user, row.to_warehouse_id, 'adjust'));
   }
 
+  /** Lot numbers given on a receipt must be new for their product, and not repeated in the document. */
+  private async assertLotNumbersFree(client: TxClient, lines: ReadonlyArray<{ productId: string; lotNo?: string | null }>): Promise<void> {
+    const issues: ValidationIssue[] = [];
+    const seen = new Set<string>();
+    const wanted: { index: number; productId: string; lotNo: string }[] = [];
+    lines.forEach((line, i) => {
+      if (!line.lotNo) return;
+      const key = `${line.productId.toLowerCase()}:${line.lotNo.toLowerCase()}`;
+      if (seen.has(key)) issues.push({ field: `lines.${i}.lotNo`, messages: [`lot ${line.lotNo} is repeated in this document`] });
+      seen.add(key);
+      wanted.push({ index: i, productId: line.productId.toLowerCase(), lotNo: line.lotNo });
+    });
+    if (wanted.length) {
+      const { rows } = await client.query<{ product_id: string; lot_no: string }>(
+        `SELECT l.product_id, l.lot_no::text AS lot_no FROM lots l
+           JOIN unnest($1::uuid[], $2::citext[]) AS k(product_id, lot_no) ON l.product_id = k.product_id AND l.lot_no = k.lot_no`,
+        [wanted.map((w) => w.productId), wanted.map((w) => w.lotNo)],
+      );
+      for (const w of wanted) {
+        if (rows.some((r) => r.product_id === w.productId && r.lot_no.toLowerCase() === w.lotNo.toLowerCase())) {
+          issues.push({ field: `lines.${w.index}.lotNo`, messages: [`lot ${w.lotNo} already exists for this product`] });
+        }
+      }
+    }
+    if (issues.length) throw new AppException('LOT_NO_TAKEN', { details: issues });
+  }
+
   private async assertSerialsUnused(client: TxClient, assets: ReadonlyArray<{ requestIndex: number; productId: string; serial: string }>): Promise<void> {
     if (!assets.length) return;
     const { rows } = await client.query<{ product_id: string; serial_number: string }>(
@@ -578,20 +623,21 @@ export class StockDocumentsService {
     supplierId: string | null,
     receiptDate: string,
     actorId: string,
-    assets: ReadonlyArray<{ productId: string; serial: string; locationId: string; warrantyEnd: string | null }>,
+    assets: ReadonlyArray<{ productId: string; serial: string; locationId: string; warrantyStart: string | null; warrantyEnd: string | null }>,
   ): Promise<Map<string, string>> {
     if (!assets.length) return new Map();
     const { rows } = await client.query<{ id: string; product_id: string; serial_number: string }>(
       `INSERT INTO assets(asset_code, product_id, serial_number, qr_code, status, condition, warehouse_id, location_id, supplier_id,
                           receipt_transaction_id, purchase_date, warranty_start, warranty_end, created_by, updated_by)
        SELECT k.code, k.product_id, k.serial, 'AST:' || k.code, 'IN_STOCK', 'NEW', $1, k.location_id, $2, $3, $4::date,
-              $4::date,
+              COALESCE(k.warranty_start::date, $4::date),
               COALESCE(k.warranty_end::date,
-                       CASE WHEN p.warranty_months IS NULL THEN NULL ELSE ($4::date + make_interval(months => p.warranty_months))::date END),
+                       CASE WHEN p.warranty_months IS NULL THEN NULL
+                            ELSE (COALESCE(k.warranty_start::date, $4::date) + make_interval(months => p.warranty_months))::date END),
               $5, $5
          FROM (SELECT u.*, fn_next_document_no('AST', '') AS code  -- volatile: one number per row
-                 FROM unnest($6::uuid[], $7::text[], $8::uuid[], $9::text[]) WITH ORDINALITY
-                      AS u(product_id, serial, location_id, warranty_end, ord)
+                 FROM unnest($6::uuid[], $7::text[], $8::uuid[], $9::text[], $10::text[]) WITH ORDINALITY
+                      AS u(product_id, serial, location_id, warranty_end, warranty_start, ord)
                 ORDER BY u.ord) k
          JOIN products p ON p.id = k.product_id
        RETURNING id, product_id, serial_number::text AS serial_number`,
@@ -605,6 +651,7 @@ export class StockDocumentsService {
         assets.map((a) => a.serial),
         assets.map((a) => a.locationId),
         assets.map((a) => a.warrantyEnd),
+        assets.map((a) => a.warrantyStart),
       ],
     );
     return new Map(rows.map((r) => [`${r.product_id}:${r.serial_number.toLowerCase()}`, r.id]));
@@ -638,6 +685,8 @@ interface ItemRow {
   qty_before: string | null;
   qty_after: string | null;
   remarks: string | null;
+  lot_id: string | null;
+  lot_no: string | null;
 }
 
 function toDto(r: ListRow): StockTransactionDto {
@@ -705,6 +754,8 @@ function toItemDto(r: ItemRow): StockTransactionItemDto {
     toLocationId: r.to_location_id,
     toLocationCode: r.to_location_code,
     quantity: r.quantity,
+    lotId: r.lot_id,
+    lotNo: r.lot_no,
     expectedReturnAt: r.expected_return_at,
     condition: r.condition,
     referenceItemId: r.reference_item_id,

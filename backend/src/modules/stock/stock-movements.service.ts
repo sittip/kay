@@ -127,6 +127,7 @@ export class StockMovementsService {
           assetId: asset?.id ?? null,
           serialNumber: asset?.serial_number ?? null,
           remarks: line.remarks ?? null,
+          lotId: line.lotId ?? null,
         };
       });
 
@@ -621,9 +622,9 @@ export class StockMovementsService {
         if (diff.isZero()) throw fieldError(`lines.${i}.newQuantity`, `newQuantity equals the current quantity (${before.toFixed()})`);
         if (diff.greaterThan(0)) {
           if (!location.is_active) throw new AppException('LOCATION_INACTIVE', { details: [{ field: `lines.${i}.locationId`, messages: [`location ${location.full_code} is inactive`] }] });
-          lines.push({ requestIndex: i, productId: product.id, quantity: diff.toFixed(), to: { warehouseId, locationId: location.id }, remarks: line.reason });
+          lines.push({ requestIndex: i, productId: product.id, quantity: diff.toFixed(), to: { warehouseId, locationId: location.id }, remarks: line.reason, lotId: line.lotId ?? null });
         } else {
-          lines.push({ requestIndex: i, productId: product.id, quantity: diff.negated().toFixed(), from: { warehouseId, locationId: location.id }, remarks: line.reason });
+          lines.push({ requestIndex: i, productId: product.id, quantity: diff.negated().toFixed(), from: { warehouseId, locationId: location.id }, remarks: line.reason, lotId: line.lotId ?? null });
         }
       }
 
@@ -696,7 +697,7 @@ export class StockMovementsService {
               newQuantity: l.newQuantity,
               reasonCode: l.reasonCode,
               reason: l.reason,
-              change: posted.lines.find((p) => p.requestIndex === i)?.from ? `-${posted.lines.find((p) => p.requestIndex === i)!.quantity}` : `+${posted.lines.find((p) => p.requestIndex === i)!.quantity}`,
+              change: signedChange(posted.lines.filter((p) => p.requestIndex === i)),
             })),
           },
           actorId: actor.id,
@@ -755,4 +756,10 @@ export class StockMovementsService {
     );
     return new Map(rows.map((r) => [r.id, r]));
   }
+}
+
+/** Net change of one request line, which the lots may have split over several document lines. */
+function signedChange(lines: ReadonlyArray<{ quantity: string; from?: unknown }>): string {
+  const total = lines.reduce((sum, l) => sum.plus(l.quantity), new Decimal(0));
+  return `${lines[0]?.from ? '-' : '+'}${total.toFixed()}`;
 }

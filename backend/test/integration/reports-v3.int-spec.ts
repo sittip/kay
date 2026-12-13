@@ -153,6 +153,7 @@ describe('HTTP: V3 reports & dashboard', () => {
       negativeBalances: 0,
       openAssignmentsWithoutHolder: 0,
       repairStatusMismatches: 0,
+      lotMismatches: 0,
     });
   });
 

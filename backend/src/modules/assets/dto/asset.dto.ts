@@ -81,6 +81,11 @@ export class ListAssetsQueryDto extends PaginationQueryDto {
   @IsUUID()
   departmentId?: string;
 
+  @ApiPropertyOptional({ format: 'uuid', description: 'Assets received in one lot' })
+  @IsOptional()
+  @IsUUID()
+  lotId?: string;
+
   @ApiPropertyOptional({ enum: WARRANTY_STATES, enumName: 'WarrantyState', description: 'EXPIRING = ends within the alert window (setting asset.warranty_alert_days)' })
   @IsOptional()
   @IsIn(WARRANTY_STATES)
@@ -203,6 +208,8 @@ export class AssetDto {
   @ApiProperty({ nullable: true, type: String, format: 'uuid' }) departmentId!: string | null;
   @ApiProperty({ nullable: true, type: String }) departmentName!: string | null;
   @ApiProperty({ nullable: true, type: String, format: 'uuid' }) supplierId!: string | null;
+  @ApiProperty({ nullable: true, type: String, format: 'uuid', description: 'Lot the asset was received in' }) lotId!: string | null;
+  @ApiProperty({ nullable: true, type: String }) lotNo!: string | null;
   @ApiProperty({ nullable: true, type: String }) supplierName!: string | null;
   @ApiProperty({ nullable: true, type: String, format: 'date' }) purchaseDate!: string | null;
   @ApiProperty({ nullable: true, type: String, format: 'date' }) warrantyStart!: string | null;

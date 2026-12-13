@@ -29,6 +29,7 @@ const UNIQUE_CONSTRAINT_CODES: Record<string, ErrorCode> = {
   stock_transactions_reversal_of_id_key: 'ALREADY_REVERSED',
   uq_counts_open_scope: 'COUNT_SCOPE_BUSY',
   uq_asset_open_assignment: 'ASSET_NOT_AVAILABLE',
+  uq_lots_product_lot_no: 'LOT_NO_TAKEN',
 };
 
 /** CHECK constraints whose violation has a dedicated error code. */
@@ -36,6 +37,7 @@ const CHECK_CONSTRAINT_CODES: Record<string, ErrorCode> = {
   chk_tx_item_returned: 'RETURN_EXCEEDS_ISSUED',
   chk_balance_non_negative: 'INSUFFICIENT_STOCK',
   chk_products_repair_enabled: 'REPAIR_ENABLED_NOT_ALLOWED',
+  chk_lot_balance_non_negative: 'INSUFFICIENT_LOT_STOCK',
 };
 
 /** HINTs raised by our triggers (check_violation) that carry their own error code. */
@@ -54,6 +56,12 @@ const TRIGGER_HINT_CODES: readonly ErrorCode[] = [
   'INVALID_ASSET_TRANSITION',
   'COUNT_INVALID_STATUS',
   'REPAIR_NOT_ENABLED',
+  'INSUFFICIENT_LOT_STOCK',
+  'LOT_REQUIRED',
+  'LOT_PRODUCT_MISMATCH',
+  'LOT_ASSET_MISMATCH',
+  'LOT_IMMUTABLE',
+  'LOT_BALANCE_MISMATCH',
 ];
 
 const TRANSIENT_CODES: string[] = [

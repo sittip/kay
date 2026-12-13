@@ -54,7 +54,8 @@ export const ASSET_FROM = `
     LEFT JOIN warehouse_locations l ON l.id = a.location_id
     LEFT JOIN users h ON h.id = a.current_holder_id
     LEFT JOIN departments d ON d.id = a.current_department_id
-    LEFT JOIN suppliers s ON s.id = a.supplier_id`;
+    LEFT JOIN suppliers s ON s.id = a.supplier_id
+    LEFT JOIN lots lt ON lt.id = a.lot_id`;
 
 export const ASSET_COLUMNS = `
   a.id, a.asset_code::text AS asset_code, a.qr_code, a.serial_number::text AS serial_number, a.barcode::text AS barcode,
@@ -66,7 +67,7 @@ export const ASSET_COLUMNS = `
   to_char(a.warranty_start, 'YYYY-MM-DD') AS warranty_start,
   to_char(a.warranty_end, 'YYYY-MM-DD') AS warranty_end, a.disposed_at, a.disposal_method,
   a.disposal_reason, a.retired_at, a.retirement_code, a.retirement_note, a.notes, a.version::text AS version,
-  a.created_at, a.updated_at, a.receipt_transaction_id`;
+  a.created_at, a.updated_at, a.receipt_transaction_id, a.lot_id, lt.lot_no::text AS lot_no`;
 
 export interface AssetRow {
   id: string;
@@ -109,6 +110,8 @@ export interface AssetRow {
   created_at: Date;
   updated_at: Date;
   receipt_transaction_id: string | null;
+  lot_id: string | null;
+  lot_no: string | null;
 }
 
 const ASSIGNMENT_SELECT = `
@@ -191,6 +194,7 @@ export class AssetsService {
     }
     if (query.holderId) where.add((p) => `a.current_holder_id = ${p}`, query.holderId);
     if (query.departmentId) where.add((p) => `a.current_department_id = ${p}`, query.departmentId);
+    if (query.lotId) where.add((p) => `a.lot_id = ${p}`, query.lotId);
     if (query.mine) where.add((p) => `a.current_holder_id = ${p}`, user.id);
     if (query.warranty) this.warrantyFilter(where, query.warranty, clock.alertDays);
     if (query.search?.trim()) {
@@ -466,6 +470,8 @@ export function toAssetDto(r: AssetRow, clock: Clock): AssetDto {
     departmentName: r.department_name,
     supplierId: r.supplier_id,
     supplierName: r.supplier_name,
+    lotId: r.lot_id,
+    lotNo: r.lot_no,
     purchaseDate: r.purchase_date,
     warrantyStart: r.warranty_start,
     warrantyEnd: r.warranty_end,

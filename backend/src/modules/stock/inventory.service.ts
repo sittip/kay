@@ -202,6 +202,7 @@ export class InventoryService {
     if (query.productId) where.add((p) => `g.product_id = ${p}`, query.productId);
     if (query.locationId) where.add((p) => `g.location_id = ${p}`, query.locationId);
     if (query.transactionId) where.add((p) => `g.transaction_id = ${p}`, query.transactionId);
+    if (query.lotId) where.add((p) => `g.lot_id = ${p}`, query.lotId);
     if (query.transactionType) where.add((p) => `g.transaction_type = ${p}::transaction_type`, query.transactionType);
     if (query.dateFrom) where.add((p) => `g.posted_at >= ${BKK_DAY_START(p)}`, query.dateFrom);
     if (query.dateTo) where.add((p) => `g.posted_at < ${BKK_DAY_START(`(${p}::date + 1)`)}`, query.dateTo);
@@ -213,6 +214,7 @@ export class InventoryService {
       JOIN warehouses w ON w.id = g.warehouse_id
       JOIN warehouse_locations l ON l.id = g.location_id
       LEFT JOIN assets a ON a.id = g.asset_id
+      LEFT JOIN lots lt ON lt.id = g.lot_id
       JOIN users u ON u.id = g.created_by`;
     const { rows: count } = await this.db.query<{ total: number }>(`SELECT count(*)::int AS total ${from} ${where.sql}`, where.params);
     const params = [...where.params, query.pageSize, (query.page - 1) * query.pageSize];
@@ -232,6 +234,8 @@ export class InventoryService {
       location_id: string;
       location_code: string;
       asset_code: string | null;
+      lot_id: string | null;
+      lot_no: string | null;
       quantity_change: string;
       balance_qty_after: string;
       created_by_name: string;
@@ -239,6 +243,7 @@ export class InventoryService {
       `SELECT g.id, g.entry_no::text AS entry_no, g.posted_at, g.transaction_id, t.transaction_no, g.transaction_type, g.direction,
               g.product_id, p.sku::text AS sku, p.name, g.warehouse_id, w.code::text AS warehouse_code, g.location_id,
               l.full_code::text AS location_code, a.asset_code::text AS asset_code,
+              g.lot_id, lt.lot_no::text AS lot_no,
               trim_scale(g.quantity_change)::text AS quantity_change, trim_scale(g.balance_qty_after)::text AS balance_qty_after,
               u.full_name AS created_by_name
          ${from} ${where.sql}
@@ -263,6 +268,8 @@ export class InventoryService {
         locationId: r.location_id,
         locationCode: r.location_code,
         assetCode: r.asset_code,
+        lotId: r.lot_id,
+        lotNo: r.lot_no,
         quantityChange: r.quantity_change,
         balanceQtyAfter: r.balance_qty_after,
         createdByName: r.created_by_name,

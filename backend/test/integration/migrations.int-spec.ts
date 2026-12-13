@@ -32,10 +32,11 @@ const EXPECTED_MIGRATIONS = [
   '0022_rbac_catalogue',
   '0023_repair_enabled_products',
   '0024_history_no_delete',
+  '0025_lots',
 ];
 const EXPECTED_TABLES = [
   'asset_assignments', 'asset_history', 'assets', 'attachments', 'audit_logs', 'categories',
-  'departments', 'document_sequences', 'notifications', 'permissions', 'pgmigrations', 'products', 'repair_log_parts', 'repair_logs',
+  'departments', 'document_sequences', 'lot_balances', 'lots', 'notifications', 'permissions', 'pgmigrations', 'products', 'repair_log_parts', 'repair_logs',
   'repair_requests', 'repair_status_history', 'report_jobs', 'role_permissions', 'roles', 'stock_adjustments', 'stock_balances',
   'stock_count_items', 'stock_counts', 'stock_ledger', 'stock_transaction_items', 'stock_transactions', 'suppliers',
   'system_settings', 'units', 'user_warehouse_access', 'users', 'warehouse_locations', 'warehouses',
