@@ -13,10 +13,10 @@
 
 | Module | Endpoint หลัก |
 |---|---|
-| auth | `GET/PATCH /auth/me`, `GET /auth/me/warehouses` |
+| auth | `GET/PATCH /auth/me`, `GET /auth/me/warehouses` — `GET /auth/me` บันทึกการเข้าสู่ระบบครั้งแรกของแต่ละ session (`auth_sessions` + audit `AUTH.SIGN_IN`) |
 | users | `GET/POST /users`, `GET/PATCH /users/{id}`, `GET/PUT /users/{id}/warehouse-access`, `POST /users/{id}/invite` |
 | roles **(Phase 2)** | `GET/POST /roles`, `GET /roles/permissions`, `GET/PATCH/DELETE /roles/{id}` |
-| system **(Phase 2)** | `GET /audit-logs`, `GET /audit-logs/facets`, `GET /settings`, `PATCH /settings/{key}` |
+| system **(Phase 2)** | `GET /audit-logs` (มี `userAgent`; ประวัติเข้าสู่ระบบ = `action=AUTH.SIGN_IN`), `GET /audit-logs/facets`, `GET /settings`, `PATCH /settings/{key}` |
 | master data | `/departments`, `/units`, `/categories` (+ `/tree`), `/suppliers`: list / create / get / update / `PATCH …/status` |
 | products | CRUD + `/lookup`, `/export`, `/import` (+ template), `/{id}/stock`, `/{id}/movements`, รูปภาพ (signed upload) |
 | warehouses / locations | CRUD คลัง, `/warehouses/{id}/locations` (+ `/tree`, `/bulk`), `/locations/{id}` (+ `/contents`, `/status`, `/lookup`) |
@@ -25,7 +25,7 @@
 | lots **(Phase 3)** | `GET /lots` (ค้นหา, คลัง, สินค้า, มีของ), `GET /lots/{id}` (ที่อยู่ปัจจุบัน, จำนวนครุภัณฑ์/การเคลื่อนไหว), `PATCH /lots/{id}` (ยี่ห้อ รุ่น สเปก ประกัน หมายเหตุ; If-Match; ต้องมี `stock.in.create` + สิทธิ์ operate คลังที่รับ Lot) |
 | assets | `GET /assets` (+ `lotId`, `/stats`, `/lookup` QR/serial), `GET/PATCH /assets/{id}`, `/history`, `/assignments`, `/repairs`, `POST /{id}/retire`, `POST /{id}/dispose` |
 | repairs | `GET/POST /repairs`, `/stats`, `/technicians`, `POST /{id}/receive · assign · start · wait-parts · complete · close · cancel · logs`, ไฟล์แนบ |
-| dashboard / reports | `/dashboard/*` (12 ชุดข้อมูล รวม `lot-balances`, `asset-breakdown` ของ Phase 6), `/reports` (32 รายงาน: preview, export Excel/CSV/PDF, background jobs) |
+| dashboard / reports | `/dashboard/*` (12 ชุดข้อมูล รวม `lot-balances`, `asset-breakdown` ของ Phase 6), `/reports` (32 รายงาน: preview, export Excel/CSV/PDF, background jobs), `GET /reports/employees` (ตัวเลือกพนักงานของตัวกรอง, `report.read`) |
 | notifications / health | `/notifications` (+ read), `/health`, `/health/live` |
 
 ไม่มี endpoint DELETE สำหรับเอกสารหรือประวัติใดๆ (การลบที่มี: role ที่ไม่มีผู้ใช้, ไฟล์แนบ, รูปสินค้า)

@@ -91,7 +91,11 @@ export class AuthService {
     }
     if (!row) throw new AppException('USER_NOT_PROVISIONED');
     if (!row.is_active) throw new AppException('USER_INACTIVE');
-    return toAuthUser(row);
+    const user = toAuthUser(row);
+    user.session = verified.sessionId
+      ? { id: verified.sessionId, method: verified.authMethod, authenticatedAt: verified.authenticatedAt }
+      : null;
+    return user;
   }
 
   private async loadPrincipal(authUserId: string): Promise<PrincipalRow | undefined> {

@@ -2553,4 +2553,31 @@ CREATE TRIGGER trg_tx_repair_parts_guard
 ALTER TABLE report_jobs DROP CONSTRAINT chk_report_jobs_format;
 ALTER TABLE report_jobs ADD CONSTRAINT chk_report_jobs_format CHECK (format IN ('xlsx', 'csv', 'pdf'));
 
+
+-- =====================================================================
+-- 26. ASSET HUB: SIGN-IN HISTORY (migration 0029)
+-- One row per Supabase session (first GET /auth/me); the AUTH.SIGN_IN audit entry holds IP and user agent.
+-- =====================================================================
+CREATE TABLE auth_sessions (
+  session_id    uuid PRIMARY KEY,               -- Supabase auth session id (JWT session_id)
+  user_id       uuid NOT NULL REFERENCES users(id),
+  auth_method   text,                           -- latest amr method: password, otp, oauth, ...
+  signed_in_at  timestamptz NOT NULL,           -- amr timestamp, else first seen
+  first_seen_at timestamptz NOT NULL DEFAULT now(),
+  CONSTRAINT chk_auth_sessions_method CHECK (auth_method IS NULL OR auth_method ~ '^[a-z0-9_/-]{1,40}$'),
+  CONSTRAINT chk_auth_sessions_time CHECK (signed_in_at <= first_seen_at + interval '5 minutes')
+);
+CREATE INDEX idx_auth_sessions_user ON auth_sessions(user_id, signed_in_at DESC);
+
+CREATE FUNCTION fn_auth_sessions_immutable() RETURNS trigger
+LANGUAGE plpgsql AS $$
+BEGIN
+  RAISE EXCEPTION 'auth_sessions is sign-in history and cannot be changed or deleted'
+    USING ERRCODE = 'restrict_violation', HINT = 'HISTORY_IMMUTABLE';
+END $$;
+CREATE TRIGGER trg_auth_sessions_immutable BEFORE UPDATE OR DELETE ON auth_sessions
+  FOR EACH ROW EXECUTE FUNCTION fn_auth_sessions_immutable();
+CREATE TRIGGER trg_auth_sessions_no_truncate BEFORE TRUNCATE ON auth_sessions
+  FOR EACH STATEMENT EXECUTE FUNCTION fn_auth_sessions_immutable();
+
 COMMIT;

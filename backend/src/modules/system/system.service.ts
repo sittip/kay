@@ -24,6 +24,7 @@ interface AuditRow {
   old_values: Record<string, unknown> | null;
   new_values: Record<string, unknown> | null;
   ip_address: string | null;
+  user_agent: string | null;
   request_id: string | null;
 }
 
@@ -60,6 +61,7 @@ const toAuditDto = (r: AuditRow): AuditLogDto => ({
   oldValues: r.old_values,
   newValues: r.new_values,
   ipAddress: r.ip_address,
+  userAgent: r.user_agent,
   requestId: r.request_id,
 });
 
@@ -112,7 +114,7 @@ export class SystemService {
       this.db.query<AuditRow>(
         `SELECT a.id, a.occurred_at, a.actor_id, a.actor_email::text AS actor_email, u.full_name AS actor_name, a.action, a.entity_type,
                 a.entity_id, a.warehouse_id, w.code::text AS warehouse_code, a.old_values, a.new_values,
-                host(a.ip_address) AS ip_address, a.request_id
+                host(a.ip_address) AS ip_address, left(a.user_agent, 300) AS user_agent, a.request_id
            ${fromSql}
           ORDER BY ${orderBy}
           LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,

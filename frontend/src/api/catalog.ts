@@ -167,10 +167,11 @@ export function useProducts(params: ProductListParams) {
   });
 }
 
-export function useProduct(id: string) {
+export function useProduct(id: string, enabled = true) {
   return useQuery({
     queryKey: catalogKeys.product(id),
     queryFn: () => unwrap(api.GET('/api/v1/products/{id}', { params: { path: { id } } })),
+    enabled: enabled && id !== '',
     // The signed image URL expires after an hour.
     staleTime: 5 * 60_000,
   });

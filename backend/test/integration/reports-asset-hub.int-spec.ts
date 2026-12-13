@@ -322,4 +322,30 @@ describe('HTTP: ASSET HUB Phase 6 reports', () => {
     expect(file.headers['content-type']).toBe('text/csv; charset=utf-8');
     expect((file.body as Buffer).subarray(3).toString('utf8').split('\r\n')).toHaveLength(5); // header + 3 rows + trailing empty
   });
+  it('offers employees to the report filter for report readers, former employees included', async () => {
+    await service.query(`UPDATE users SET is_active = false WHERE email = 'asset.officer@example.com'`);
+    try {
+      const all = await get('reports/employees', VIEWER).then(status(200));
+      expect(all.body.length).toBeGreaterThan(0);
+      expect(all.body.length).toBeLessThanOrEqual(20);
+      expect(Object.keys(all.body[0]).sort()).toEqual(['departmentName', 'departmentNameTh', 'employeeCode', 'fullName', 'fullNameTh', 'id', 'isActive']);
+      const somchai = await one<{ id: string; full_name: string }>(`SELECT id, full_name FROM users WHERE email = $1`, [SOMCHAI]);
+      const found = await get(`reports/employees?search=${encodeURIComponent('somchai@')}`, VIEWER).then(status(200));
+      expect(found.body.map((e: { id: string }) => e.id)).toEqual([somchai.id]);
+      const former = await one<{ id: string }>(`SELECT id FROM users WHERE email = 'asset.officer@example.com'`);
+      const byId = await get(`reports/employees?id=${former.id}`, VIEWER).then(status(200));
+      expect(byId.body).toEqual([expect.objectContaining({ id: former.id, isActive: false })]);
+      // employee filter really narrows a report
+      const mine = await report('employee-issues', { employeeId: somchai.id }, VIEWER);
+      const nobody = await report('employee-issues', { employeeId: randomUUID() }, VIEWER);
+      const everyone = await report('employee-issues', {}, VIEWER);
+      expect(nobody.meta.total).toBe(0);
+      expect(mine.meta.total).toBeLessThanOrEqual(everyone.meta.total);
+      await get('reports/employees', SOMCHAI).then(status(403)); // self-service employee: no report.read
+      await get('reports/employees', TECHNICIAN).then(status(403));
+      await get('reports/employees?id=not-a-uuid', VIEWER).then(status(400));
+    } finally {
+      await service.query(`UPDATE users SET is_active = true WHERE email = 'asset.officer@example.com'`);
+    }
+  });
 });

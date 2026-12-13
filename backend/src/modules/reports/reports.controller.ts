@@ -43,6 +43,8 @@ import {
   RepairDashboardDto,
   RepairDashboardQueryDto,
   ReportCatalogueDto,
+  ReportEmployeeDto,
+  ReportEmployeeQueryDto,
   ReportJobDto,
   ReportQueryDto,
   ReportResultDto,
@@ -184,6 +186,14 @@ export class ReportsController {
   @ApiOkResponse({ type: ReportCatalogueDto })
   catalogue(@CurrentUser() user: AuthUser, @AcceptLanguage() lang?: string): ReportCatalogueDto {
     return this.reports.catalogue(user, localeOf(user, lang));
+  }
+
+  @Get('employees')
+  @RequirePermissions('report.read')
+  @ApiOperation({ summary: 'Employees for the report filter (name, code, department; former employees included)' })
+  @ApiOkResponse({ type: ReportEmployeeDto, isArray: true })
+  employees(@Query() query: ReportEmployeeQueryDto): Promise<ReportEmployeeDto[]> {
+    return this.reports.employees(query);
   }
 
   @Get('jobs')

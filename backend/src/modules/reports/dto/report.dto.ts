@@ -428,3 +428,27 @@ export class WarrantyListDto {
   @ApiProperty() expiredCount!: number;
   @ApiProperty({ type: WarrantyItemDto, isArray: true }) items!: WarrantyItemDto[];
 }
+
+/** Employee filter of the reports (ASSET HUB): search by name, code or e-mail, or resolve one id. */
+export class ReportEmployeeQueryDto {
+  @ApiPropertyOptional({ description: 'Name, Thai name, employee code or e-mail (at most 20 matches)' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
+  search?: string;
+
+  @ApiPropertyOptional({ format: 'uuid', description: 'Resolve one employee (e.g. a filter restored from the URL)' })
+  @IsOptional()
+  @IsUUID()
+  id?: string;
+}
+
+export class ReportEmployeeDto {
+  @ApiProperty({ format: 'uuid' }) id!: string;
+  @ApiProperty() fullName!: string;
+  @ApiProperty({ nullable: true, type: String }) fullNameTh!: string | null;
+  @ApiProperty({ nullable: true, type: String }) employeeCode!: string | null;
+  @ApiProperty({ nullable: true, type: String }) departmentName!: string | null;
+  @ApiProperty({ nullable: true, type: String }) departmentNameTh!: string | null;
+  @ApiProperty({ description: 'False for former employees (still searchable: reports cover history)' }) isActive!: boolean;
+}

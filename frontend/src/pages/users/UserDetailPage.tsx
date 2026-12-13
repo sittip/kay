@@ -99,6 +99,11 @@ export function UserDetailPage() {
             <span>
               {t('user.lastLogin')}: {dateTime(u.lastLoginAt)}
             </span>
+            {can('audit.read') && (
+              <Link className="text-primary underline-offset-2 hover:underline" to={`/audit-logs?view=signins&actorId=${u.id}`}>
+                {t('user.signInHistory')}
+              </Link>
+            )}
           </span>
         }
         actions={

@@ -169,6 +169,40 @@ test('ASSET HUB Phase 6: lot / asset / repair analytics, stock by lot with lot f
   await expect(page.getByTestId('report-table').locator('tbody tr').first()).toContainText('@');
 });
 
+test('report filters: pick a product (search) and an employee from the pickers; the preview narrows to them', async ({ page }) => {
+  await login(page, 'inventory.admin@example.com');
+  await page.goto('/reports?r=stock-out');
+  const table = page.getByTestId('report-table');
+  await expect(table.locator('tbody tr').first()).toBeVisible();
+  const headers = (await table.locator('thead th').allTextContents()).map((h) => h.trim());
+  const skuCol = headers.findIndex((h) => h.startsWith('รหัสสินค้า'));
+  const requesterCol = headers.findIndex((h) => h.startsWith('ผู้เบิก'));
+  expect(skuCol).toBeGreaterThanOrEqual(0);
+  expect(requesterCol).toBeGreaterThanOrEqual(0);
+  const first = table.locator('tbody tr').first().locator('td');
+  const sku = (await first.nth(skuCol).textContent())!.trim();
+  const requester = (await first.nth(requesterCol).textContent())!.trim();
+  const dataRows = () => table.locator('tbody tr').filter({ hasNotText: 'รวมทั้งหมด' });
+
+  // Product: search by SKU in the picker, choose it; every row is that product.
+  await page.getByRole('textbox', { name: 'สินค้า' }).fill(sku);
+  await page.getByRole('listbox').getByRole('button', { name: new RegExp(sku) }).first().click();
+  const change = page.getByRole('button', { name: 'เปลี่ยนสินค้า' });
+  await expect(change).toBeVisible();
+  await expect(dataRows().first()).toContainText(sku);
+  await expect(dataRows().filter({ hasNotText: sku })).toHaveCount(0);
+  await change.click(); // clear the product filter
+  await expect(page.getByRole('textbox', { name: 'สินค้า' })).toBeVisible();
+
+  // Employee: search by name, choose; every row is that requester.
+  await page.getByLabel('ค้นหาชื่อ / รหัส').fill(requester.split(' ')[0]);
+  const option = page.locator('#f-employee option', { hasText: requester });
+  await expect(option.first()).toBeAttached();
+  await page.locator('#f-employee').selectOption((await option.first().getAttribute('value'))!);
+  await expect(dataRows().first()).toContainText(requester);
+  await expect(dataRows().filter({ hasNotText: requester })).toHaveCount(0);
+});
+
 test('viewer reads reports without exporting; an employee sees only their own issues', async ({ page, browser }) => {
   await login(page, 'viewer@example.com');
   await expect(page.getByTestId('dashboard-kpis')).toBeVisible();

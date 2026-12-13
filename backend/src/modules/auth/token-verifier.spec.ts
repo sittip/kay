@@ -2,7 +2,7 @@
 import { randomUUID } from 'node:crypto';
 import { createLocalJWKSet, exportJWK, generateKeyPair, JWK, SignJWT } from 'jose';
 import { AppException } from '../../common/errors/app-exception';
-import { supabaseIssuer, supabaseJwksUrl, TokenVerifier } from './token-verifier';
+import { latestAmr, supabaseIssuer, supabaseJwksUrl, TokenVerifier } from './token-verifier';
 
 const SECRET = 'unit-test-secret-unit-test-secret-0123456789';
 const ISSUER = 'https://project.supabase.co/auth/v1';
@@ -99,5 +99,21 @@ describe('TokenVerifier', () => {
       const jwksOnly = new TokenVerifier({ jwks: createLocalJWKSet({ keys: [] }), audience: 'authenticated' });
       expect(await codeOf(jwksOnly.verify(await sign('HS256', secretKey)))).toBe('UNAUTHENTICATED');
     });
+  });
+});
+
+describe('latestAmr (sign-in method of a Supabase session)', () => {
+  it('picks the most recent valid method and ignores malformed entries', () => {
+    expect(latestAmr(undefined)).toEqual({ method: null, timestamp: null });
+    expect(latestAmr('password')).toEqual({ method: null, timestamp: null });
+    expect(
+      latestAmr([
+        { method: 'password', timestamp: 100 },
+        { method: 'OTP', timestamp: 200 },
+        { method: 'evil method; drop', timestamp: 300 },
+        { method: 'totp', timestamp: 'x' },
+        null,
+      ]),
+    ).toEqual({ method: 'otp', timestamp: 200 });
   });
 });

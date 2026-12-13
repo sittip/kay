@@ -22,6 +22,7 @@ export class AuditLogDto {
   @ApiProperty({ nullable: true, type: 'object', additionalProperties: true, description: 'Values after the change (secrets redacted)' })
   newValues!: Record<string, unknown> | null;
   @ApiProperty({ nullable: true, type: String }) ipAddress!: string | null;
+  @ApiProperty({ nullable: true, type: String, description: 'Browser / client of the request (max 300 characters)' }) userAgent!: string | null;
   @ApiProperty({ nullable: true, type: String }) requestId!: string | null;
 }
 

@@ -2115,6 +2115,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/reports/employees": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Employees for the report filter (name, code, department; former employees included) */
+        get: operations["ReportsController_employees"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/reports/jobs": {
         parameters: {
             query?: never;
@@ -4435,6 +4452,8 @@ export interface components {
                 [key: string]: unknown;
             } | null;
             ipAddress: string | null;
+            /** @description Browser / client of the request (max 300 characters) */
+            userAgent: string | null;
             requestId: string | null;
         };
         AuditFacetsDto: {
@@ -5485,6 +5504,17 @@ export interface components {
         ReportCatalogueDto: {
             reports: components["schemas"]["ReportInfoDto"][];
             limits: components["schemas"]["ReportLimitsDto"];
+        };
+        ReportEmployeeDto: {
+            /** Format: uuid */
+            id: string;
+            fullName: string;
+            fullNameTh: string | null;
+            employeeCode: string | null;
+            departmentName: string | null;
+            departmentNameTh: string | null;
+            /** @description False for former employees (still searchable: reports cover history) */
+            isActive: boolean;
         };
         ReportJobDto: {
             /** Format: uuid */
@@ -11539,6 +11569,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ReportCatalogueDto"];
+                };
+            };
+            /** @description FORBIDDEN / WAREHOUSE_ACCESS_DENIED */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    ReportsController_employees: {
+        parameters: {
+            query?: {
+                /** @description Name, Thai name, employee code or e-mail (at most 20 matches) */
+                search?: string;
+                /** @description Resolve one employee (e.g. a filter restored from the URL) */
+                id?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReportEmployeeDto"][];
                 };
             };
             /** @description FORBIDDEN / WAREHOUSE_ACCESS_DENIED */

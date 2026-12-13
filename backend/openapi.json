@@ -10607,6 +10607,66 @@
         ]
       }
     },
+    "/api/v1/reports/employees": {
+      "get": {
+        "operationId": "ReportsController_employees",
+        "parameters": [
+          {
+            "name": "search",
+            "required": false,
+            "in": "query",
+            "description": "Name, Thai name, employee code or e-mail (at most 20 matches)",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "required": false,
+            "in": "query",
+            "description": "Resolve one employee (e.g. a filter restored from the URL)",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ReportEmployeeDto"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN / WAREHOUSE_ACCESS_DENIED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Employees for the report filter (name, code, department; former employees included)",
+        "tags": [
+          "Reports"
+        ]
+      }
+    },
     "/api/v1/reports/jobs": {
       "get": {
         "operationId": "ReportsController_listJobs",
@@ -18434,6 +18494,11 @@
             "type": "string",
             "nullable": true
           },
+          "userAgent": {
+            "type": "string",
+            "nullable": true,
+            "description": "Browser / client of the request (max 300 characters)"
+          },
           "requestId": {
             "type": "string",
             "nullable": true
@@ -18453,6 +18518,7 @@
           "oldValues",
           "newValues",
           "ipAddress",
+          "userAgent",
           "requestId"
         ]
       },
@@ -22153,6 +22219,47 @@
         "required": [
           "reports",
           "limits"
+        ]
+      },
+      "ReportEmployeeDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "fullName": {
+            "type": "string"
+          },
+          "fullNameTh": {
+            "type": "string",
+            "nullable": true
+          },
+          "employeeCode": {
+            "type": "string",
+            "nullable": true
+          },
+          "departmentName": {
+            "type": "string",
+            "nullable": true
+          },
+          "departmentNameTh": {
+            "type": "string",
+            "nullable": true
+          },
+          "isActive": {
+            "type": "boolean",
+            "description": "False for former employees (still searchable: reports cover history)"
+          }
+        },
+        "required": [
+          "id",
+          "fullName",
+          "fullNameTh",
+          "employeeCode",
+          "departmentName",
+          "departmentNameTh",
+          "isActive"
         ]
       },
       "ReportJobDto": {

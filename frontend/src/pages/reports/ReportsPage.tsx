@@ -9,7 +9,7 @@ import { createPortal } from 'react-dom';
 import { useSearchParams } from 'react-router';
 import { ASSET_STATUSES } from '@/api/assets';
 import { isApiError } from '@/api/client';
-import { useAllDepartments, useCategories, useSuppliers } from '@/api/catalog';
+import { useAllDepartments, useCategories, useProduct, useSuppliers } from '@/api/catalog';
 import { useLots } from '@/api/lots';
 import {
   downloadReportJob,
@@ -24,6 +24,7 @@ import {
   type ReportJob,
   type ReportKey,
   type ReportResult,
+  useReportEmployees,
 } from '@/api/reports';
 import { REPAIR_PRIORITIES, REPAIR_PROBLEM_TYPES, REPAIR_STATUSES, useTechnicians } from '@/api/repairs';
 import { useAuth } from '@/auth/AuthProvider';
@@ -41,7 +42,7 @@ import { formatDateTime } from '@/lib/date';
 import { fileNameFrom, saveBlob } from '@/lib/download';
 import { describeError } from '@/lib/errors';
 import { cn } from '@/lib/utils';
-import { WarehouseSelect } from '@/pages/stock/StockComponents';
+import { ProductPicker, toProductLite, WarehouseSelect } from '@/pages/stock/StockComponents';
 import { cellText, cleanFilters, exportRoute, fileSize, isNumericType, nextSort, type FilterState } from './report-utils';
 
 const PAGE_SIZE = 50;
@@ -110,6 +111,61 @@ function LotFilter({ value, warehouseId, onChange }: { value: string; warehouseI
   );
 }
 
+/** Product filter: the stock product picker (search or scan); a product restored from the URL is loaded by id. */
+function ProductFilter({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  const { t } = useI18n();
+  const product = useProduct(value);
+  const selected = value && product.data?.id === value ? toProductLite(product.data) : null;
+  return (
+    <FormField id="f-product" label={t('reports.filter.product')} className="sm:col-span-2">
+      {value && product.isPending ? (
+        <Skeleton className="h-10" />
+      ) : (
+        <ProductPicker label={t('reports.filter.product')} value={selected} onChange={(p) => onChange(p?.id ?? '')} />
+      )}
+    </FormField>
+  );
+}
+
+/** Employee filter (report readers): name / code search, former employees included; the chosen one stays listed. */
+function EmployeeFilter({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  const { t, pick } = useI18n();
+  const [search, setSearch] = useState('');
+  const term = useDebounced(search.trim());
+  const found = useReportEmployees(term ? { search: term } : {});
+  const options = found.data ?? [];
+  const missing = Boolean(value) && !options.some((e) => e.id === value);
+  const chosen = useReportEmployees({ id: value }, missing);
+  const list = missing && chosen.data?.[0] ? [chosen.data[0], ...options] : options;
+  return (
+    <FormField id="f-employee" label={t('reports.filter.employee')} className="sm:col-span-2">
+      <div className="flex gap-2">
+        <Input
+          id="f-employee-search"
+          type="search"
+          className="w-36 shrink-0"
+          aria-label={t('reports.filter.employeeSearch')}
+          placeholder={t('reports.filter.employeeSearch')}
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+        />
+        <Select id="f-employee" value={value} onChange={(e) => onChange(e.target.value)}>
+          <option value="">{t('common.all')}</option>
+          {value && !list.some((e) => e.id === value) && <option value={value}>{t('reports.filter.employeeSelected')}</option>}
+          {list.map((e) => (
+            <option key={e.id} value={e.id}>
+              {e.employeeCode ? `${e.employeeCode} · ` : ''}
+              {pick(e.fullName, e.fullNameTh)}
+              {e.departmentName ? ` (${pick(e.departmentName, e.departmentNameTh)})` : ''}
+              {e.isActive ? '' : ` · ${t('reports.filter.formerEmployee')}`}
+            </option>
+          ))}
+        </Select>
+      </div>
+    </FormField>
+  );
+}
+
 function Filters({ report, state, onChange }: { report: ReportInfo; state: FilterState; onChange: (key: string, value: string | boolean) => void }) {
   const { t, pick } = useI18n();
   const { can } = useAuth();
@@ -166,6 +222,8 @@ function Filters({ report, state, onChange }: { report: ReportInfo; state: Filte
           </Select>
         </FormField>
       )}
+      {has('productId') && <ProductFilter value={str('productId')} onChange={(v) => onChange('productId', v)} />}
+      {has('employeeId') && can('report.read') && <EmployeeFilter value={str('employeeId')} onChange={(v) => onChange('employeeId', v)} />}
       {has('lotId') && <LotFilter value={str('lotId')} warehouseId={str('warehouseId')} onChange={(v) => onChange('lotId', v)} />}
       {has('itemType') && <EnumSelect id="f-itemtype" label={t('reports.filter.itemType')} value={str('itemType')} onChange={(v) => onChange('itemType', v)} options={ITEM_TYPES} prefix="itemType." />}
       {has('supplierId') && (

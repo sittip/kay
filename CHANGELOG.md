@@ -40,6 +40,11 @@
   - `permission-matrix.int-spec.ts`: ทุก route (154) × 7 role ยิงจริง เทียบกับ `role_permissions` ใน DB, ไม่มี 5xx; `permission-matrix-doc.spec.ts`: ตารางในเอกสาร = `ROLE_PERMISSIONS` ใน code
   - k6 scenario `office` (`SCENARIO=office`, `OFFICE_USERS`, `OFFICE_DURATION`): ผู้ใช้จริง 20–50 คนบน IP เดียว ทั้งบันทึกรับ/เบิกและเปิด dashboard/รายงาน; browse ครอบคลุม endpoint Lot และรายงานใหม่
   - `.gitleaksignore` (false positive ที่ตรวจแล้ว) + ขั้น gitleaks ใน CI job `ops`
+- **ASSET HUB งานค้าง: ประวัติการเข้าสู่ระบบ + ตัวเลือกในรายงาน**
+  - migration `0029`: `auth_sessions` (1 แถวต่อ Supabase session, แก้/ลบไม่ได้); `GET /auth/me` ครั้งแรกของ session เขียน audit `AUTH.SIGN_IN` (วิธี, เวลา, IP, user agent) ใน transaction เดียวกัน; `userAgent` ใน `GET /audit-logs`
+  - หน้าจอ: Audit Log แท็บ "ประวัติการเข้าสู่ระบบ" (เวลา, ผู้ใช้, วิธี, IP, อุปกรณ์), ลิงก์ "ประวัติการเข้าสู่ระบบ" ในหน้าผู้ใช้
+  - `GET /reports/employees` (`report.read`): ตัวเลือกพนักงานของรายงาน รวมพนักงานที่พ้นสภาพ; หน้ารายงานมีตัวเลือก "สินค้า" (ค้นหา/สแกน) และ "พนักงาน"
+  - test: `sign-in-history.int-spec.ts` (5), รายงาน +1, unit `latestAmr`, `describeUserAgent`, E2E 2 รายการ
 - **ASSET HUB Phase 8: ซ้อม deploy** ([docs/asset-hub/08-deployment.md](docs/asset-hub/08-deployment.md)) — ยังไม่ได้ deploy ขึ้น cloud
   - `ops/deploy/smoke.mjs`: smoke test หลัง deploy (public + ผู้ใช้ที่ login ด้วย `ACCESS_TOKEN` ของ session จริง ไม่ต้องใช้ JWT secret)
   - ซ้อม `vercel-build` แบบ production: ติดตั้งใหม่ (28 migration + bootstrap) และอัปเกรดฐาน 2.0.0 ที่มีข้อมูล (`0022`–`0028`) ผ่าน, integrity 0

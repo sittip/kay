@@ -10,7 +10,8 @@ import type { Locale } from '../../common/i18n/locale';
 import type { EnvironmentVariables } from '../../config/env.validation';
 import { DatabaseService, type TxClient } from '../../database/database.service';
 import { loadWarrantyAlertDays } from '../assets/asset-rules';
-import type { ExportFormat, ReportCatalogueDto, ReportColumnDto, ReportQueryDto, ReportResultDto } from './dto/report.dto';
+import type { ExportFormat, ReportCatalogueDto, ReportColumnDto, ReportEmployeeDto, ReportEmployeeQueryDto, ReportQueryDto, ReportResultDto } from './dto/report.dto';
+import { likePattern } from '../../common/pagination/sort';
 import { FILTER_KEYS, isReportKey, REPORTS, REPORT_KEYS, type ReportColumn, type ReportDefinition, type ReportFilters, type ReportKey } from './report-definitions';
 import { renderCsv, renderPdf, renderXlsx, type ReportRow } from './report-render';
 import { resolveScope, type ReportScope } from './report-scope';
@@ -115,6 +116,38 @@ export class ReportsService {
       pdfRows: this.config.get('REPORT_PDF_MAX_ROWS', { infer: true }),
       xlsxRows: this.config.get('REPORT_XLSX_MAX_ROWS', { infer: true }),
     };
+  }
+
+  /** Employee filter options: active first, then former employees; at most 20. */
+  async employees(query: ReportEmployeeQueryDto): Promise<ReportEmployeeDto[]> {
+    const pattern = query.search?.trim() ? likePattern(query.search) : null;
+    const { rows } = await this.db.query<{
+      id: string;
+      full_name: string;
+      full_name_th: string | null;
+      employee_code: string | null;
+      department_name: string | null;
+      department_name_th: string | null;
+      is_active: boolean;
+    }>(
+      `SELECT u.id, u.full_name, u.full_name_th, u.employee_code::text AS employee_code,
+              d.name AS department_name, d.name_th AS department_name_th, u.is_active
+         FROM users u LEFT JOIN departments d ON d.id = u.department_id
+        WHERE ($1::uuid IS NULL OR u.id = $1)
+          AND ($2::text IS NULL OR u.full_name ILIKE $2 OR u.full_name_th ILIKE $2 OR u.employee_code ILIKE $2 OR u.email ILIKE $2)
+        ORDER BY u.is_active DESC, u.full_name, u.id
+        LIMIT 20`,
+      [query.id ?? null, pattern],
+    );
+    return rows.map((r) => ({
+      id: r.id,
+      fullName: r.full_name,
+      fullNameTh: r.full_name_th,
+      employeeCode: r.employee_code,
+      departmentName: r.department_name,
+      departmentNameTh: r.department_name_th,
+      isActive: r.is_active,
+    }));
   }
 
   catalogue(user: AuthUser, locale: Locale): ReportCatalogueDto {

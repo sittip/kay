@@ -41,12 +41,14 @@ export interface TokenOptions {
   secret?: string;
   /** Seconds from now; negative for an expired token. */
   expiresIn?: number;
+  /** Extra claims, e.g. session_id and amr of a Supabase sign-in session. */
+  claims?: Record<string, unknown>;
 }
 
 /** An HS256 access token shaped like the ones Supabase Auth issues. */
 export async function signTestToken(options: TokenOptions = {}): Promise<string> {
   const now = Math.floor(Date.now() / 1000);
-  const payload: Record<string, unknown> = { role: options.role ?? 'authenticated' };
+  const payload: Record<string, unknown> = { ...options.claims, role: options.role ?? 'authenticated' };
   if (options.email !== null) payload.email = options.email ?? 'someone@example.com';
   return new SignJWT(payload)
     .setProtectedHeader({ alg: 'HS256', typ: 'JWT' })

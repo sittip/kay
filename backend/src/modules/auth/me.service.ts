@@ -9,6 +9,8 @@ import { MeDto, MyWarehouseDto, UpdateMeDto } from './dto/me.dto';
 
 /** last_login_at is refreshed at most this often, so GET /auth/me stays a cheap read. */
 export const LAST_LOGIN_TOUCH_INTERVAL = '5 minutes';
+/** Sessions this instance already recorded (skips the insert on every later profile load). */
+const SEEN_SESSIONS_MAX = 10_000;
 
 interface ProfileRow {
   id: string;
@@ -55,7 +57,44 @@ export class MeService {
     private readonly audit: AuditService,
   ) {}
 
+  private readonly seenSessions = new Set<string>();
+
+  /**
+   * Sign-in history: the first profile load of a Supabase session stores it (auth_sessions) and writes
+   * an AUTH.SIGN_IN audit entry with the request's IP and user agent, in one transaction. Token
+   * refreshes keep the session id, so they are not counted again.
+   */
+  async recordSignIn(user: AuthUser): Promise<boolean> {
+    const session = user.session;
+    if (!session || this.seenSessions.has(session.id)) return false;
+    const recorded = await this.db.withTransaction(async (client) => {
+      const { rows } = await client.query<{ signed_in_at: Date }>(
+        `INSERT INTO auth_sessions(session_id, user_id, auth_method, signed_in_at)
+         VALUES ($1, $2, $3, LEAST(COALESCE(to_timestamp($4::double precision), now()), now()))
+         ON CONFLICT (session_id) DO NOTHING
+         RETURNING signed_in_at`,
+        [session.id, user.id, session.method, session.authenticatedAt],
+      );
+      if (!rows[0]) return false;
+      await client.query(`UPDATE users SET last_login_at = now() WHERE id = $1`, [user.id]);
+      await this.audit.record(
+        {
+          action: 'AUTH.SIGN_IN',
+          entityType: 'users',
+          entityId: user.id,
+          newValues: { sessionId: session.id, method: session.method, signedInAt: rows[0].signed_in_at },
+        },
+        client,
+      );
+      return true;
+    });
+    if (this.seenSessions.size >= SEEN_SESSIONS_MAX) this.seenSessions.delete(this.seenSessions.values().next().value!);
+    this.seenSessions.add(session.id);
+    return recorded;
+  }
+
   async getProfile(user: AuthUser): Promise<MeDto> {
+    await this.recordSignIn(user);
     // Cheap conditional write: only when the last stamp is older than the interval.
     await this.db.query(
       `UPDATE users SET last_login_at = now()

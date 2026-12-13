@@ -27,6 +27,15 @@ export interface AuthUser {
   warehouseScope: WarehouseScope;
   /** Explicit grants from user_warehouse_access, keyed by warehouse id. */
   warehouseAccess: ReadonlyMap<string, WarehouseAccessFlags>;
+  /** The Supabase sign-in session behind the token (absent for tokens without session_id). */
+  session?: AuthSession | null;
+}
+
+export interface AuthSession {
+  id: string;
+  method: string | null;
+  /** Unix seconds of the latest authentication (amr), when the token carries it. */
+  authenticatedAt: number | null;
 }
 
 export function hasPermission(user: AuthUser, permission: string): boolean {

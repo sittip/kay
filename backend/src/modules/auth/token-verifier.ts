@@ -21,6 +21,26 @@ export interface VerifiedToken {
   sub: string;
   email: string | null;
   expiresAt: number | null;
+  /** Supabase `session_id`: one per sign-in, kept across token refreshes. Null when absent or malformed. */
+  sessionId: string | null;
+  /** Most recent `amr` entry: how and when the user authenticated (password, otp, oauth, ...). */
+  authMethod: string | null;
+  authenticatedAt: number | null;
+}
+
+const AMR_METHOD = /^[a-z0-9_/-]{1,40}$/i;
+
+/** Latest authentication method from Supabase's `amr` claim ([{ method, timestamp }]). */
+export function latestAmr(amr: unknown): { method: string | null; timestamp: number | null } {
+  if (!Array.isArray(amr)) return { method: null, timestamp: null };
+  let best: { method: string | null; timestamp: number | null } = { method: null, timestamp: null };
+  for (const entry of amr as Array<Record<string, unknown>>) {
+    if (!entry || typeof entry !== 'object') continue;
+    const method = typeof entry.method === 'string' && AMR_METHOD.test(entry.method) ? entry.method.toLowerCase() : null;
+    const ts = typeof entry.timestamp === 'number' && Number.isFinite(entry.timestamp) && entry.timestamp > 0 ? Math.floor(entry.timestamp) : null;
+    if (method && (best.method === null || (ts ?? 0) >= (best.timestamp ?? 0))) best = { method, timestamp: ts };
+  }
+  return best;
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -72,10 +92,14 @@ export class TokenVerifier {
     if (payload.role !== 'authenticated' || typeof payload.sub !== 'string' || !UUID.test(payload.sub)) {
       throw new AppException('UNAUTHENTICATED');
     }
+    const amr = latestAmr(payload.amr);
     return {
       sub: payload.sub.toLowerCase(),
       email: typeof payload.email === 'string' && payload.email ? payload.email.toLowerCase() : null,
       expiresAt: typeof payload.exp === 'number' ? payload.exp : null,
+      sessionId: typeof payload.session_id === 'string' && UUID.test(payload.session_id) ? payload.session_id.toLowerCase() : null,
+      authMethod: amr.method,
+      authenticatedAt: amr.timestamp,
     };
   }
 }

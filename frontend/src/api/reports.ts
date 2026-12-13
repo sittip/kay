@@ -27,6 +27,18 @@ export type LotBalanceRow = Schemas['DashboardLotBalanceDto'];
 export type AssetBreakdown = Schemas['AssetBreakdownDto'];
 export type ReportKey = ReportInfo['key'];
 export type ReportQuery = NonNullable<paths['/api/v1/reports/{key}']['get']['parameters']['query']>;
+export type ReportEmployee = Schemas['ReportEmployeeDto'];
+
+/** Employee filter options of the reports: a search (max 20) or one id restored from the URL. */
+export function useReportEmployees(query: { search?: string; id?: string }, enabled = true) {
+  return useQuery({
+    queryKey: ['reports', 'employees', query],
+    queryFn: () => unwrap(api.GET('/api/v1/reports/employees', { params: { query } })),
+    enabled,
+    placeholderData: keepPreviousData,
+    staleTime: 60_000,
+  });
+}
 
 export const reportKeys = {
   dashboard: (part: string, params: object) => ['reports', 'dashboard', part, params] as const,

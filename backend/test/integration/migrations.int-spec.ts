@@ -36,9 +36,10 @@ const EXPECTED_MIGRATIONS = [
   '0026_asset_status_damaged',
   '0027_repair_spec_and_parts',
   '0028_report_csv_export',
+  '0029_auth_sessions',
 ];
 const EXPECTED_TABLES = [
-  'asset_assignments', 'asset_history', 'assets', 'attachments', 'audit_logs', 'categories',
+  'asset_assignments', 'asset_history', 'assets', 'attachments', 'audit_logs', 'auth_sessions', 'categories',
   'departments', 'document_sequences', 'lot_balances', 'lots', 'notifications', 'permissions', 'pgmigrations', 'products', 'repair_log_parts', 'repair_logs',
   'repair_requests', 'repair_status_history', 'report_jobs', 'role_permissions', 'roles', 'stock_adjustments', 'stock_balances',
   'stock_count_items', 'stock_counts', 'stock_ledger', 'stock_transaction_items', 'stock_transactions', 'suppliers',

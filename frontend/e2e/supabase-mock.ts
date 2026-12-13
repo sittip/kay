@@ -18,7 +18,7 @@ const subFor = (email: string) => {
 async function sessionFor(email: string) {
   const now = Math.floor(Date.now() / 1000);
   const sub = subFor(email);
-  const accessToken = await new SignJWT({ email, role: 'authenticated', aal: 'aal1', session_id: randomUUID() })
+  const accessToken = await new SignJWT({ email, role: 'authenticated', aal: 'aal1', amr: [{ method: 'password', timestamp: now }], session_id: randomUUID() })
     .setProtectedHeader({ alg: 'HS256', typ: 'JWT' })
     .setSubject(sub)
     .setAudience('authenticated')

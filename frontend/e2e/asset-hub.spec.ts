@@ -127,6 +127,26 @@ test('repair-enabled products: only serialized IT / electronic equipment', async
   await expect(page.getByText('แจ้งซ่อมได้', { exact: true })).toBeVisible();
 });
 
+test('sign-in history: every sign-in is listed with method, IP and device; per user from the user page', async ({ page }) => {
+  await login(page, 'admin@example.com');
+  await page.goto('/audit-logs');
+  await page.getByRole('tab', { name: 'ประวัติการเข้าสู่ระบบ' }).click();
+  await expect(page).toHaveURL(/view=signins/);
+  const rows = page.getByTestId('sign-in-row');
+  await expect(rows.first()).toContainText('admin@example.com'); // newest first: this sign-in
+  await expect(rows.first()).toContainText('รหัสผ่าน');
+  await expect(rows.first()).toContainText(/Chrome \d+/);
+
+  // A user's own history, from the user page.
+  await page.goto('/users');
+  await page.getByRole('link', { name: /admin@example\.com|ผู้ดูแลระบบ/ }).first().click();
+  await page.getByRole('link', { name: 'ประวัติการเข้าสู่ระบบ' }).click();
+  await expect(page).toHaveURL(/view=signins&actorId=/);
+  await expect(page.getByText('แสดงเฉพาะผู้ใช้ที่เลือก')).toBeVisible();
+  await expect(rows.first()).toBeVisible();
+  await expect(rows.filter({ hasNotText: 'admin@example.com' })).toHaveCount(0);
+});
+
 test('an employee cannot open the audit log or the system settings', async ({ page }) => {
   await login(page, 'somchai@example.com');
   await page.goto('/audit-logs');
