@@ -26,7 +26,7 @@
 1. **Supabase**: สร้าง project (region ใกล้ผู้ใช้, เช่น Singapore), bucket `iams-files` แบบ private, จด URL / anon key / service_role key / JWT secret / connection string (pooler 6543 + session 5432) / SSL CA — ตาม 13-deploy-vercel ข้อ 1
 2. **Vercel `iams-api`** (Root `backend`): ใส่ env ตาม 13-deploy-vercel ข้อ 2 — เพิ่ม `THROTTLE_IP_LIMIT` ได้ (ค่าเริ่มต้น 3000)
    - secret (`SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_JWT_SECRET`, `DATABASE_*`) ใส่ในหน้า Vercel เท่านั้น ห้ามใส่ใน repo/โปรเจกต์ web
-3. Deploy `iams-api` → build log ต้องมี `migrations applied: 30` (ณ commit นี้; ผลซ้อมข้อ 1 ทำก่อนมี `0029`–`0030`) และ `Bootstrap admin: created`
+3. Deploy `iams-api` → build log ต้องมี `migrations applied: 31` (ณ commit นี้; ผลซ้อมข้อ 1 ทำก่อนมี `0029`–`0031`) และ `Bootstrap admin: created`
 4. **Vercel `iams-web`** (Root `frontend`): `VITE_API_URL`, `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` → deploy
 5. แก้ `CORS_ORIGINS` และ `SUPABASE_INVITE_REDIRECT_URL` ของ api ให้เป็น URL จริงของ web → Redeploy api; ตั้ง Site URL / Redirect URL ใน Supabase Auth
 6. ตรวจ:

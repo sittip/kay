@@ -14,7 +14,7 @@ import { CreateAdjustmentDto, CreateReturnDto, CreateTransferDto, ReturnableItem
 import { StockWarningDto } from './dto/stock-document.dto';
 import { CreateResult, StockDocumentsService, type RepairLink } from './stock-documents.service';
 import { balanceKey, EngineLine, StockEngine, touchedKeys } from './stock-engine.service';
-import { REPAIR_ASSET_STATUSES, SHELF_ASSET_STATUSES, shelfStatus, TRANSFERABLE_FROM } from '../assets/asset-rules';
+import { REPAIR_ASSET_STATUSES, SHELF_ASSET_STATUSES, shelfStatus, TRANSFERABLE_FROM, USED_IN_REPAIR } from '../assets/asset-rules';
 import { assertAssetLines, isSerialized, loadStockSettings, requestHash } from './stock-rules';
 import { AssetHistoryEntry, LockedAsset, StockSupport, ValidationIssue } from './stock-support.service';
 
@@ -36,6 +36,7 @@ interface IssuedLineRow {
   asset_id: string | null;
   quantity: string;
   returned_quantity: string;
+  repair_id: string | null;
 }
 
 @Injectable()
@@ -302,12 +303,21 @@ export class StockMovementsService {
         }
       }
 
-      // Serialized: the asset must still be with the requester under exactly this issue.
+      // Serialized: the asset must still be with the requester under exactly this issue — or, a spare part of a
+      // repair (decision A), still retired as USED_IN_REPAIR by this issue.
       const assignments = new Map<string, { id: string; department_id: string | null }>();
+      const usedParts = new Set<string>();
       for (const [i, line] of dto.lines.entries()) {
         const ref = refs.get(line.referenceItemId.toLowerCase())!;
         if (!ref.asset_id) continue;
         const asset = assets.get(ref.asset_id);
+        if (ref.repair_id) {
+          if (!asset || asset.status !== 'RETIRED' || asset.retirement_code !== USED_IN_REPAIR) {
+            throw new AppException('ASSET_NOT_RETURNABLE', { details: { lines: [i], assetId: ref.asset_id, status: asset?.status ?? null } });
+          }
+          usedParts.add(asset.id);
+          continue;
+        }
         const { rows } = await client.query<{ id: string; department_id: string | null }>(
           `SELECT id, department_id FROM asset_assignments
             WHERE asset_id = $1 AND issue_item_id = $2 AND returned_at IS NULL FOR UPDATE`,
@@ -366,6 +376,27 @@ export class StockMovementsService {
         const asset = assets.get(line.assetId)!;
         // Phase 4: a returned asset is IN_STOCK, or DAMAGED when returned DAMAGED / BROKEN (cannot be issued again).
         const status = shelfStatus(dto.lines[line.requestIndex].condition);
+        if (usedParts.has(asset.id)) {
+          // An unused serialized spare part comes back from USED_IN_REPAIR to the shelf.
+          await client.query(
+            `UPDATE assets SET status = $2, condition = $3, warehouse_id = $4, location_id = $5, retired_at = NULL, retirement_code = NULL,
+                               retirement_note = NULL, version = version + 1, updated_by = $6
+              WHERE id = $1`,
+            [asset.id, status, line.condition, warehouseId, line.to!.locationId, actor.id],
+          );
+          history.push({
+            assetId: asset.id,
+            eventType: 'RETURNED',
+            fromStatus: 'RETIRED',
+            toStatus: status,
+            toWarehouseId: warehouseId,
+            toLocationId: line.to!.locationId,
+            condition: line.condition,
+            transactionId: header.id,
+            details: { transactionNo: header.transactionNo, remarks: line.remarks ?? null, previousCondition: asset.condition, retirementCode: USED_IN_REPAIR },
+          });
+          continue;
+        }
         await client.query(
           `UPDATE assets SET status = $2, condition = $3, warehouse_id = $4, location_id = $5, current_holder_id = NULL, current_department_id = NULL,
                              version = version + 1, updated_by = $6
@@ -753,7 +784,7 @@ export class StockMovementsService {
     // Read after the lock (separate statement): sees the latest committed header status and returned quantity.
     const { rows } = await client.query<IssuedLineRow>(
       `SELECT i.id, i.transaction_id, t.transaction_no, t.transaction_type, t.status, t.requester_id, i.product_id, i.asset_id,
-              i.quantity::text AS quantity, i.returned_quantity::text AS returned_quantity
+              i.quantity::text AS quantity, i.returned_quantity::text AS returned_quantity, t.repair_id
          FROM stock_transaction_items i JOIN stock_transactions t ON t.id = i.transaction_id
         WHERE i.id = ANY($1::uuid[])`,
       [ids],

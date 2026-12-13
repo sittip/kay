@@ -26,8 +26,14 @@ export function isInRepair(status: AssetStatus): boolean {
   return REPAIR_ASSET_STATUSES.includes(status);
 }
 
+/** Reasons a user may retire an asset with. */
 export const RETIREMENT_CODES = ['LOST', 'UNREPAIRABLE', 'OBSOLETE', 'OTHER'] as const;
 export type RetirementCode = (typeof RETIREMENT_CODES)[number];
+/** Set only by the repair parts flow: a serialized spare part issued for a repair (migration 0031). */
+export const USED_IN_REPAIR = 'USED_IN_REPAIR';
+/** Every retirement code an asset can carry. */
+export const ASSET_RETIREMENT_CODES = [...RETIREMENT_CODES, USED_IN_REPAIR] as const;
+export type AssetRetirementCode = (typeof ASSET_RETIREMENT_CODES)[number];
 
 export const ASSET_CONDITIONS = ['NEW', 'GOOD', 'FAIR', 'DAMAGED', 'BROKEN'] as const;
 export type AssetCondition = (typeof ASSET_CONDITIONS)[number];

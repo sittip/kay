@@ -2619,4 +2619,11 @@ BEGIN
   RETURN NEW;
 END $$;
 
+
+-- =====================================================================
+-- 28. ASSET HUB: SERIALIZED SPARE PARTS (migration 0031)
+-- A serialized spare part issued for a repair is RETIRED with retirement_code USED_IN_REPAIR.
+-- =====================================================================
+ALTER TYPE asset_retirement_code ADD VALUE IF NOT EXISTS 'USED_IN_REPAIR';
+
 COMMIT;

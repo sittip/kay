@@ -8,16 +8,18 @@
 //                     IN_STOCK / DAMAGED in their receipt slot (ASSET_MOVED). The assets are voided (DISPOSED +
 //                     voided_at) so the same serial numbers can be received again.
 //   STOCK_OUT         nothing returned yet (HAS_RETURNS: reverse the returns first); assets still held
-//                     under this issue (ASSET_MOVED). The assignment is closed by the reversal.
+//                     under this issue (ASSET_MOVED). The assignment is closed by the reversal. Serialized spare
+//                     parts of a repair must still be RETIRED as USED_IN_REPAIR; they go back to their slot.
 //   TRANSFER          assets still in the destination slot, IN_STOCK, DAMAGED or REPAIRED (ASSET_MOVED; an asset in
 //                     repair is moved back only after its repair).
 //   RETURN            returned assets still IN_STOCK / DAMAGED in the return slot (ASSET_MOVED). The assignment is
 //                     re-opened and the asset gets back the condition it had before the return; DAMAGED -> ASSIGNED
 //                     is allowed by the database only inside this reversal (setting iams.return_reversal).
+//                     An unused spare part of a repair goes back to RETIRED (USED_IN_REPAIR).
 //   ADJUSTMENT,       lost / retired assets still RETIRED (DISPOSED: ASSET_DISPOSED — disposals are final),
 //   COUNT_ADJUSTMENT  found assets still IN_STOCK / DAMAGED in the slot they were put into (ASSET_MOVED).
 //   REVERSAL          never (IS_REVERSAL). A REVERSED document: 409 ALREADY_REVERSED.
-import { SHELF_ASSET_STATUSES, shelfStatus } from '../assets/asset-rules';
+import { SHELF_ASSET_STATUSES, shelfStatus, USED_IN_REPAIR } from '../assets/asset-rules';
 import { Injectable } from '@nestjs/common';
 import Decimal from 'decimal.js';
 import { AuditService } from '../../common/audit/audit.service';
@@ -43,6 +45,8 @@ interface OriginalHeader {
   requester_id: string | null;
   requester_department_id: string | null;
   created_by: string;
+  /** Spare parts documents of a repair: serialized parts are RETIRED (USED_IN_REPAIR), not assigned. */
+  repair_id: string | null;
 }
 
 interface OriginalItem {
@@ -94,7 +98,7 @@ export class StockReversalService {
       if (replayId) return { id: replayId, replayed: true };
 
       const { rows: headers } = await client.query<OriginalHeader>(
-        `SELECT id, transaction_no, transaction_type, status, warehouse_id, to_warehouse_id, requester_id, requester_department_id, created_by
+        `SELECT id, transaction_no, transaction_type, status, warehouse_id, to_warehouse_id, requester_id, requester_department_id, created_by, repair_id
            FROM stock_transactions WHERE id = $1 FOR UPDATE`,
         [id],
       );
@@ -126,7 +130,7 @@ export class StockReversalService {
       await client.query('SELECT id FROM stock_transaction_items WHERE id = ANY($1::uuid[]) ORDER BY id FOR UPDATE', [lineIds]);
       const fresh = await this.loadItems(client, original.id);
 
-      const assignments = await this.checkAssets(client, original, fresh, assets);
+      const { assignments, usedParts } = await this.checkAssets(client, original, fresh, assets);
 
       // Every line goes back: what entered leaves, what left comes back.
       const inactive = await client.query<{ id: string; full_code: string }>(
@@ -174,7 +178,7 @@ export class StockReversalService {
           await client.query('UPDATE stock_transaction_items SET returned_quantity = returned_quantity - $2::numeric WHERE id = $1', [item.reference_item_id, item.quantity]);
         }
       }
-      const history = await this.applyAssetEffects(client, actor, original, fresh, assets, assignments, header, dto.reason);
+      const history = await this.applyAssetEffects(client, actor, original, fresh, assets, assignments, usedParts, header, dto.reason);
       await this.support.assetHistory(client, actor.id, history);
 
       await this.audit.record(
@@ -219,14 +223,18 @@ export class StockReversalService {
     return rows;
   }
 
-  /** Validates the assets of the document against the type rules; returns the assignments involved. */
+  /**
+   * Validates the assets of the document against the type rules; returns the assignments involved and the
+   * serialized spare parts of a repair (asset id -> the condition to restore).
+   */
   private async checkAssets(
     client: TxClient,
     original: OriginalHeader,
     items: readonly OriginalItem[],
     assets: Map<string, LockedAsset>,
-  ): Promise<Map<string, ReopenedAssignment>> {
+  ): Promise<{ assignments: Map<string, ReopenedAssignment>; usedParts: Map<string, string> }> {
     const assignments = new Map<string, ReopenedAssignment>();
+    const usedParts = new Map<string, string>();
     if (original.transaction_type === 'STOCK_OUT') {
       const returned = items.filter((i) => new Decimal(i.returned_quantity).greaterThan(0));
       if (returned.length) refuse('HAS_RETURNS', { lines: returned.map((i) => i.line_no) });
@@ -244,6 +252,12 @@ export class StockReversalService {
           if (!TRANSFER_BACK.includes(asset.status) || !at(item.in_warehouse_id, item.to_location_id)) moved();
           break;
         case 'STOCK_OUT': {
+          if (original.repair_id) {
+            // A serialized spare part: still retired as used in this repair.
+            if (asset.status !== 'RETIRED' || asset.retirement_code !== USED_IN_REPAIR) moved();
+            usedParts.set(asset.id, asset.condition);
+            break;
+          }
           const { rows } = await client.query<{ id: string; assignee_id: string; department_id: string | null }>(
             `SELECT id, assignee_id, department_id FROM asset_assignments WHERE asset_id = $1 AND issue_item_id = $2 AND returned_at IS NULL FOR UPDATE`,
             [asset.id, item.id],
@@ -253,6 +267,19 @@ export class StockReversalService {
           break;
         }
         case 'RETURN': {
+          if (original.repair_id && !asset.current_holder_id) {
+            const { rows: part } = await client.query<{ previous_condition: string | null }>(
+              `SELECT h.details->>'previousCondition' AS previous_condition FROM asset_history h
+                WHERE h.asset_id = $1 AND h.transaction_id = $2 AND h.event_type = 'RETURNED' AND h.from_status = 'RETIRED' LIMIT 1`,
+              [asset.id, original.id],
+            );
+            if (part[0]) {
+              // An unused serialized spare part that came back: it goes back to "used in the repair".
+              if (!SHELF_STATUSES.includes(asset.status) || !at(item.in_warehouse_id, item.to_location_id)) moved();
+              usedParts.set(asset.id, part[0].previous_condition ?? asset.condition);
+              break;
+            }
+          }
           const { rows } = await client.query<{ id: string; assignee_id: string; department_id: string | null; previous_condition: string }>(
             `SELECT a.id, a.assignee_id, a.department_id,
                     COALESCE((SELECT h.details->>'previousCondition' FROM asset_history h
@@ -278,7 +305,7 @@ export class StockReversalService {
           break;
       }
     }
-    return assignments;
+    return { assignments, usedParts };
   }
 
   private async applyAssetEffects(
@@ -288,6 +315,7 @@ export class StockReversalService {
     items: readonly OriginalItem[],
     assets: Map<string, LockedAsset>,
     assignments: Map<string, ReopenedAssignment>,
+    usedParts: Map<string, string>,
     reversal: { id: string; transactionNo: string },
     reason: string,
   ): Promise<AssetHistoryEntry[]> {
@@ -308,6 +336,24 @@ export class StockReversalService {
           history.push({ ...base, eventType: 'DISPOSED', fromStatus: asset.status, toStatus: 'DISPOSED', fromWarehouseId: asset.warehouse_id, fromLocationId: asset.location_id });
           break;
         case 'STOCK_OUT': {
+          if (usedParts.has(asset.id)) {
+            // A serialized spare part: back from "used in the repair" to the slot it was taken from.
+            await client.query(
+              `UPDATE assets SET status = $5, warehouse_id = $2, location_id = $3, retired_at = NULL, retirement_code = NULL, retirement_note = NULL,
+                                 version = version + 1, updated_by = $4
+                WHERE id = $1`,
+              [asset.id, item.out_warehouse_id, item.from_location_id, actor.id, shelfStatus(asset.condition)],
+            );
+            history.push({
+              ...base,
+              eventType: 'RETURNED',
+              fromStatus: 'RETIRED',
+              toStatus: shelfStatus(asset.condition),
+              toWarehouseId: item.out_warehouse_id,
+              toLocationId: item.from_location_id,
+            });
+            break;
+          }
           const assignment = assignments.get(asset.id)!;
           await client.query(
             `UPDATE asset_assignments SET returned_at = now(), return_transaction_id = $2, received_by = $3, condition_on_return = $4 WHERE id = $1`,
@@ -350,6 +396,32 @@ export class StockReversalService {
           });
           break;
         case 'RETURN': {
+          if (usedParts.has(asset.id)) {
+            // The unused part was returned in error: it is back in the repair, in its earlier condition.
+            const { rows: repair } = await client.query<{ repair_no: string }>(
+              `SELECT r.repair_no::text AS repair_no FROM stock_transaction_items i JOIN stock_transactions t ON t.id = i.transaction_id
+                 JOIN repair_requests r ON r.id = t.repair_id WHERE i.id = $1`,
+              [item.reference_item_id],
+            );
+            const condition = usedParts.get(asset.id)!;
+            await client.query(
+              `UPDATE assets SET status = 'RETIRED', condition = $4::asset_condition, location_id = NULL, retired_at = now(), retirement_code = 'USED_IN_REPAIR',
+                                 retirement_note = $3, version = version + 1, updated_by = $2
+                WHERE id = $1`,
+              [asset.id, actor.id, repair[0]?.repair_no ?? null, condition],
+            );
+            history.push({
+              ...base,
+              condition,
+              eventType: 'RETIRED',
+              fromStatus: asset.status,
+              toStatus: 'RETIRED',
+              fromWarehouseId: asset.warehouse_id,
+              fromLocationId: asset.location_id,
+              details: { ...base.details, retirementCode: USED_IN_REPAIR },
+            });
+            break;
+          }
           const assignment = assignments.get(asset.id)!;
           await client.query(
             `UPDATE asset_assignments SET returned_at = NULL, return_transaction_id = NULL, received_by = NULL, condition_on_return = NULL WHERE id = $1`,

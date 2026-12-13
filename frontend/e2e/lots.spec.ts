@@ -62,7 +62,7 @@ test('lots: receive with lot details, view and edit the lot, issue from the chos
   await expect(page).toHaveURL(/\/lots\/[0-9a-f-]{36}$/);
   await expect(page.getByRole('heading', { name: LOT })).toBeVisible();
   await expect(page.getByTestId('lot-on-hand')).toHaveText(/^6/);
-  await expect(page.getByRole('link', { name: receiptNo })).toBeVisible();
+  await expect(page.locator('dl').getByRole('link', { name: receiptNo })).toBeVisible();
   await expect(page.getByText('E2E Cable Co')).toBeVisible();
   await expect(page.getByTestId('lot-balances')).toContainText('B-01-03-03');
 

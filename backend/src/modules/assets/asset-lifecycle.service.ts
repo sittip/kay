@@ -19,7 +19,7 @@ import { fieldError, notFound } from '../master-data/shared';
 import { StockEngine } from '../stock/stock-engine.service';
 import { requestHash } from '../stock/stock-rules';
 import { insertAssetHistory } from './asset-history';
-import { canTransition, DISPOSABLE_FROM, isBadCondition, RETIRABLE_FROM, SHELF_ASSET_STATUSES, shelfStatus, type AssetCondition, type AssetStatus, type RetirementCode } from './asset-rules';
+import { canTransition, DISPOSABLE_FROM, isBadCondition, RETIRABLE_FROM, SHELF_ASSET_STATUSES, shelfStatus, USED_IN_REPAIR, type AssetCondition, type AssetStatus, type RetirementCode } from './asset-rules';
 import { AssetsService, TODAY_BKK } from './assets.service';
 import { AssetDetailDto, DisposeAssetDto, DisposeResultDto, RetireAssetDto, UpdateAssetDto } from './dto/asset.dto';
 
@@ -38,6 +38,8 @@ interface LockedAsset {
   warranty_end: string | null;
   notes: string | null;
   version: string;
+  retirement_code: string | null;
+  retirement_note: string | null;
 }
 
 export interface DisposeOutcome {
@@ -195,6 +197,10 @@ export class AssetLifecycleService {
         );
         if (rows[0].n) return { transactionId: null, transactionNo: null, replayed: true };
       }
+      // A spare part inside another asset goes back (return / reversal of the repair issue), not to disposal.
+      if (asset.status === 'RETIRED' && asset.retirement_code === USED_IN_REPAIR) {
+        throw new AppException('ASSET_USED_IN_REPAIR', { params: { repairNo: asset.retirement_note ?? '' }, details: { assetId: asset.id, retirementNote: asset.retirement_note } });
+      }
       this.assertFrom(asset, DISPOSABLE_FROM, 'DISPOSED');
       const adjusted: Adjusted | null =
         asset.status === 'RETIRED'
@@ -315,7 +321,7 @@ export class AssetLifecycleService {
       `SELECT id, asset_code::text AS asset_code, product_id, serial_number::text AS serial_number, status, condition, warehouse_id,
               location_id, barcode::text AS barcode, to_char(purchase_date, 'YYYY-MM-DD') AS purchase_date,
               to_char(warranty_start, 'YYYY-MM-DD') AS warranty_start, to_char(warranty_end, 'YYYY-MM-DD') AS warranty_end,
-              notes, version::text AS version
+              notes, version::text AS version, retirement_code::text AS retirement_code, retirement_note
          FROM assets WHERE id = $1 FOR UPDATE`,
       [id],
     );

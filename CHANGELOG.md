@@ -50,6 +50,12 @@
   - การนับสต็อกบันทึกสภาพครุภัณฑ์ที่พบ (`stock_count_items.counted_condition`, `condition` ใน `PATCH /stock-counts/{id}/items` และ scan, `countedCondition` / `assetCondition` ในรายการนับ, `conditionChanges` ในผล post); post: ครุภัณฑ์ที่พบกลับด้วยสภาพนั้น, ที่อยู่ที่เดิมเปลี่ยนสภาพ พร้อมใช้งาน ↔ ชำรุด; หน้าจอตรวจนับมีคอลัมน์ "สภาพที่พบ"
   - ยกเลิกเอกสารรับคืนของครุภัณฑ์ที่คืนมาเป็นชำรุดได้: `DAMAGED → ASSIGNED` เฉพาะใน transaction ของ reversal (`iams.return_reversal`), คืนสภาพก่อนรับคืน (`previousCondition` ใน history ของการรับคืน)
   - test: repairs +1 (ช่างเบิก/คืน), stock-movements +2 (สภาพจากการนับ, ยกเลิกรับคืนที่ชำรุด), unit การนับ +1, E2E +2
+- **ASSET HUB: อะไหล่ที่เป็นครุภัณฑ์รายชิ้น (ทางเลือก A)** (migration `0031`: ค่า `USED_IN_REPAIR` ใน `asset_retirement_code`)
+  - `POST /repairs/{id}/parts` รับ `assetId` สำหรับสินค้า SERIALIZED: ครุภัณฑ์ออกจากทะเบียนเป็น `RETIRED` / `USED_IN_REPAIR` (`retirement_note` = เลขใบซ่อม, history `RETIRED`) ไม่มี assignment และไม่ผูกกับครุภัณฑ์ที่ซ่อม
+  - คืนที่ไม่ได้ใช้ (`quantity` ไม่ต้องส่ง) หรือยกเลิกเอกสารเบิก → กลับชั้นวางด้วยสภาพเดิม (IN_STOCK/DAMAGED); ยกเลิกเอกสารคืน → กลับเป็น USED_IN_REPAIR
+  - จำหน่ายครุภัณฑ์ที่ใช้เป็นอะไหล่ไม่ได้ (`ASSET_USED_IN_REPAIR`, `actions.dispose` = false); `POST /assets/{id}/retire` ไม่รับรหัส `USED_IN_REPAIR`
+  - รายการอะไหล่มี `assetId`, `assetCode`, `serialNumber`; หน้าจอ: เลือกครุภัณฑ์ในการเบิก, ติ๊ก "คืนทรัพย์สินนี้" ในการคืน, ลิงก์ครุภัณฑ์ในตารางอะไหล่, ชื่อสาเหตุ "ใช้เป็นอะไหล่ในงานซ่อม"
+  - test: repairs +1, E2E ขยาย `asset-hub.spec.ts` (ช่างเบิก/คืนโน้ตบุ๊กเป็นอะไหล่)
 - **ASSET HUB Phase 8: ซ้อม deploy** ([docs/asset-hub/08-deployment.md](docs/asset-hub/08-deployment.md)) — ยังไม่ได้ deploy ขึ้น cloud
   - `ops/deploy/smoke.mjs`: smoke test หลัง deploy (public + ผู้ใช้ที่ login ด้วย `ACCESS_TOKEN` ของ session จริง ไม่ต้องใช้ JWT secret)
   - ซ้อม `vercel-build` แบบ production: ติดตั้งใหม่ (28 migration + bootstrap) และอัปเกรดฐาน 2.0.0 ที่มีข้อมูล (`0022`–`0028`) ผ่าน, integrity 0

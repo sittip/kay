@@ -196,19 +196,35 @@ test('the assigned technician issues and returns spare parts of their repair (re
   await expect(slot.locator('option', { hasText: /^A-01-02-01/ }).first()).toBeAttached();
   await slot.selectOption((await slot.locator('option', { hasText: /^A-01-02-01/ }).first().getAttribute('value'))!);
   await line.getByLabel(/^จำนวน/).fill('1');
+  // A serialized part: the other IT-store notebook, chosen by asset (decision A: it leaves the books).
+  await issue.getByRole('button', { name: 'เพิ่มอะไหล่' }).click();
+  const unit = issue.getByTestId('part-line-1');
+  await unit.getByLabel('สินค้ารายการที่ 2').fill('NB-DELL-5440');
+  await tech.getByRole('option').filter({ hasText: 'NB-DELL-5440' }).first().getByRole('button').click();
+  const asset = unit.getByLabel('ทรัพย์สินที่ใช้เป็นอะไหล่');
+  await expect(asset.locator('option', { hasText: 'DL5440-0006' })).toHaveCount(1);
+  await expect(asset.locator('option', { hasText: 'DL5440-0007' })).toHaveCount(0);
+  await asset.selectOption((await asset.locator('option', { hasText: 'DL5440-0006' }).getAttribute('value'))!);
   await issue.getByRole('button', { name: 'เบิกอะไหล่' }).click();
   await expect(issue).toBeHidden();
   const parts = tech.getByTestId('repair-part');
-  await expect(parts).toHaveCount(1);
+  await expect(parts).toHaveCount(2);
   await expect(parts.first()).toContainText(/OUT-\d{4}-\d{6}/);
+  const usedUnit = parts.filter({ hasText: 'NB-DELL-5440' });
+  await expect(usedUnit.getByTestId('repair-part-asset')).toContainText('DL5440-0006');
 
   await tech.getByRole('button', { name: 'คืนอะไหล่ที่ไม่ได้ใช้', exact: true }).click();
   const back = tech.getByRole('dialog', { name: /^คืนอะไหล่ที่ไม่ได้ใช้ · REP-/ });
-  await back.getByTestId('return-part').first().getByLabel('จำนวนที่คืน').fill('1');
+  await back.getByTestId('return-part').filter({ hasText: 'SP-RAM-16G' }).getByLabel('จำนวนที่คืน').fill('1');
+  await back.getByTestId('return-part').filter({ hasText: 'DL5440-0006' }).getByLabel('คืนทรัพย์สินนี้').check();
   await back.getByRole('button', { name: 'คืนอะไหล่ที่ไม่ได้ใช้' }).click();
   await expect(back).toBeHidden();
   await expect(parts.first().locator('td').last()).toHaveText('0');
+  await expect(usedUnit.locator('td').last()).toHaveText('0');
   await expect(tech.getByRole('button', { name: 'คืนอะไหล่ที่ไม่ได้ใช้', exact: true })).toBeHidden();
+  // The returned notebook is back on the shelf.
+  await usedUnit.getByTestId('repair-part-asset').click();
+  await expect(tech.locator('h1')).toContainText('พร้อมใช้งาน');
   await techContext.close();
 
   // Clean up: the request is cancelled, the notebook goes back on the shelf.

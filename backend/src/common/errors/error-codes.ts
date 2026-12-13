@@ -127,6 +127,11 @@ export const ERROR_DEFINITIONS = {
     th: 'ทรัพย์สินนี้ไม่พร้อมเบิก (ไม่ได้อยู่ในคลังนี้หรือถูกเบิกไปแล้ว)',
     en: 'The asset is not available for issue (not in this warehouse or already issued)',
   },
+  ASSET_USED_IN_REPAIR: {
+    status: 409,
+    th: 'ทรัพย์สินนี้ถูกใช้เป็นอะไหล่ในงานซ่อม {repairNo} — คืนอะไหล่หรือยกเลิกเอกสารเบิกก่อน',
+    en: 'This asset was used as a spare part in repair {repairNo}: return the part or reverse the issue first',
+  },
   DUPLICATE_SERIAL: { status: 409, th: 'Serial Number นี้มีอยู่ในระบบแล้ว', en: 'This serial number already exists' },
   SLOT_CAPACITY_EXCEEDED: {
     status: 409,

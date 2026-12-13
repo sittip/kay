@@ -15,12 +15,13 @@ import {
   availableActions,
   daysBetween,
   loadWarrantyAlertDays,
+  USED_IN_REPAIR,
   warrantyState,
   type AssetCondition,
   type AssetEventType,
   type AssetStatus,
   type DisposalMethod,
-  type RetirementCode,
+  type AssetRetirementCode,
 } from './asset-rules';
 import { loadAssetRepairs } from '../repairs/repairs.service';
 import type { RepairSummaryDto } from '../repairs/dto/repair.dto';
@@ -103,7 +104,7 @@ export interface AssetRow {
   disposal_method: DisposalMethod | null;
   disposal_reason: string | null;
   retired_at: Date | null;
-  retirement_code: RetirementCode | null;
+  retirement_code: AssetRetirementCode | null;
   retirement_note: string | null;
   notes: string | null;
   version: string;
@@ -381,7 +382,7 @@ export class AssetsService {
     return rows[0];
   }
 
-  actions(user: AuthUser, row: Pick<AssetRow, 'status' | 'warehouse_id' | 'current_holder_id' | 'repair_enabled'>): AssetActionsDto {
+  actions(user: AuthUser, row: Pick<AssetRow, 'status' | 'warehouse_id' | 'current_holder_id' | 'repair_enabled' | 'retirement_code'>): AssetActionsDto {
     const operate = row.warehouse_id !== null && canAccessWarehouse(user, row.warehouse_id, 'operate');
     const adjust = row.warehouse_id !== null && canAccessWarehouse(user, row.warehouse_id, 'adjust');
     // Reporting a repair moves no stock: staff who can see the warehouse, or the holder of the asset.
@@ -394,7 +395,7 @@ export class AssetsService {
       edit: manage && row.status !== 'DISPOSED',
       repair: reporter && byStatus.repair && row.repair_enabled,
       retire: dispose && byStatus.retire,
-      dispose: dispose && byStatus.dispose,
+      dispose: dispose && byStatus.dispose && row.retirement_code !== USED_IN_REPAIR, // a part inside another asset
     };
   }
 

@@ -578,7 +578,6 @@ export class RepairsService {
     if (asTechnician && (!hasPermission(actor, 'repair.parts.issue') || row.assigned_technician_id !== actor.id)) {
       throw new AppException('FORBIDDEN', { details: { required: ['stock.out.create'], reason: 'NOT_ASSIGNED_TECHNICIAN' } });
     }
-    const productIds = dto.lines.map((l) => l.productId.toLowerCase());
     const out = await this.stockDocuments.createStockOut(
       actor,
       {
@@ -587,11 +586,19 @@ export class RepairsService {
         purpose: `อะไหล่ซ่อม ${row.repair_no}`,
         referenceDocNo: row.repair_no,
         remarks: dto.remarks ?? null,
-        lines: dto.lines.map((l) => ({ productId: l.productId, fromLocationId: l.fromLocationId, quantity: l.quantity, lotId: l.lotId ?? null, remarks: l.remarks ?? null })),
+        lines: dto.lines.map((l) => ({
+          productId: l.productId,
+          fromLocationId: l.fromLocationId,
+          quantity: l.quantity,
+          assetId: l.assetId,
+          lotId: l.lotId ?? null,
+          remarks: l.remarks ?? null,
+        })),
       },
       idempotencyKey,
       {
         repairId: row.id,
+        repairNo: row.repair_no,
         partsIssuer: asTechnician,
         check: async (client) => {
           const { rows } = await client.query<{ status: RepairStatus; assigned_technician_id: string | null }>(
@@ -602,18 +609,8 @@ export class RepairsService {
           if (asTechnician && rows[0].assigned_technician_id !== actor.id) {
             throw new AppException('FORBIDDEN', { details: { required: ['stock.out.create'], reason: 'NOT_ASSIGNED_TECHNICIAN' } });
           }
-          const { rows: serialized } = await client.query<{ id: string }>(
-            `SELECT id FROM products WHERE id = ANY($1::uuid[]) AND tracking_type = 'SERIALIZED'`,
-            [productIds],
-          );
-          if (serialized.length) {
-            throw new AppException('VALIDATION_ERROR', {
-              details: productIds
-                .map((p, i) => ({ p, i }))
-                .filter(({ p }) => serialized.some((x) => x.id === p))
-                .map(({ i }) => ({ field: `lines.${i}.productId`, messages: ['spare parts must be quantity-tracked products (serialized items are assets)'] })),
-            });
-          }
+          // Serialized parts (decision A) are retired as USED_IN_REPAIR by the stock-out; the repaired asset itself is
+          // never IN_STOCK while its request is open, so it cannot be issued as its own part.
         },
       },
     );
@@ -628,12 +625,16 @@ export class RepairsService {
     const row = await this.requireReadable(actor, id);
     this.requireWarehouseView(actor, row);
     const refIds = dto.lines.map((l) => l.referenceItemId.toLowerCase());
+    // Serialized parts come back in the condition they left with (quantity parts: GOOD, unused).
+    let conditions = new Map<string, AssetCondition | null>();
     const issuedHere = async (client: Queryable) => {
-      const { rows } = await client.query<{ id: string; requester_id: string }>(
-        `SELECT i.id, t.requester_id FROM stock_transaction_items i JOIN stock_transactions t ON t.id = i.transaction_id
+      const { rows } = await client.query<{ id: string; requester_id: string; asset_condition: AssetCondition | null }>(
+        `SELECT i.id, t.requester_id, a.condition AS asset_condition
+           FROM stock_transaction_items i JOIN stock_transactions t ON t.id = i.transaction_id LEFT JOIN assets a ON a.id = i.asset_id
           WHERE i.id = ANY($1::uuid[]) AND t.repair_id = $2 AND t.transaction_type = 'STOCK_OUT'`,
         [refIds, row.id],
       );
+      conditions = new Map(rows.map((r) => [r.id, r.asset_condition]));
       const issues = refIds
         .map((ref, i) => ({ ref, i }))
         .filter(({ ref }) => !rows.some((r) => r.id === ref))
@@ -657,7 +658,12 @@ export class RepairsService {
         requesterId,
         referenceDocNo: row.repair_no,
         remarks: dto.remarks ?? null,
-        lines: dto.lines.map((l) => ({ referenceItemId: l.referenceItemId, toLocationId: l.toLocationId, quantity: l.quantity, condition: 'GOOD' as const })),
+        lines: dto.lines.map((l) => ({
+          referenceItemId: l.referenceItemId,
+          toLocationId: l.toLocationId,
+          quantity: l.quantity,
+          condition: conditions.get(l.referenceItemId.toLowerCase()) ?? ('GOOD' as const),
+        })),
       },
       idempotencyKey,
       { repairId: row.id, check: async (client) => void (await issuedHere(client)) },
@@ -928,14 +934,18 @@ export class RepairsService {
         returned: string;
         used: string;
         requester_id: string | null;
+        asset_id: string | null;
+        asset_code: string | null;
+        serial_number: string | null;
       }>(
         `SELECT i.id AS item_id, t.id AS transaction_id, t.transaction_no, t.status, t.posted_at, t.warehouse_id, w.code::text AS warehouse_code,
                 l.full_code::text AS location_code, p.id AS product_id, p.sku::text AS sku, p.name, p.name_th, u.code::text AS unit_code,
                 lt.id AS lot_id, lt.lot_no::text AS lot_no, trim_scale(i.quantity)::text AS quantity, trim_scale(i.returned_quantity)::text AS returned,
                 trim_scale(CASE WHEN t.status = 'POSTED' THEN i.quantity - i.returned_quantity ELSE 0 END)::text AS used,
-                t.requester_id
+                t.requester_id, i.asset_id, pa.asset_code::text AS asset_code, pa.serial_number::text AS serial_number
            FROM stock_transactions t
            JOIN stock_transaction_items i ON i.transaction_id = t.id
+           LEFT JOIN assets pa ON pa.id = i.asset_id
            JOIN warehouses w ON w.id = t.warehouse_id
            JOIN products p ON p.id = i.product_id
            JOIN units u ON u.id = p.unit_id
@@ -972,6 +982,9 @@ export class RepairsService {
         returnedQuantity: r.returned,
         usedQuantity: r.used,
         issuedToId: r.requester_id,
+        assetId: r.asset_id,
+        assetCode: r.asset_code,
+        serialNumber: r.serial_number,
       })),
       documents: documents.map((d) => ({ id: d.id, transactionNo: d.transaction_no, type: d.transaction_type, status: d.status, postedAt: iso(d.posted_at) })),
     };

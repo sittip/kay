@@ -127,6 +127,8 @@ export interface RepairLink {
    * The issue is to the technician themselves only; the self-service switch does not apply to it.
    */
   partsIssuer?: boolean;
+  /** The repair number: serialized spare parts are retired as USED_IN_REPAIR with it as the note. */
+  repairNo?: string;
 }
 
 @Injectable()
@@ -372,6 +374,31 @@ export class StockDocumentsService {
 
       for (const line of posted.lines) {
         if (!line.assetId) continue;
+        if (link) {
+          // Option A: a serialized spare part goes into the repaired asset and leaves the books (no holder,
+          // no assignment). Returning it unused, or reversing this issue, puts it back on the shelf.
+          const asset = assets.get(line.assetId)!;
+          await client.query(
+            `UPDATE assets SET status = 'RETIRED', location_id = NULL, retired_at = now(), retirement_code = 'USED_IN_REPAIR', retirement_note = $3,
+                               version = version + 1, updated_by = $2
+              WHERE id = $1`,
+            [line.assetId, actor.id, link.repairNo ?? dto.referenceDocNo ?? null],
+          );
+          await this.support.assetHistory(client, actor.id, [
+            {
+              assetId: line.assetId,
+              eventType: 'RETIRED',
+              fromStatus: 'IN_STOCK',
+              toStatus: 'RETIRED',
+              fromWarehouseId: warehouseId,
+              fromLocationId: line.from!.locationId,
+              condition: asset.condition,
+              transactionId: header.id,
+              details: { transactionNo: header.transactionNo, retirementCode: 'USED_IN_REPAIR', repairId: link.repairId, repairNo: link.repairNo ?? null },
+            },
+          ]);
+          continue;
+        }
         const expectedReturnAt = dto.lines[line.requestIndex].expectedReturnAt ?? null;
         await client.query(
           `UPDATE assets SET status = 'ASSIGNED', location_id = NULL, current_holder_id = $2, current_department_id = $3,
@@ -418,7 +445,8 @@ export class StockDocumentsService {
             selfService: !fullIssuer,
             ...(link ? { repairId: link.repairId } : {}),
             lines: posted.lines.length,
-            assetsAssigned: posted.lines.filter((l) => l.assetId).length,
+            assetsAssigned: link ? 0 : posted.lines.filter((l) => l.assetId).length,
+            ...(link ? { partsUsed: posted.lines.filter((l) => l.assetId).length } : {}),
             totalQuantity: posted.totalQuantity,
           },
           actorId: actor.id,

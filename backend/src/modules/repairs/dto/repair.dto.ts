@@ -389,6 +389,10 @@ export class IssuedPartDto {
   @ApiProperty({ example: '1', description: 'Used in the repair: quantity - returned (0 when the issue was reversed)' }) usedQuantity!: string;
   @ApiProperty({ nullable: true, type: String, format: 'uuid', description: 'Requester of the parts document (the person holding the parts)' })
   issuedToId!: string | null;
+  @ApiProperty({ nullable: true, type: String, format: 'uuid', description: 'Serialized part: the asset (retired as USED_IN_REPAIR while used)' })
+  assetId!: string | null;
+  @ApiProperty({ nullable: true, type: String }) assetCode!: string | null;
+  @ApiProperty({ nullable: true, type: String }) serialNumber!: string | null;
 }
 
 export class PartDocumentDto {
@@ -450,17 +454,27 @@ export class TechnicianDto {
 // ------------------------------------------------------------------------------------------- spare parts
 
 export class IssuePartLineDto {
-  @ApiProperty({ format: 'uuid', description: 'A QUANTITY-tracked product (serialized items are assets, not spare parts)' })
+  @ApiProperty({
+    format: 'uuid',
+    description: 'The part: a QUANTITY product (slot + quantity) or a SERIALIZED one (assetId; the asset is retired as USED_IN_REPAIR)',
+  })
   @IsUUID()
   productId!: string;
 
-  @ApiProperty({ format: 'uuid', description: 'SLOT of warehouseId to take the parts from' })
+  @ApiPropertyOptional({ format: 'uuid', description: 'QUANTITY parts: SLOT of warehouseId to take the parts from (required)' })
+  @IsOptional()
   @IsUUID()
-  fromLocationId!: string;
+  fromLocationId?: string;
 
-  @ApiProperty({ example: '2', description: 'Decimal string > 0' })
+  @ApiPropertyOptional({ example: '2', description: 'QUANTITY parts: decimal string > 0 (required); serialized parts are always 1' })
+  @IsOptional()
   @Quantity()
-  quantity!: string;
+  quantity?: string;
+
+  @ApiPropertyOptional({ format: 'uuid', description: 'SERIALIZED parts: the IN_STOCK asset used (required)' })
+  @IsOptional()
+  @IsUUID()
+  assetId?: string;
 
   @LotIdProperty()
   lotId?: string | null;
@@ -497,9 +511,10 @@ export class ReturnPartLineDto {
   @IsUUID()
   toLocationId!: string;
 
-  @ApiProperty({ example: '1', description: 'At most what is still out on that line' })
+  @ApiPropertyOptional({ example: '1', description: 'At most what is still out on that line (required for QUANTITY parts; serialized: 1)' })
+  @IsOptional()
   @Quantity()
-  quantity!: string;
+  quantity?: string;
 }
 
 export class ReturnPartsDto {

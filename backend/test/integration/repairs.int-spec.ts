@@ -358,7 +358,8 @@ describe('HTTP: repair management', () => {
       const noAccess = await issueParts(id, { warehouseId: hq, lines: [ramLine('1')] }, TECHNICIAN).then(status(403));
       expect(noAccess.body.code).toBe('WAREHOUSE_ACCESS_DENIED');
       const bad = await issueParts(id, { warehouseId: hq, lines: [ramLine('1'), { productId: notebook, fromLocationId: slot, quantity: '1' }] }).then(status(400));
-      expect(bad.body.details).toEqual([expect.objectContaining({ field: 'lines.1.productId' })]);
+      // a serialized product is issued by asset (decision A), not by slot + quantity
+      expect(bad.body.details).toEqual([expect.objectContaining({ field: 'lines.1.assetId' })]);
       const tooMany = await issueParts(id, { warehouseId: hq, lines: [ramLine('99')] }).then(status(409));
       expect(tooMany.body.code).toBe('INSUFFICIENT_STOCK');
       expect(await qtyAt(ram, partsSlot)).toBe('8');
@@ -516,6 +517,64 @@ describe('HTTP: repair management', () => {
         .then(status(403));
       await act(other, 'cancel', OFFICER, { reason: 'ทดสอบเสร็จ' }).then(status(200));
       await act(mine, 'cancel', OFFICER, { reason: 'ทดสอบเสร็จ' }).then(status(200));
+    });
+  });
+
+  describe('serialized spare parts (decision A: retired as used in the repair)', () => {
+    const issueParts = async (id: string, body: Body, email = ADMIN) =>
+      http().post(`/api/v1/repairs/${id}/parts`).set(await as(email)).set('Idempotency-Key', randomUUID()).send(body);
+    const returnParts = async (id: string, body: Body, email = ADMIN) =>
+      http().post(`/api/v1/repairs/${id}/parts/return`).set(await as(email)).set('Idempotency-Key', randomUUID()).send(body);
+    const reverse = async (txId: string) =>
+      http().post(`/api/v1/stock-transactions/${txId}/reverse`).set(await as(ADMIN)).set('Idempotency-Key', randomUUID()).send({ reason: 'บันทึกผิด' });
+    const partRow = (id: string) =>
+      one<{ status: string; condition: string; location_id: string | null; current_holder_id: string | null; retirement_code: string | null; retirement_note: string | null }>(
+        'SELECT status, condition, location_id, current_holder_id, retirement_code, retirement_note FROM assets WHERE id = $1',
+        [id],
+      );
+
+    it('issues a serialized part off the books, returns it unused, and reverses both ways', async () => {
+      const [a, part] = await receive(2);
+      const created = await report(a).then(status(201));
+      const id = created.body.id as string;
+      await act(id, 'receive', OFFICER, { technicianId: technician }).then(status(200));
+      const before = await partRow(part);
+
+      const noAsset = await issueParts(id, { warehouseId: hq, lines: [{ productId: notebook, fromLocationId: slot, quantity: '1' }] }).then(status(400));
+      expect(noAsset.body.details).toEqual(expect.arrayContaining([expect.objectContaining({ field: 'lines.0.assetId' })]));
+      const itself = await issueParts(id, { warehouseId: hq, lines: [{ productId: notebook, assetId: a }] }).then(status(409));
+      expect(itself.body.code).toBe('ASSET_NOT_AVAILABLE'); // the asset under repair is not on the shelf
+
+      const issued = await issueParts(id, { warehouseId: hq, lines: [{ productId: notebook, assetId: part }] }).then(status(201));
+      expect(await partRow(part)).toMatchObject({ status: 'RETIRED', retirement_code: 'USED_IN_REPAIR', retirement_note: created.body.repairNo, location_id: null, current_holder_id: null });
+      expect((await one<{ n: number }>('SELECT count(*)::int AS n FROM asset_assignments WHERE asset_id = $1', [part])).n).toBe(0);
+      const line = issued.body.repair.parts[0];
+      expect(line).toMatchObject({ assetId: part, quantity: '1', usedQuantity: '1', serialNumber: expect.any(String), assetCode: expect.stringMatching(/^AST-/) });
+      const history = await one<{ event_type: string; to_status: string; details: Body }>(
+        `SELECT event_type, to_status, details FROM asset_history WHERE asset_id = $1 AND transaction_id = $2`,
+        [part, issued.body.transactionId],
+      );
+      expect(history).toMatchObject({ event_type: 'RETIRED', to_status: 'RETIRED', details: { retirementCode: 'USED_IN_REPAIR', repairNo: created.body.repairNo } });
+
+      // A part inside another asset is not disposed of, and cannot be retired by hand with that code.
+      const dispose = await http().post(`/api/v1/assets/${part}/dispose`).set(await as(ADMIN)).set('Idempotency-Key', randomUUID()).send({ method: 'SCRAPPED', reason: 'ทิ้ง' }).then(status(409));
+      expect(dispose.body.code).toBe('ASSET_USED_IN_REPAIR');
+      expect((await http().get(`/api/v1/assets/${part}`).set(await as(ADMIN)).then(status(200))).body).toMatchObject({ retirementCode: 'USED_IN_REPAIR', actions: { dispose: false } });
+      await http().post(`/api/v1/assets/${a}/retire`).set(await as(ADMIN)).set('Idempotency-Key', randomUUID()).send({ code: 'USED_IN_REPAIR', reason: 'ใช้เป็นอะไหล่' }).then(status(400));
+
+      // Not needed after all: it comes back to the shelf in the condition it left with.
+      const back = await returnParts(id, { warehouseId: hq, lines: [{ referenceItemId: line.itemId, toLocationId: slot }] }).then(status(201));
+      expect(await partRow(part)).toMatchObject({ status: 'IN_STOCK', condition: before.condition, location_id: slot, retirement_code: null, retirement_note: null });
+      expect(back.body.repair.parts[0]).toMatchObject({ returnedQuantity: '1', usedQuantity: '0' });
+      await returnParts(id, { warehouseId: hq, lines: [{ referenceItemId: line.itemId, toLocationId: slot }] }).then(status(409));
+
+      // The return was a mistake: reversing it puts the part back into the repair.
+      await reverse(back.body.transactionId).then(status(201));
+      expect(await partRow(part)).toMatchObject({ status: 'RETIRED', retirement_code: 'USED_IN_REPAIR', retirement_note: created.body.repairNo, location_id: null });
+      // The issue itself was a mistake: reversing it puts the part back on its slot.
+      await reverse(issued.body.transactionId).then(status(201));
+      expect(await partRow(part)).toMatchObject({ status: 'IN_STOCK', location_id: slot, retirement_code: null });
+      await act(id, 'cancel', OFFICER, { reason: 'ทดสอบเสร็จ' }).then(status(200));
     });
   });
 

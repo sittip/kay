@@ -1211,7 +1211,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** What can be issued: slots with stock and IN_STOCK assets of a product in a warehouse */
+        /** What can be issued: slots with stock and IN_STOCK assets of a product in a warehouse (inventory.read or repair.parts.issue) */
         get: operations["InventoryController_availability"];
         put?: never;
         post?: never;
@@ -1280,7 +1280,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Lots of a product with stock in a warehouse (or one slot), in FIFO issue order */
+        /** Lots of a product with stock in a warehouse (or one slot), in FIFO issue order (inventory.read or repair.parts.issue) */
         get: operations["LotsController_balances"];
         put?: never;
         post?: never;
@@ -2229,7 +2229,7 @@ export interface components {
              * @example DUPLICATE_EMAIL
              * @enum {string}
              */
-            code: "VALIDATION_ERROR" | "MALFORMED_REQUEST" | "UNAUTHENTICATED" | "TOKEN_EXPIRED" | "USER_NOT_PROVISIONED" | "USER_INACTIVE" | "FORBIDDEN" | "WAREHOUSE_ACCESS_DENIED" | "NOT_FOUND" | "ROUTE_NOT_FOUND" | "DUPLICATE_VALUE" | "DUPLICATE_EMAIL" | "DUPLICATE_EMPLOYEE_CODE" | "DUPLICATE_CODE" | "DUPLICATE_SKU" | "DUPLICATE_BARCODE" | "CATEGORY_CYCLE" | "CATEGORY_ITEM_TYPE_MISMATCH" | "DEPARTMENT_CYCLE" | "IN_USE" | "PRODUCT_FIELD_LOCKED" | "PRODUCT_HAS_STOCK" | "WAREHOUSE_HAS_STOCK" | "LOCATION_HAS_STOCK" | "WAREHOUSE_INACTIVE" | "LOCATION_INACTIVE" | "LOCATION_PARENT_INACTIVE" | "LOCATION_STRUCTURE_LOCKED" | "LOCATION_LEVEL_FULL" | "WAREHOUSE_CODE_LOCKED" | "LOCATION_BULK_TOO_LARGE" | "INACTIVE_REFERENCE" | "IMPORT_INVALID" | "INVALID_FILE" | "STORAGE_ERROR" | "REFERENCE_CONSTRAINT" | "INVALID_STATE" | "BUSINESS_RULE_VIOLATION" | "INSUFFICIENT_STOCK" | "IDEMPOTENCY_KEY_REUSED" | "ASSET_NOT_AVAILABLE" | "DUPLICATE_SERIAL" | "SLOT_CAPACITY_EXCEEDED" | "DOCUMENT_DATE_OUT_OF_RANGE" | "INVALID_ASSET_TRANSITION" | "REPAIR_INVALID_STATUS" | "REPAIR_ALREADY_OPEN" | "ASSET_IN_REPAIR" | "ALREADY_REVERSED" | "REVERSAL_NOT_ALLOWED" | "RETURN_EXCEEDS_ISSUED" | "ASSET_NOT_RETURNABLE" | "BALANCE_CHANGED" | "COUNT_SCOPE_BUSY" | "COUNT_INVALID_STATUS" | "COUNT_INCOMPLETE" | "COUNT_ITEM_NOT_IN_SCOPE" | "REPORT_TOO_LARGE" | "REPORT_JOB_NOT_READY" | "SELF_SERVICE_ONLY" | "SELF_SERVICE_DISABLED" | "CANNOT_MODIFY_SELF" | "LAST_SUPER_ADMIN" | "SUPER_ADMIN_PERMISSIONS_LOCKED" | "SYSTEM_ROLE_NAME_LOCKED" | "SYSTEM_ROLE_LOCKED" | "REPAIR_NOT_ENABLED" | "REPAIR_ENABLED_NOT_ALLOWED" | "LOT_NOT_FOUND" | "LOT_PRODUCT_MISMATCH" | "LOT_ASSET_MISMATCH" | "INSUFFICIENT_LOT_STOCK" | "LOT_REQUIRED" | "LOT_NO_TAKEN" | "LOT_IMMUTABLE" | "LOT_BALANCE_MISMATCH" | "SETTING_READ_ONLY" | "ROLE_CODE_TAKEN" | "ROLE_IN_USE" | "EMAIL_LINKED" | "ALREADY_LINKED" | "EMAIL_REQUIRED" | "PRECONDITION_FAILED" | "PAYLOAD_TOO_LARGE" | "TOO_MANY_REQUESTS" | "INVITE_FAILED" | "SUPABASE_NOT_CONFIGURED" | "SERVICE_BUSY" | "INTERNAL_ERROR";
+            code: "VALIDATION_ERROR" | "MALFORMED_REQUEST" | "UNAUTHENTICATED" | "TOKEN_EXPIRED" | "USER_NOT_PROVISIONED" | "USER_INACTIVE" | "FORBIDDEN" | "WAREHOUSE_ACCESS_DENIED" | "NOT_FOUND" | "ROUTE_NOT_FOUND" | "DUPLICATE_VALUE" | "DUPLICATE_EMAIL" | "DUPLICATE_EMPLOYEE_CODE" | "DUPLICATE_CODE" | "DUPLICATE_SKU" | "DUPLICATE_BARCODE" | "CATEGORY_CYCLE" | "CATEGORY_ITEM_TYPE_MISMATCH" | "DEPARTMENT_CYCLE" | "IN_USE" | "PRODUCT_FIELD_LOCKED" | "PRODUCT_HAS_STOCK" | "WAREHOUSE_HAS_STOCK" | "LOCATION_HAS_STOCK" | "WAREHOUSE_INACTIVE" | "LOCATION_INACTIVE" | "LOCATION_PARENT_INACTIVE" | "LOCATION_STRUCTURE_LOCKED" | "LOCATION_LEVEL_FULL" | "WAREHOUSE_CODE_LOCKED" | "LOCATION_BULK_TOO_LARGE" | "INACTIVE_REFERENCE" | "IMPORT_INVALID" | "INVALID_FILE" | "STORAGE_ERROR" | "REFERENCE_CONSTRAINT" | "INVALID_STATE" | "BUSINESS_RULE_VIOLATION" | "INSUFFICIENT_STOCK" | "IDEMPOTENCY_KEY_REUSED" | "ASSET_NOT_AVAILABLE" | "ASSET_USED_IN_REPAIR" | "DUPLICATE_SERIAL" | "SLOT_CAPACITY_EXCEEDED" | "DOCUMENT_DATE_OUT_OF_RANGE" | "INVALID_ASSET_TRANSITION" | "REPAIR_INVALID_STATUS" | "REPAIR_ALREADY_OPEN" | "ASSET_IN_REPAIR" | "ALREADY_REVERSED" | "REVERSAL_NOT_ALLOWED" | "RETURN_EXCEEDS_ISSUED" | "ASSET_NOT_RETURNABLE" | "BALANCE_CHANGED" | "COUNT_SCOPE_BUSY" | "COUNT_INVALID_STATUS" | "COUNT_INCOMPLETE" | "COUNT_ITEM_NOT_IN_SCOPE" | "REPORT_TOO_LARGE" | "REPORT_JOB_NOT_READY" | "SELF_SERVICE_ONLY" | "SELF_SERVICE_DISABLED" | "CANNOT_MODIFY_SELF" | "LAST_SUPER_ADMIN" | "SUPER_ADMIN_PERMISSIONS_LOCKED" | "SYSTEM_ROLE_NAME_LOCKED" | "SYSTEM_ROLE_LOCKED" | "REPAIR_NOT_ENABLED" | "REPAIR_ENABLED_NOT_ALLOWED" | "LOT_NOT_FOUND" | "LOT_PRODUCT_MISMATCH" | "LOT_ASSET_MISMATCH" | "INSUFFICIENT_LOT_STOCK" | "LOT_REQUIRED" | "LOT_NO_TAKEN" | "LOT_IMMUTABLE" | "LOT_BALANCE_MISMATCH" | "SETTING_READ_ONLY" | "ROLE_CODE_TAKEN" | "ROLE_IN_USE" | "EMAIL_LINKED" | "ALREADY_LINKED" | "EMAIL_REQUIRED" | "PRECONDITION_FAILED" | "PAYLOAD_TOO_LARGE" | "TOO_MANY_REQUESTS" | "INVITE_FAILED" | "SUPABASE_NOT_CONFIGURED" | "SERVICE_BUSY" | "INTERNAL_ERROR";
             /** @example อีเมลนี้ถูกใช้แล้ว */
             message: string;
             /**
@@ -4510,8 +4510,11 @@ export interface components {
         WarrantyState: "NONE" | "ACTIVE" | "EXPIRING" | "EXPIRED";
         /** @enum {string} */
         DisposalMethod: "SOLD" | "SCRAPPED" | "DONATED" | "WRITTEN_OFF";
-        /** @enum {string} */
-        RetirementCode: "LOST" | "UNREPAIRABLE" | "OBSOLETE" | "OTHER";
+        /**
+         * @description USED_IN_REPAIR: issued as a spare part of a repair
+         * @enum {string}
+         */
+        AssetRetirementCode: "LOST" | "UNREPAIRABLE" | "OBSOLETE" | "OTHER" | "USED_IN_REPAIR";
         AssetDto: {
             /** Format: uuid */
             id: string;
@@ -4568,7 +4571,8 @@ export interface components {
             disposalReason: string | null;
             /** Format: date-time */
             retiredAt: string | null;
-            retirementCode: components["schemas"]["RetirementCode"] | null;
+            /** @description USED_IN_REPAIR: issued as a spare part of a repair */
+            retirementCode: components["schemas"]["AssetRetirementCode"] | null;
             retirementNote: string | null;
             notes: string | null;
             /** @description Opaque version for If-Match (also sent as ETag) */
@@ -4717,7 +4721,8 @@ export interface components {
             disposalReason: string | null;
             /** Format: date-time */
             retiredAt: string | null;
-            retirementCode: components["schemas"]["RetirementCode"] | null;
+            /** @description USED_IN_REPAIR: issued as a spare part of a repair */
+            retirementCode: components["schemas"]["AssetRetirementCode"] | null;
             retirementNote: string | null;
             notes: string | null;
             /** @description Opaque version for If-Match (also sent as ETag) */
@@ -4781,6 +4786,11 @@ export interface components {
             occurredAt: string;
             performedByName: string;
         };
+        /**
+         * @description LOST, UNREPAIRABLE, OBSOLETE or OTHER
+         * @enum {string}
+         */
+        RetirementCode: "LOST" | "UNREPAIRABLE" | "OBSOLETE" | "OTHER";
         RetireAssetDto: {
             /** @description LOST, UNREPAIRABLE, OBSOLETE or OTHER */
             code: components["schemas"]["RetirementCode"];
@@ -4990,6 +5000,13 @@ export interface components {
              * @description Requester of the parts document (the person holding the parts)
              */
             issuedToId: string | null;
+            /**
+             * Format: uuid
+             * @description Serialized part: the asset (retired as USED_IN_REPAIR while used)
+             */
+            assetId: string | null;
+            assetCode: string | null;
+            serialNumber: string | null;
         };
         PartDocumentDto: {
             /** Format: uuid */
@@ -5120,19 +5137,24 @@ export interface components {
         IssuePartLineDto: {
             /**
              * Format: uuid
-             * @description A QUANTITY-tracked product (serialized items are assets, not spare parts)
+             * @description The part: a QUANTITY product (slot + quantity) or a SERIALIZED one (assetId; the asset is retired as USED_IN_REPAIR)
              */
             productId: string;
             /**
              * Format: uuid
-             * @description SLOT of warehouseId to take the parts from
+             * @description QUANTITY parts: SLOT of warehouseId to take the parts from (required)
              */
-            fromLocationId: string;
+            fromLocationId?: string;
             /**
-             * @description Decimal string > 0
+             * @description QUANTITY parts: decimal string > 0 (required); serialized parts are always 1
              * @example 2
              */
-            quantity: string;
+            quantity?: string;
+            /**
+             * Format: uuid
+             * @description SERIALIZED parts: the IN_STOCK asset used (required)
+             */
+            assetId?: string;
             /**
              * Format: uuid
              * @description QUANTITY lines: the lot to take; default FIFO (oldest lots first, split when needed)
@@ -5168,10 +5190,10 @@ export interface components {
              */
             toLocationId: string;
             /**
-             * @description At most what is still out on that line
+             * @description At most what is still out on that line (required for QUANTITY parts; serialized: 1)
              * @example 1
              */
-            quantity: string;
+            quantity?: string;
         };
         ReturnPartsDto: {
             /** Format: uuid */

@@ -13,12 +13,14 @@ import {
   ASSET_EVENT_TYPES,
   ASSET_STATUSES,
   DISPOSAL_METHODS,
+  ASSET_RETIREMENT_CODES,
   RETIREMENT_CODES,
   WARRANTY_STATES,
   type AssetCondition,
   type AssetEventType,
   type AssetStatus,
   type DisposalMethod,
+  type AssetRetirementCode,
   type RetirementCode,
   type WarrantyState,
 } from '../asset-rules';
@@ -220,7 +222,8 @@ export class AssetDto {
   @ApiProperty({ nullable: true, enum: DISPOSAL_METHODS, enumName: 'DisposalMethod' }) disposalMethod!: DisposalMethod | null;
   @ApiProperty({ nullable: true, type: String }) disposalReason!: string | null;
   @ApiProperty({ nullable: true, type: String, format: 'date-time' }) retiredAt!: string | null;
-  @ApiProperty({ nullable: true, enum: RETIREMENT_CODES, enumName: 'RetirementCode' }) retirementCode!: RetirementCode | null;
+  @ApiProperty({ nullable: true, enum: ASSET_RETIREMENT_CODES, enumName: 'AssetRetirementCode', description: 'USED_IN_REPAIR: issued as a spare part of a repair' })
+  retirementCode!: AssetRetirementCode | null;
   @ApiProperty({ nullable: true, type: String }) retirementNote!: string | null;
   @ApiProperty({ nullable: true, type: String }) notes!: string | null;
   @ApiProperty({ description: 'Opaque version for If-Match (also sent as ETag)' }) version!: string;

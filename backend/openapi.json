@@ -6653,7 +6653,7 @@
             "bearer": []
           }
         ],
-        "summary": "What can be issued: slots with stock and IN_STOCK assets of a product in a warehouse",
+        "summary": "What can be issued: slots with stock and IN_STOCK assets of a product in a warehouse (inventory.read or repair.parts.issue)",
         "tags": [
           "Inventory"
         ]
@@ -7160,7 +7160,7 @@
             "bearer": []
           }
         ],
-        "summary": "Lots of a product with stock in a warehouse (or one slot), in FIFO issue order",
+        "summary": "Lots of a product with stock in a warehouse (or one slot), in FIFO issue order (inventory.read or repair.parts.issue)",
         "tags": [
           "Lots"
         ]
@@ -11792,6 +11792,7 @@
               "INSUFFICIENT_STOCK",
               "IDEMPOTENCY_KEY_REUSED",
               "ASSET_NOT_AVAILABLE",
+              "ASSET_USED_IN_REPAIR",
               "DUPLICATE_SERIAL",
               "SLOT_CAPACITY_EXCEEDED",
               "DOCUMENT_DATE_OUT_OF_RANGE",
@@ -18715,14 +18716,16 @@
           "WRITTEN_OFF"
         ]
       },
-      "RetirementCode": {
+      "AssetRetirementCode": {
         "type": "string",
         "enum": [
           "LOST",
           "UNREPAIRABLE",
           "OBSOLETE",
-          "OTHER"
-        ]
+          "OTHER",
+          "USED_IN_REPAIR"
+        ],
+        "description": "USED_IN_REPAIR: issued as a spare part of a repair"
       },
       "AssetDto": {
         "type": "object",
@@ -18899,9 +18902,10 @@
           },
           "retirementCode": {
             "nullable": true,
+            "description": "USED_IN_REPAIR: issued as a spare part of a repair",
             "allOf": [
               {
-                "$ref": "#/components/schemas/RetirementCode"
+                "$ref": "#/components/schemas/AssetRetirementCode"
               }
             ]
           },
@@ -19447,9 +19451,10 @@
           },
           "retirementCode": {
             "nullable": true,
+            "description": "USED_IN_REPAIR: issued as a spare part of a repair",
             "allOf": [
               {
-                "$ref": "#/components/schemas/RetirementCode"
+                "$ref": "#/components/schemas/AssetRetirementCode"
               }
             ]
           },
@@ -19742,6 +19747,16 @@
           "occurredAt",
           "performedByName"
         ]
+      },
+      "RetirementCode": {
+        "type": "string",
+        "enum": [
+          "LOST",
+          "UNREPAIRABLE",
+          "OBSOLETE",
+          "OTHER"
+        ],
+        "description": "LOST, UNREPAIRABLE, OBSOLETE or OTHER"
       },
       "RetireAssetDto": {
         "type": "object",
@@ -20408,6 +20423,20 @@
             "nullable": true,
             "format": "uuid",
             "description": "Requester of the parts document (the person holding the parts)"
+          },
+          "assetId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid",
+            "description": "Serialized part: the asset (retired as USED_IN_REPAIR while used)"
+          },
+          "assetCode": {
+            "type": "string",
+            "nullable": true
+          },
+          "serialNumber": {
+            "type": "string",
+            "nullable": true
           }
         },
         "required": [
@@ -20429,7 +20458,10 @@
           "quantity",
           "returnedQuantity",
           "usedQuantity",
-          "issuedToId"
+          "issuedToId",
+          "assetId",
+          "assetCode",
+          "serialNumber"
         ]
       },
       "PartDocumentDto": {
@@ -20875,17 +20907,22 @@
           "productId": {
             "type": "string",
             "format": "uuid",
-            "description": "A QUANTITY-tracked product (serialized items are assets, not spare parts)"
+            "description": "The part: a QUANTITY product (slot + quantity) or a SERIALIZED one (assetId; the asset is retired as USED_IN_REPAIR)"
           },
           "fromLocationId": {
             "type": "string",
             "format": "uuid",
-            "description": "SLOT of warehouseId to take the parts from"
+            "description": "QUANTITY parts: SLOT of warehouseId to take the parts from (required)"
           },
           "quantity": {
             "type": "string",
             "example": "2",
-            "description": "Decimal string > 0"
+            "description": "QUANTITY parts: decimal string > 0 (required); serialized parts are always 1"
+          },
+          "assetId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "SERIALIZED parts: the IN_STOCK asset used (required)"
           },
           "lotId": {
             "type": "string",
@@ -20900,9 +20937,7 @@
           }
         },
         "required": [
-          "productId",
-          "fromLocationId",
-          "quantity"
+          "productId"
         ]
       },
       "IssuePartsDto": {
@@ -20967,13 +21002,12 @@
           "quantity": {
             "type": "string",
             "example": "1",
-            "description": "At most what is still out on that line"
+            "description": "At most what is still out on that line (required for QUANTITY parts; serialized: 1)"
           }
         },
         "required": [
           "referenceItemId",
-          "toLocationId",
-          "quantity"
+          "toLocationId"
         ]
       },
       "ReturnPartsDto": {

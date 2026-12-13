@@ -1,6 +1,7 @@
 // File: frontend/src/pages/repairs/RepairParts.tsx
 // Spare parts of a repair request (business rule 12): parts are taken from stock with a real STOCK_OUT
-// (slot + lot, FIFO when no lot is chosen) and unused ones come back with a RETURN. The card lists every
+// (slot + lot, FIFO when no lot is chosen) and unused ones come back with a RETURN. A serialized part is one
+// chosen IN_STOCK asset: it leaves the books as RETIRED / USED_IN_REPAIR and comes back whole if unused. The card lists every
 // issued line with what was returned and what was used; no price or cost anywhere.
 import { PackageMinus, PackagePlus, Plus, Trash2 } from 'lucide-react';
 import { useMemo, useState } from 'react';
@@ -71,6 +72,11 @@ export function PartsCard({ repair }: { repair: RepairDetail }) {
                     <TableCell>
                       <span className="font-mono text-xs">{p.sku}</span>
                       <span className="block">{pick(p.productName, p.productNameTh)}</span>
+                      {p.assetId && (
+                        <Link to={`/assets/${p.assetId}`} className="block font-mono text-xs text-navy-700 hover:underline" data-testid="repair-part-asset">
+                          {p.assetCode} · {p.serialNumber}
+                        </Link>
+                      )}
                       <span className="block text-xs text-muted-foreground">
                         {p.warehouseCode}
                         {p.locationCode ? ` · ${p.locationCode}` : ''}
@@ -130,8 +136,10 @@ interface IssueLine {
   fromLocationId: string;
   lotId: string;
   quantity: string;
+  /** SERIALIZED products: the IN_STOCK asset used as the part (it leaves the books as USED_IN_REPAIR). */
+  assetId: string;
 }
-const emptyLine = (): IssueLine => ({ uid: newIdempotencyKey(), product: null, fromLocationId: '', lotId: '', quantity: '' });
+const emptyLine = (): IssueLine => ({ uid: newIdempotencyKey(), product: null, fromLocationId: '', lotId: '', quantity: '', assetId: '' });
 
 function IssueLineRow({
   index,
@@ -154,6 +162,7 @@ function IssueLineRow({
   const availability = useAvailability(line.product?.id, warehouseId || undefined);
   const data = availability.data;
   const err = (field: string) => errors[`lines.${index}.${field}`];
+  const serialized = line.product?.trackingType === 'SERIALIZED';
   return (
     <div className="grid gap-2 rounded-md border p-3 sm:grid-cols-[2fr_1.5fr_0.8fr_auto]" data-testid={`part-line-${index}`}>
       <div className="space-y-1">
@@ -161,36 +170,50 @@ function IssueLineRow({
         <ProductPicker
           label={t('stock.productOfLine', { n: index + 1 })}
           value={line.product}
-          quantityOnly
           invalid={!!err('productId')}
-          onChange={(product) => onChange({ product, fromLocationId: '', lotId: '' })}
+          onChange={(product) => onChange({ product, fromLocationId: '', lotId: '', assetId: '' })}
         />
         {err('productId') && <p className="text-xs text-destructive">{err('productId')}</p>}
       </div>
-      <FormField id={`part-from-${line.uid}`} label={t('stockOut.fromSlot')} error={err('fromLocationId')}>
-        <Select
-          id={`part-from-${line.uid}`}
-          value={line.fromLocationId}
-          onChange={(e) => onChange({ fromLocationId: e.target.value, lotId: '' })}
-          disabled={!data}
-        >
-          <option value="">{data && data.slots.length === 0 ? t('stockOut.noStock') : t('stock.selectSlot')}</option>
-          {data?.slots.map((s) => (
-            <option key={s.locationId} value={s.locationId}>
-              {s.locationCode} — {t('stockOut.available', { qty: formatQty(s.quantity, locale) })}
-            </option>
-          ))}
-        </Select>
-      </FormField>
-      <FormField id={`part-qty-${line.uid}`} label={t('stock.quantity')} error={err('quantity')}>
-        <Input id={`part-qty-${line.uid}`} inputMode="decimal" value={line.quantity} onChange={(e) => onChange({ quantity: e.target.value })} />
-      </FormField>
+      {serialized ? (
+        <FormField id={`part-asset-${line.uid}`} label={t('repair.partAsset')} error={err('assetId')} className="sm:col-span-2" hint={t('repair.partAssetHint')}>
+          <Select id={`part-asset-${line.uid}`} value={line.assetId} onChange={(e) => onChange({ assetId: e.target.value })} disabled={!data}>
+            <option value="">{data && data.assets.length === 0 ? t('stockOut.noStock') : t('repair.selectPartAsset')}</option>
+            {data?.assets.map((a) => (
+              <option key={a.id} value={a.id}>
+                {a.assetCode} · {a.serialNumber} · {a.locationCode}
+              </option>
+            ))}
+          </Select>
+        </FormField>
+      ) : (
+        <>
+          <FormField id={`part-from-${line.uid}`} label={t('stockOut.fromSlot')} error={err('fromLocationId')}>
+            <Select
+              id={`part-from-${line.uid}`}
+              value={line.fromLocationId}
+              onChange={(e) => onChange({ fromLocationId: e.target.value, lotId: '' })}
+              disabled={!data}
+            >
+              <option value="">{data && data.slots.length === 0 ? t('stockOut.noStock') : t('stock.selectSlot')}</option>
+              {data?.slots.map((s) => (
+                <option key={s.locationId} value={s.locationId}>
+                  {s.locationCode} — {t('stockOut.available', { qty: formatQty(s.quantity, locale) })}
+                </option>
+              ))}
+            </Select>
+          </FormField>
+          <FormField id={`part-qty-${line.uid}`} label={t('stock.quantity')} error={err('quantity')}>
+            <Input id={`part-qty-${line.uid}`} inputMode="decimal" value={line.quantity} onChange={(e) => onChange({ quantity: e.target.value })} />
+          </FormField>
+        </>
+      )}
       <div className="flex items-end">
         <Button type="button" variant="ghost" size="icon" aria-label={t('stock.removeLine', { n: index + 1 })} disabled={!canRemove} onClick={onRemove}>
           <Trash2 />
         </Button>
       </div>
-      {line.product && line.fromLocationId && (
+      {line.product && !serialized && line.fromLocationId && (
         <LotSelect
           id={`part-lot-${line.uid}`}
           className="sm:col-span-2 sm:col-start-2"
@@ -227,7 +250,11 @@ function IssuePartsDialog({ repair, open, onOpenChange }: { repair: RepairDetail
     if (!warehouseId) next.warehouseId = t('repair.partsWarehouseRequired');
     lines.forEach((l, i) => {
       if (!l.product) next[`lines.${i}.productId`] = t('repair.partsProductRequired');
-      else if (!l.fromLocationId) next[`lines.${i}.fromLocationId`] = t('repair.partsSlotRequired');
+      else if (l.product.trackingType === 'SERIALIZED') {
+        if (!l.assetId) next[`lines.${i}.assetId`] = t('repair.partAssetRequired');
+        else if (lines.findIndex((o) => o.assetId === l.assetId) !== i) next[`lines.${i}.assetId`] = t('repair.partAssetTwice');
+        return;
+      } else if (!l.fromLocationId) next[`lines.${i}.fromLocationId`] = t('repair.partsSlotRequired');
       if (!isPositiveQty(l.quantity)) next[`lines.${i}.quantity`] = t('repair.partsQtyInvalid');
     });
     setErrors(next);
@@ -238,7 +265,11 @@ function IssuePartsDialog({ repair, open, onOpenChange }: { repair: RepairDetail
         body: {
           warehouseId,
           remarks: remarks.trim() || null,
-          lines: lines.map((l) => ({ productId: l.product!.id, fromLocationId: l.fromLocationId, quantity: l.quantity.trim(), lotId: l.lotId || undefined })),
+          lines: lines.map((l) =>
+            l.product!.trackingType === 'SERIALIZED'
+              ? { productId: l.product!.id, assetId: l.assetId }
+              : { productId: l.product!.id, fromLocationId: l.fromLocationId, quantity: l.quantity.trim(), lotId: l.lotId || undefined },
+          ),
         },
       },
       {
@@ -324,6 +355,7 @@ function ReturnPartsDialog({ repair, open, onOpenChange }: { repair: RepairDetai
   const [warehouseId, setWarehouseId] = useState(warehouses[0]?.[0] ?? '');
   const slots = useWarehouseSlots(warehouseId || undefined);
   const [qty, setQty] = useState<Record<string, string>>({});
+  const [assetBack, setAssetBack] = useState<Record<string, boolean>>({});
   const [slot, setSlot] = useState<Record<string, string>>({});
   const [remarks, setRemarks] = useState('');
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -334,8 +366,15 @@ function ReturnPartsDialog({ repair, open, onOpenChange }: { repair: RepairDetai
   const submit = () => {
     setError(null);
     const next: Record<string, string> = {};
-    const lines: { referenceItemId: string; toLocationId: string; quantity: string }[] = [];
+    const lines: { referenceItemId: string; toLocationId: string; quantity?: string }[] = [];
     for (const p of shown) {
+      if (p.assetId) {
+        // A serialized part comes back whole: the asset returns to the shelf in the condition it left with.
+        if (!assetBack[p.itemId]) continue;
+        if (!slotOf(p)) next[`${p.itemId}.slot`] = t('repair.partsSlotRequired');
+        lines.push({ referenceItemId: p.itemId, toLocationId: slotOf(p) });
+        continue;
+      }
       const q = (qty[p.itemId] ?? '').trim();
       if (!q) continue;
       const bad = returnQtyError(q, p.usedQuantity);
@@ -390,6 +429,11 @@ function ReturnPartsDialog({ repair, open, onOpenChange }: { repair: RepairDetai
               <div className="text-sm">
                 <span className="font-mono text-xs">{p.sku}</span>
                 <span className="block">{pick(p.productName, p.productNameTh)}</span>
+                {p.assetId && (
+                  <span className="block font-mono text-xs">
+                    {p.assetCode} · {p.serialNumber}
+                  </span>
+                )}
                 <span className="block text-xs text-muted-foreground">
                   {p.transactionNo}
                   {p.lotNo ? ` · ${t('lot.lot')} ${p.lotNo}` : ''} · {t('repair.stillOut', { qty: formatQty(p.usedQuantity, locale), unit: p.unitCode })}
@@ -410,15 +454,28 @@ function ReturnPartsDialog({ repair, open, onOpenChange }: { repair: RepairDetai
                   ))}
                 </Select>
               </FormField>
-              <FormField id={`return-qty-${p.itemId}`} label={t('repair.returnQty')} error={errors[`${p.itemId}.quantity`]}>
-                <Input
-                  id={`return-qty-${p.itemId}`}
-                  inputMode="decimal"
-                  placeholder="0"
-                  value={qty[p.itemId] ?? ''}
-                  onChange={(e) => setQty((all) => ({ ...all, [p.itemId]: e.target.value }))}
-                />
-              </FormField>
+              {p.assetId ? (
+                <label className="flex items-end gap-2 pb-2 text-sm" htmlFor={`return-asset-${p.itemId}`}>
+                  <input
+                    id={`return-asset-${p.itemId}`}
+                    type="checkbox"
+                    className="size-4"
+                    checked={!!assetBack[p.itemId]}
+                    onChange={(e) => setAssetBack((all) => ({ ...all, [p.itemId]: e.target.checked }))}
+                  />
+                  {t('repair.returnAsset')}
+                </label>
+              ) : (
+                <FormField id={`return-qty-${p.itemId}`} label={t('repair.returnQty')} error={errors[`${p.itemId}.quantity`]}>
+                  <Input
+                    id={`return-qty-${p.itemId}`}
+                    inputMode="decimal"
+                    placeholder="0"
+                    value={qty[p.itemId] ?? ''}
+                    onChange={(e) => setQty((all) => ({ ...all, [p.itemId]: e.target.value }))}
+                  />
+                </FormField>
+              )}
             </div>
           ))}
         </div>
