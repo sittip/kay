@@ -69,6 +69,7 @@
 - **Breaking (DB)**: คอลัมน์ `roles.permissions` ถูกลบ (ย้ายข้อมูลอัตโนมัติใน `0022`; Down migration คืนค่าได้)
 
 ### Fixed
+- Deploy บน Vercel: `installCommand` เป็น `npm ci --include=dev` (เดิมเมื่อตั้ง `NODE_ENV=production` จะไม่ติดตั้ง devDependencies ทำให้ `nest build` ล้ม)
 - หน้า Audit Log: เปลี่ยนตัวกรอง 2 ช่องติดกัน (เช่น ตั้งแต่/ถึงวันที่) ไม่ทับค่ากันอีก (E2E custom role ล้มเป็นครั้งคราว)
 - หน้าตั้งค่าระบบ: ข้อความ error ค้างอยู่หลังผู้ใช้แก้ค่าแล้ว (พบจาก E2E)
 - Deploy บน Vercel + Supabase ได้ (`docs/13-deploy-vercel.md`): `backend/vercel.json` + `api/index.js` (NestJS เป็น Serverless Function ผ่าน `src/serverless.ts`), `scripts/vercel-build.mjs` รัน migration + bootstrap เฉพาะ production deploy, `frontend/vercel.json` (SPA + security headers)
