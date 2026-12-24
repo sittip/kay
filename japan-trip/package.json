@@ -3,8 +3,16 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "engines": { "node": ">=22.12" },
-  "workspaces": ["packages/shared-types", "packages/financial-engine", "packages/validation", "apps/api", "apps/web"],
+  "engines": {
+    "node": ">=22.12"
+  },
+  "workspaces": [
+    "packages/shared-types",
+    "packages/financial-engine",
+    "packages/validation",
+    "apps/api",
+    "apps/web"
+  ],
   "scripts": {
     "build:packages": "npm run build -w @jtrip/shared-types && npm run build -w @jtrip/financial-engine && npm run build -w @jtrip/validation",
     "build": "npm run build:packages && npm run build -w @jtrip/api && npm run build -w @jtrip/web",
@@ -26,7 +34,8 @@
     "pg": "^8.23.1"
   },
   "devDependencies": {
-    "@playwright/test": "1.65.2",
+    "@axe-core/playwright": "^4.14.1",
+    "@playwright/test": "^1.63.0",
     "@swc/core": "^1.13.0",
     "@types/node": "^22.20.7",
     "@types/pg": "^8.23.1",

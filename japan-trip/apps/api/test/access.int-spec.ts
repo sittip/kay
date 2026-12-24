@@ -170,7 +170,13 @@ describe('personal expenses are private', () => {
     await h.call(owner, 'get', `/wallets/${w.id}/transactions`, undefined, 404);
     expect((await h.call(owner, 'get', `/trips/${x.id}/shopping`)).items).toEqual([]);
     expect((await h.call(owner, 'get', `/trips/${x.id}/budgets`)).budgets).toEqual([]);
-    expect(JSON.stringify(await h.call(owner, 'get', `/trips/${x.id}/audit-logs?pageSize=100`))).not.toMatch(/Mine|Kimono|777/);
+    // Without ids and addresses: they are random and may contain 777.
+    const audit = await h.call(owner, 'get', `/trips/${x.id}/audit-logs?pageSize=100`);
+    expect(audit.items.length).toBeGreaterThan(0);
+    for (const e of audit.items) {
+      expect(['cash_wallets', 'cash_transactions', 'shopping_items', 'budgets']).not.toContain(e.entityType);
+      expect(e.summary.replace(/\S+@\S+/g, '')).not.toMatch(/Mine|Kimono|777/);
+    }
   });
 });
 

@@ -1,0 +1,59 @@
+@import 'tailwindcss';
+@import '@fontsource/ibm-plex-sans-thai/latin-400.css';
+@import '@fontsource/ibm-plex-sans-thai/latin-500.css';
+@import '@fontsource/ibm-plex-sans-thai/latin-600.css';
+@import '@fontsource/ibm-plex-sans-thai/thai-400.css';
+@import '@fontsource/ibm-plex-sans-thai/thai-500.css';
+@import '@fontsource/ibm-plex-sans-thai/thai-600.css';
+@import '@fontsource/zen-kaku-gothic-new/latin-700.css';
+@import '@fontsource/zen-kaku-gothic-new/latin-900.css';
+
+@theme {
+  --font-sans: 'IBM Plex Sans Thai', 'Hiragino Sans', 'Yu Gothic', 'Noto Sans JP', sans-serif;
+  --font-display: 'Zen Kaku Gothic New', 'IBM Plex Sans Thai', 'Hiragino Sans', 'Yu Gothic', sans-serif;
+  --color-navy-950: #0d1a33;
+  --color-navy-900: #16294d;
+  --color-navy-700: #2c4677;
+  --color-navy-500: #56709f;
+  --color-navy-200: #c3cede;
+  --color-navy-100: #e1e7f0;
+  --color-navy-50: #eef2f7;
+  --color-paper: #f3f5f8;
+  --color-ink: #1d2430;
+  --color-muted: #566072;
+  --color-line: #dbe1ea;
+  --color-hinomaru: #c8102e;
+  --color-hinomaru-dark: #a10d25;
+  --color-good: #17734a;
+  --color-good-soft: #e4f3ea;
+  --color-warn: #9a5300;
+  --color-warn-soft: #fdf0dc;
+  --color-bad: #b3151f;
+  --color-bad-soft: #fbe9ea;
+  --color-series-1: #257de0;
+  --color-series-2: #f47230;
+  --color-plan: #aebbd0;
+}
+
+@layer base {
+  * { border-color: var(--color-line); }
+  html { -webkit-text-size-adjust: 100%; }
+  body { @apply bg-paper font-sans text-[15px] leading-normal text-ink antialiased; font-variant-numeric: tabular-nums; }
+  h1, h2, h3 { @apply font-display font-bold text-navy-900; }
+  :focus-visible { outline: 2px solid var(--color-series-1); outline-offset: 2px; }
+  button:not(:disabled), [role='button'], select, label:has(input[type='checkbox']), label:has(input[type='radio']) { cursor: pointer; }
+}
+
+/* The trip ticket: a rail ticket with a torn-off stub. The notches are cut out of the paper itself. */
+@utility ticket {
+  --stub: 7rem;
+  --r: 0.6rem;
+  border-radius: 0.75rem;
+  mask:
+    radial-gradient(circle var(--r) at var(--stub) 0, #0000 98%, #000) top / 100% 51% no-repeat,
+    radial-gradient(circle var(--r) at var(--stub) 100%, #0000 98%, #000) bottom / 100% 51% no-repeat;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, ::before, ::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+}
