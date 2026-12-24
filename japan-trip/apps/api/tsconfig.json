@@ -1,0 +1,5 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": { "experimentalDecorators": true, "emitDecoratorMetadata": true, "strictPropertyInitialization": false, "declaration": false, "types": ["node", "multer"], "noEmit": true },
+  "include": ["src", "test"]
+}

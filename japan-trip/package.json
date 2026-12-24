@@ -1,0 +1,38 @@
+{
+  "name": "japan-trip-expense-calculator",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=22.12" },
+  "workspaces": ["packages/shared-types", "packages/financial-engine", "packages/validation", "apps/api", "apps/web"],
+  "scripts": {
+    "build:packages": "npm run build -w @jtrip/shared-types && npm run build -w @jtrip/financial-engine && npm run build -w @jtrip/validation",
+    "build": "npm run build:packages && npm run build -w @jtrip/api && npm run build -w @jtrip/web",
+    "dev:api": "npm run dev -w @jtrip/api",
+    "dev:web": "npm run dev -w @jtrip/web",
+    "db:migrate": "node database/migrate.mjs up",
+    "db:rollback": "node database/migrate.mjs down",
+    "db:schema": "node database/dump-schema.mjs",
+    "typecheck": "npm run build:packages && npm run typecheck -w @jtrip/api && npm run typecheck -w @jtrip/web",
+    "test": "npm run build:packages && npm run test:unit",
+    "test:unit": "vitest run --project unit",
+    "test:int": "npm run build:packages && vitest run --project integration",
+    "test:e2e": "playwright test -c tests/e2e/playwright.config.ts --trace off",
+    "openapi": "npm run build:packages && npm run build -w @jtrip/api && node apps/api/dist/export-openapi.js",
+    "vercel-build": "npm run build && node database/vercel-migrate.mjs"
+  },
+  "dependencies": {
+    "node-pg-migrate": "^9.0.1",
+    "pg": "^8.23.1"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.65.2",
+    "@swc/core": "^1.13.0",
+    "@types/node": "^22.20.7",
+    "@types/pg": "^8.23.1",
+    "typescript": "5.9.2",
+    "unplugin-swc": "^1.5.5",
+    "vite": "^7.3.8",
+    "vitest": "^5.1.2"
+  }
+}

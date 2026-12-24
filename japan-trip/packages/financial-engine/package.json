@@ -1,0 +1,13 @@
+{
+  "name": "@jtrip/financial-engine",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": { ".": { "types": "./dist/index.d.ts", "default": "./dist/index.js" } },
+  "files": ["dist"],
+  "sideEffects": false,
+  "scripts": { "build": "tsc -p tsconfig.json" },
+  "dependencies": { "@jtrip/shared-types": "1.0.0", "decimal.js": "^10.6.0" }
+}
