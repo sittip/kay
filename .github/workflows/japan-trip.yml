@@ -1,0 +1,76 @@
+name: Japan Trip
+
+on:
+  push:
+    branches: [main, "claude/**"]
+    paths: ["japan-trip/**", ".github/workflows/japan-trip.yml"]
+  pull_request:
+    paths: ["japan-trip/**", ".github/workflows/japan-trip.yml"]
+
+permissions:
+  contents: read
+concurrency:
+  group: japan-trip-${{ github.ref }}
+  cancel-in-progress: true
+defaults:
+  run:
+    working-directory: japan-trip
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16
+        env: { POSTGRES_PASSWORD: ci_only }
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready -U postgres" --health-interval 2s --health-retries 30
+    env:
+      TEST_DATABASE_URL: postgres://postgres:ci_only@localhost:5432/postgres
+      DATABASE_URL: postgres://postgres:ci_only@localhost:5432/postgres
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 22, cache: npm, cache-dependency-path: japan-trip/package-lock.json }
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run test:unit
+      - run: npm run test:int
+      - name: Migrations go up, down and up again
+        run: node database/migrate.mjs up && node database/migrate.mjs down 5 && node database/migrate.mjs up
+      - name: Generated schema and OpenAPI document are current
+        run: npm run db:schema && npm run openapi && git diff --exit-code database/schema docs/openapi.json
+      - run: npm audit --omit=dev --audit-level=high
+
+  e2e:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 22, cache: npm, cache-dependency-path: japan-trip/package-lock.json }
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - name: Start PostgreSQL, Supabase Auth and the mail catcher
+        run: |
+          printf 'POSTGRES_PASSWORD=%s\nJWT_SECRET=%s\nWEB_URL=http://localhost:4173\n' "$(openssl rand -hex 16)" "$(openssl rand -hex 32)" > docker/.env
+          docker compose -f docker/docker-compose.yml up -d db mail auth
+          timeout 60 sh -c 'until curl -sf localhost:9999/health; do sleep 1; done'
+      - run: npm run build
+      - run: npm run test:e2e
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with: { name: e2e-failures, path: japan-trip/test-results, retention-days: 7 }
+
+  docker:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build and start everything
+        run: |
+          printf 'POSTGRES_PASSWORD=%s\nJWT_SECRET=%s\n' "$(openssl rand -hex 16)" "$(openssl rand -hex 32)" > docker/.env
+          docker compose -f docker/docker-compose.yml up -d --build
+          timeout 60 sh -c 'until curl -sf localhost:8080/api/health; do sleep 1; done'
+          curl -sf localhost:8080/trips | grep -q 'Japan Trip'
