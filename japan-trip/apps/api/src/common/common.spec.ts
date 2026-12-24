@@ -17,6 +17,10 @@ group('configuration', () => {
     expect(() => loadConfig(env)).toThrow(/SUPABASE_SECRET_KEY/);
     expect(loadConfig({ ...env, SUPABASE_SECRET_KEY: 'k' })).toMatchObject({ authUrl: 'https://ref.supabase.co/auth/v1', issuer: 'https://ref.supabase.co/auth/v1' });
   });
+  it('understands the names of the Vercel integration, and prefers ours', () => {
+    const c = loadConfig({ POSTGRES_URL: 'postgres://pool', SUPABASE_URL: env.SUPABASE_URL, WEB_URL: env.WEB_URL, SUPABASE_SERVICE_ROLE_KEY: 'old', SUPABASE_SECRET_KEY: 'new', SUPABASE_ANON_KEY: 'anon' });
+    expect(c).toMatchObject({ DATABASE_URL: 'postgres://pool', SUPABASE_SECRET_KEY: 'new', SUPABASE_PUBLISHABLE_KEY: 'anon' });
+  });
   it('names what is missing', () => expect(() => loadConfig({})).toThrow(/DATABASE_URL[\s\S]*SUPABASE_URL/));
 });
 group('audit text', () => {

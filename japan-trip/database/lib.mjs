@@ -1,17 +1,18 @@
 import { readFileSync } from 'node:fs';
+import { rootCertificates } from 'node:tls';
 import { fileURLToPath } from 'node:url';
 import { runner } from 'node-pg-migrate';
 import pg from 'pg';
 
 const here = (p) => fileURLToPath(new URL(p, import.meta.url));
 
-/** TLS verifies the server; DATABASE_SSL_CA adds Supabase's CA (PEM, \n may be escaped). */
+/** TLS always verifies the server: against DATABASE_SSL_CA (PEM, \n may be escaped), else public CAs and Supabase's own. */
 export function connection(url, env = process.env) {
   if (env.DATABASE_SSL !== 'true') return { connectionString: url };
   const u = new URL(url);
-  for (const p of ['sslmode', 'ssl', 'sslrootcert', 'uselibpqcompat']) u.searchParams.delete(p);
-  const ca = env.DATABASE_SSL_CA?.replace(/\\n/g, '\n');
-  return { connectionString: u.toString(), ssl: { rejectUnauthorized: true, ...(ca ? { ca } : {}) } };
+  for (const p of ['sslmode', 'ssl', 'sslrootcert', 'uselibpqcompat', 'supa', 'pgbouncer']) u.searchParams.delete(p);
+  const ca = env.DATABASE_SSL_CA?.replace(/\\n/g, '\n') || [...rootCertificates, readFileSync(here('../apps/api/assets/supabase-ca.pem'), 'utf8')];
+  return { connectionString: u.toString(), ssl: { rejectUnauthorized: true, ca } };
 }
 
 export async function migrate(url, { direction = 'up', count = direction === 'up' ? Infinity : 1, quiet = false } = {}) {

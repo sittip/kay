@@ -4,34 +4,33 @@
 
 One Vercel project serves both the app and the API from one address, so there is no CORS and the session cookie stays first-party.
 
-### 1. Supabase
+### 1. Vercel project
 
-1. Create a project in a region near your travelers.
-2. **Authentication > Sign In / Providers > Email**: keep **Confirm email** switched on. Invitations are matched by email address, so an unconfirmed address must not be able to sign in.
-3. **Authentication > URL Configuration**: Site URL = your address, Redirect URLs = `https://your-address/**`.
-4. **Authentication > Emails > SMTP**: set your own mail server. The built-in one sends only a few emails an hour.
-5. **Authentication > Rate Limits**: Supabase sees the API's address, not each visitor's. Raise the sign-in and token limits to suit your number of users; the API has its own limits per visitor.
-
-The storage bucket is created as private with the first upload.
-
-### 2. Vercel
-
-Import the repository, set **Root Directory** to `japan-trip`, and set these variables for Production:
+1. Import the repository and set **Root Directory** to `japan-trip`.
+2. In the project's **Storage** tab, create a **Supabase** database and connect it to Production. This adds the database addresses and keys by itself.
+3. Add these variables for Production:
 
 | Variable | Value |
 | --- | --- |
-| `DATABASE_URL` | Transaction pooler, port 6543 |
-| `DATABASE_MIGRATION_URL` | Session pooler, port 5432. Used only during the build |
-| `DATABASE_SSL` | `true` |
-| `DATABASE_SSL_CA` | Certificate from Supabase > Database settings |
-| `DATABASE_POOL_MAX` | `3` |
-| `SUPABASE_URL` | `https://<ref>.supabase.co` |
-| `SUPABASE_PUBLISHABLE_KEY` | Publishable key |
-| `SUPABASE_SECRET_KEY` | Secret key. Server only. Never give it a `VITE_` name |
 | `WEB_URL` | `https://your-address` |
+| `DATABASE_SSL` | `true` |
+| `DATABASE_POOL_MAX` | `3` |
 | `SMTP_URL`, `MAIL_FROM` | Optional, for invitation emails |
 
-Older Supabase projects that sign tokens with a shared secret also need `SUPABASE_JWT_SECRET`. A production build applies pending migrations and stops if one fails. Preview builds never migrate. Give previews their own Supabase project, or they will use production data.
+With a Supabase project made elsewhere, also set `DATABASE_URL` (transaction pooler, port 6543), `DATABASE_MIGRATION_URL` (session pooler, port 5432), `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY` and `SUPABASE_SECRET_KEY`. Never give the secret key a `VITE_` name. Projects that sign tokens with a shared secret also need `SUPABASE_JWT_SECRET`.
+
+The certificates of Supabase's database servers are included; `DATABASE_SSL_CA` replaces them.
+
+### 2. Supabase settings
+
+1. **Authentication > Sign In / Providers > Email**: keep **Confirm email** switched on. Invitations are matched by email address, so an unconfirmed address must not be able to sign in.
+2. **Authentication > URL Configuration**: Site URL = your address, Redirect URLs = `https://your-address/**`.
+3. **Authentication > Emails > SMTP**: set your own mail server. Supabase's built-in one is for testing: it sends only to members of your Supabase organization, and only a few emails an hour. Until this is done, other people cannot register.
+4. **Authentication > Rate Limits**: Supabase sees the API's address, not each visitor's. Raise the sign-in and token limits to suit your number of users; the API has its own limits per visitor.
+
+The storage bucket is created as private with the first upload.
+
+A production build applies pending migrations and stops if one fails. Preview builds never migrate. Give previews their own Supabase project, or they will use production data.
 
 ### 3. Check
 

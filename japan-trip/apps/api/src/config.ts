@@ -41,8 +41,13 @@ const schema = z
 export type Config = z.output<typeof schema> & { authUrl: string; issuer: string };
 export const CONFIG = Symbol('CONFIG');
 
+/** The names Vercel's Supabase integration uses. Our own names win when both are set. */
+const ALIASES = { DATABASE_URL: 'POSTGRES_URL', SUPABASE_PUBLISHABLE_KEY: 'SUPABASE_ANON_KEY', SUPABASE_SECRET_KEY: 'SUPABASE_SERVICE_ROLE_KEY' } as const;
+
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
-  const r = schema.safeParse(env);
+  const named = { ...env };
+  for (const [ours, theirs] of Object.entries(ALIASES)) named[ours] ||= env[theirs];
+  const r = schema.safeParse(named);
   if (!r.success) throw new Error(`Invalid configuration:\n${r.error.issues.map((i) => `  ${i.path.join('.')}: ${i.message}`).join('\n')}`);
   const authUrl = r.data.SUPABASE_AUTH_URL ?? `${r.data.SUPABASE_URL}/auth/v1`;
   return { ...r.data, authUrl, issuer: r.data.SUPABASE_JWT_ISSUER ?? authUrl };

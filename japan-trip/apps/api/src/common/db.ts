@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { rootCertificates } from 'node:tls';
 import { Inject, Injectable, type OnApplicationShutdown } from '@nestjs/common';
 import pg from 'pg';
 import { CONFIG, type Config } from '../config.js';
@@ -41,9 +43,9 @@ export class Db implements OnApplicationShutdown {
     let ssl: pg.PoolConfig['ssl'];
     if (config.DATABASE_SSL) {
       const u = new URL(connectionString);
-      for (const p of ['sslmode', 'ssl', 'sslrootcert', 'uselibpqcompat']) u.searchParams.delete(p);
+      for (const p of ['sslmode', 'ssl', 'sslrootcert', 'uselibpqcompat', 'supa', 'pgbouncer']) u.searchParams.delete(p);
       connectionString = u.toString();
-      ssl = { rejectUnauthorized: true, ...(config.DATABASE_SSL_CA ? { ca: config.DATABASE_SSL_CA.replace(/\\n/g, '\n') } : {}) };
+      ssl = { rejectUnauthorized: true, ca: config.DATABASE_SSL_CA?.replace(/\\n/g, '\n') ?? [...rootCertificates, readFileSync(new URL('../../assets/supabase-ca.pem', import.meta.url), 'utf8')] };
     }
     this.pool = new pg.Pool({ connectionString, ...(ssl ? { ssl } : {}), max: config.DATABASE_POOL_MAX, connectionTimeoutMillis: 10_000, idleTimeoutMillis: 30_000, types });
     this.pool.on('error', () => undefined); // an idle connection dropped; the pool replaces it
