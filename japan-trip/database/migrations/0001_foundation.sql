@@ -8,7 +8,11 @@ REVOKE ALL ON SCHEMA jtrip FROM PUBLIC;
 DO $$
 BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'jtrip_api') THEN
-    CREATE ROLE jtrip_api NOLOGIN NOBYPASSRLS;
+    BEGIN
+      CREATE ROLE jtrip_api NOLOGIN NOBYPASSRLS;
+    EXCEPTION WHEN duplicate_object OR unique_violation THEN
+      NULL; -- roles are shared by the whole server: another database created it just now
+    END;
   END IF;
   EXECUTE format('GRANT jtrip_api TO %I', current_user);
 END $$;
