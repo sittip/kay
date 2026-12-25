@@ -1,6 +1,6 @@
 // หน้าจอทั้งหมด สลับหน้าด้วย hash: #list, #trip, #add, #edit/<id>
 import {
-  getTripProgress, groupByDate, sumBaht, sumByCategory, sumByPeriod, toBaht, toLocalDateString,
+  getTripProgress, groupByDate, PEOPLE, splitBaht, sumBaht, sumByCategory, sumByPeriod, toBaht, toLocalDateString,
 } from "./calc.js";
 import { formatBaht, formatDate, formatDateRange, formatYen } from "./format.js";
 import { addExpense, deleteExpense, loadData, saveTrip, updateExpense } from "./storage.js";
@@ -244,19 +244,26 @@ function createSumRow([label, baht], icon) {
 let shownTotal = null;
 let totalFrame;
 
+function setTotalText(baht) {
+  $("total").textContent = formatBaht(baht);
+  $("per-person").textContent = formatBaht(splitBaht(baht));
+}
+
+$("people").textContent = `หาร ${PEOPLE} คน คนละ`;
+
 // ยอดรวมวิ่งจากค่าเดิมไปค่าใหม่ เฉพาะเมื่อยอดเปลี่ยน
 function showTotal(total) {
   cancelAnimationFrame(totalFrame);
   const from = shownTotal ?? total;
   shownTotal = total;
-  $("total").textContent = formatBaht(total);
+  setTotalText(total);
   if (from === total || reducedMotion.matches) return;
 
   const startedAt = performance.now();
   const step = (now) => {
     const time = Math.min(1, Math.max(0, now - startedAt) / 600);
     const eased = 1 - (1 - time) ** 3;
-    $("total").textContent = formatBaht(time === 1 ? total : from + (total - from) * eased);
+    setTotalText(time === 1 ? total : from + (total - from) * eased);
     if (time < 1) totalFrame = requestAnimationFrame(step);
   };
   step(startedAt);

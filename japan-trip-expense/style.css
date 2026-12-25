@@ -123,6 +123,8 @@ header .button { flex: none; }
   letter-spacing: -0.02em;
   font-variant-numeric: tabular-nums;
 }
+.split { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 0.5rem; margin-top: 0.25rem; color: var(--muted); }
+#per-person { color: var(--text); font-family: var(--number-font); font-size: 1.375rem; font-variant-numeric: tabular-nums; }
 #periods { position: relative; margin-top: 1rem; padding-top: 1rem; border-top: 2px dashed var(--line); }
 /* รอยเจาะสองข้างของบัตร */
 #periods::before, #periods::after {

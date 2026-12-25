@@ -2,7 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import {
-  getPeriod, getTripProgress, groupByDate, isValidAmount, isValidRate, sumBaht, sumByCategory, sumByPeriod,
+  getPeriod, getTripProgress, groupByDate, isValidAmount, isValidRate, sumBaht, splitBaht, sumByCategory,
+  sumByPeriod,
   toBaht, toLocalDateString,
 } from "../calc.js";
 
@@ -117,4 +118,11 @@ test("ตำแหน่งของวันนี้ในทริป", () =>
   assert.equal(getTripProgress("2027-05-01", trip).period, "หลังทริป");
   const oneDay = { startDate: "2027-04-01", endDate: "2027-04-01" };
   assert.equal(getTripProgress("2027-04-01", oneDay).progress, 0.5);
+});
+
+test("ยอดต่อคนเมื่อหาร 2", () => {
+  assert.equal(splitBaht(15210), 7605);
+  assert.equal(splitBaht(100.01), 50.01); // 50.005 ปัดขึ้น
+  assert.equal(splitBaht(1.15), 0.58);
+  assert.equal(splitBaht(0), 0);
 });

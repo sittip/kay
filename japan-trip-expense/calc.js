@@ -48,6 +48,13 @@ export function sumBaht(expenses) {
   return expenses.reduce((sum, expense) => sum + toSatang(expense), 0) / 100;
 }
 
+export const PEOPLE = 2;
+
+// ยอดต่อคนเมื่อหารเท่ากัน เศษครึ่งสตางค์ปัดขึ้น
+export function splitBaht(baht) {
+  return Math.round(Math.round(baht * 100) / PEOPLE) / 100;
+}
+
 export function getPeriod(date, trip) {
   if (date < trip.startDate) return "ก่อนเดินทาง";
   if (date > trip.endDate) return "หลังทริป";
