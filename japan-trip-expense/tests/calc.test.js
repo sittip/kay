@@ -2,8 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import {
-  getPeriod, getTripProgress, groupByDate, isValidAmount, isValidRate, sumBaht, splitBaht, sumByCategory,
-  sumByPeriod,
+  getPeriod, getTripProgress, groupByDate, isValidAmount, isValidRate, sumBaht, sumByCategory, sumByPeriod,
+  sumByPerson,
   toBaht, toLocalDateString,
 } from "../calc.js";
 
@@ -120,9 +120,20 @@ test("ตำแหน่งของวันนี้ในทริป", () =>
   assert.equal(getTripProgress("2027-04-01", oneDay).progress, 0.5);
 });
 
-test("ยอดต่อคนเมื่อหาร 2", () => {
-  assert.equal(splitBaht(15210), 7605);
-  assert.equal(splitBaht(100.01), 50.01); // 50.005 ปัดขึ้น
-  assert.equal(splitBaht(1.15), 0.58);
-  assert.equal(splitBaht(0), 0);
+test("ยอดของแต่ละคน: หารกันและของส่วนตัว", () => {
+  const ticket = thb(15000);
+  const food = jpy(1000, 0.21);
+  // ไม่มี owner = รายการเดิม นับเป็นหารกัน
+  assert.deepEqual(sumByPerson([ticket, food]), { me: 7605, other: 7605 });
+  assert.deepEqual(
+    sumByPerson([{ ...ticket, owner: "shared" }, { ...food, owner: "me" }, { ...thb(50.5), owner: "other" }]),
+    { me: 7710, other: 7550.5 },
+  );
+  assert.deepEqual(sumByPerson([]), { me: 0, other: 0 });
+});
+
+test("เศษ 1 สตางค์ไม่หาย สองยอดรวมกันเท่ายอดรวม", () => {
+  assert.deepEqual(sumByPerson([thb(100.01)]), { me: 50.01, other: 50 });
+  // รวมส่วนที่หารกันก่อนแล้วค่อยแบ่ง เศษจึงไม่สะสมทีละรายการ
+  assert.deepEqual(sumByPerson([thb(0.01), thb(0.01)]), { me: 0.01, other: 0.01 });
 });

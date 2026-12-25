@@ -5,7 +5,7 @@ import { validateExpense, validateTrip } from "../validate.js";
 const trip = { name: " โตเกียว ", startDate: "2027-04-01", endDate: "2027-04-07", defaultRate: "0.21" };
 const expense = {
   date: "2027-04-02", amount: "1,000", currency: "JPY", rate: "0.21",
-  category: "อาหาร", paymentMethod: "เงินสด", note: " ราเม็ง ",
+  category: "อาหาร", paymentMethod: "เงินสด", owner: "shared", note: " ราเม็ง ",
 };
 const amountOf = (amount, currency) => validateExpense({ ...expense, amount, currency });
 
@@ -31,7 +31,7 @@ test("ช่องว่างแจ้งทุกช่องที่บั�
     date: "", amount: "", currency: "JPY", rate: "", category: "", paymentMethod: "", note: "",
   };
   assert.deepEqual(Object.keys(validateExpense(empty).errors), [
-    "date", "amount", "rate", "category", "paymentMethod",
+    "date", "amount", "rate", "category", "paymentMethod", "owner",
   ]);
 });
 

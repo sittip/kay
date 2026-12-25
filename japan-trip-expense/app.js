@@ -1,10 +1,10 @@
 // หน้าจอทั้งหมด สลับหน้าด้วย hash: #list, #trip, #add, #edit/<id>
 import {
-  getTripProgress, groupByDate, PEOPLE, splitBaht, sumBaht, sumByCategory, sumByPeriod, toBaht, toLocalDateString,
+  getTripProgress, groupByDate, sumBaht, sumByCategory, sumByPeriod, sumByPerson, toBaht, toLocalDateString,
 } from "./calc.js";
 import { formatBaht, formatDate, formatDateRange, formatYen } from "./format.js";
 import { addExpense, deleteExpense, loadData, saveTrip, updateExpense } from "./storage.js";
-import { CATEGORIES, PAYMENT_METHODS, validateExpense, validateTrip } from "./validate.js";
+import { CATEGORIES, OWNERS, PAYMENT_METHODS, validateExpense, validateTrip } from "./validate.js";
 
 const $ = (id) => document.getElementById(id);
 const tripForm = $("trip-form");
@@ -99,6 +99,16 @@ function createChoice(name, value) {
 for (const [name, values] of [["category", CATEGORIES], ["paymentMethod", PAYMENT_METHODS]]) {
   $(name).querySelector(".choices").append(...values.map((value) => createChoice(name, value)));
 }
+
+$("owner").querySelector(".segments").append(...Object.entries(OWNERS).map(([value, text]) => {
+  const label = createElement("label", "choice");
+  const input = createElement("input");
+  input.type = "radio";
+  input.name = "owner";
+  input.value = value;
+  label.append(input, createElement("span", "", text));
+  return label;
+}));
 
 // ช่องกรอกหนึ่งช่อง หรือกลุ่มตัวเลือกหนึ่งกลุ่ม (id ตรงกับชื่อช่องเสมอ)
 const getControls = (form) => form.querySelectorAll("input:not([type=radio]), [role=radiogroup]");
@@ -195,6 +205,9 @@ function createExpenseItem(expense) {
   const text = createElement("div", "item-text");
   text.append(createElement("strong", "", expense.category));
   text.append(createElement("span", "muted", expense.paymentMethod));
+  if (expense.owner === "me" || expense.owner === "other") {
+    text.append(createElement("span", "tag", OWNERS[expense.owner]));
+  }
   if (expense.note) text.append(createElement("span", "note", expense.note));
 
   const money = createElement("div", "item-money money");
@@ -244,26 +257,19 @@ function createSumRow([label, baht], icon) {
 let shownTotal = null;
 let totalFrame;
 
-function setTotalText(baht) {
-  $("total").textContent = formatBaht(baht);
-  $("per-person").textContent = formatBaht(splitBaht(baht));
-}
-
-$("people").textContent = `หาร ${PEOPLE} คน คนละ`;
-
 // ยอดรวมวิ่งจากค่าเดิมไปค่าใหม่ เฉพาะเมื่อยอดเปลี่ยน
 function showTotal(total) {
   cancelAnimationFrame(totalFrame);
   const from = shownTotal ?? total;
   shownTotal = total;
-  setTotalText(total);
+  $("total").textContent = formatBaht(total);
   if (from === total || reducedMotion.matches) return;
 
   const startedAt = performance.now();
   const step = (now) => {
     const time = Math.min(1, Math.max(0, now - startedAt) / 600);
     const eased = 1 - (1 - time) ** 3;
-    setTotalText(time === 1 ? total : from + (total - from) * eased);
+    $("total").textContent = formatBaht(time === 1 ? total : from + (total - from) * eased);
     if (time < 1) totalFrame = requestAnimationFrame(step);
   };
   step(startedAt);
@@ -312,6 +318,7 @@ function renderExpenseForm(expense, trip) {
   const defaults = { date: toLocalDateString(), currency: "JPY" };
   // รายการบาทไม่มีเรต จึงเติมเรตเริ่มต้นไว้เผื่อเปลี่ยนเป็นเยน
   fillForm(expenseForm, {
+    owner: "shared",
     ...(expense ?? defaults),
     rate: expense?.rate ?? trip.defaultRate,
   });
@@ -324,9 +331,12 @@ function renderList({ trip, expenses }) {
   $("trip-info").textContent = formatDateRange(trip.startDate, trip.endDate);
   const currentPeriod = showProgress(trip);
   showTotal(sumBaht(expenses));
+  const { me, other } = sumByPerson(expenses);
+  $("total-me").textContent = formatBaht(me);
+  $("total-other").textContent = formatBaht(other);
   $("periods").replaceChildren(...Object.entries(sumByPeriod(expenses, trip)).map((entry) => {
     const row = createSumRow(entry);
-    if (entry[0] === currentPeriod) row.firstChild.append(createElement("span", "now", "ตอนนี้"));
+    if (entry[0] === currentPeriod) row.firstChild.append(createElement("span", "tag", "ตอนนี้"));
     return row;
   }));
   $("categories").replaceChildren(

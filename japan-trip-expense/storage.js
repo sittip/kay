@@ -1,6 +1,7 @@
 // อ่านและบันทึกข้อมูลใน localStorage
 // ทริป:   { name, startDate, endDate, defaultRate }
-// รายการ: { id, date, amount, currency, rate, category, paymentMethod, note }
+// รายการ: { id, date, amount, currency, rate, category, paymentMethod, note, owner }
+//          owner: "shared" (หาร 2 คน), "me" หรือ "other" ถ้าไม่มีให้นับเป็น "shared"
 import { isValidAmount, isValidRate } from "./calc.js";
 
 export const STORAGE_KEY = "japan-trip-expense";
@@ -35,12 +36,12 @@ export function saveTrip(trip, storage = globalThis.localStorage) {
 
 // ตรวจและจัดรูปรายการก่อนบันทึก (THB ไม่ต้องมีเรต)
 function buildExpense(id, input, fallbackRate) {
-  const { date, amount, currency, category, paymentMethod, note = "" } = input;
+  const { date, amount, currency, category, paymentMethod, note = "", owner = "shared" } = input;
   const rate = currency === "JPY" ? (input.rate ?? fallbackRate) : null;
 
   if (!isValidAmount(amount, currency)) throw new RangeError("จำนวนเงินไม่ถูกต้อง");
   if (currency === "JPY" && !isValidRate(rate)) throw new RangeError("เรตไม่ถูกต้อง");
-  return { id, date, amount, currency, rate, category, paymentMethod, note };
+  return { id, date, amount, currency, rate, category, paymentMethod, note, owner };
 }
 
 function assertExists(expenses, id) {

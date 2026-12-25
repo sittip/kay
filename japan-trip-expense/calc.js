@@ -48,11 +48,17 @@ export function sumBaht(expenses) {
   return expenses.reduce((sum, expense) => sum + toSatang(expense), 0) / 100;
 }
 
-export const PEOPLE = 2;
-
-// ยอดต่อคนเมื่อหารเท่ากัน เศษครึ่งสตางค์ปัดขึ้น
-export function splitBaht(baht) {
-  return Math.round(Math.round(baht * 100) / PEOPLE) / 100;
+// ยอดของแต่ละคน = ของส่วนตัว + ครึ่งหนึ่งของรายการที่หารกัน
+// ถ้ายอดที่หารกันเหลือเศษ 1 สตางค์ "ของฉัน" รับไป เพื่อให้สองยอดรวมกันเท่ายอดรวมเสมอ
+export function sumByPerson(expenses) {
+  const satang = { shared: 0, me: 0, other: 0 };
+  // รายการที่บันทึกก่อนมีตัวเลือกนี้ไม่มี owner ให้นับเป็นหารกัน
+  for (const expense of expenses) satang[expense.owner ?? "shared"] += toSatang(expense);
+  const myHalf = Math.ceil(satang.shared / 2);
+  return {
+    me: (satang.me + myHalf) / 100,
+    other: (satang.other + satang.shared - myHalf) / 100,
+  };
 }
 
 export function getPeriod(date, trip) {

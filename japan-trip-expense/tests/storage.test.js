@@ -36,8 +36,8 @@ test("บันทึกแล้วอ่านกลับได้ครบ",
   const savedFood = addExpense(food, storage);
 
   assert.deepEqual(loadData(storage), { trip, expenses: [savedTicket, savedFood] });
-  assert.deepEqual(savedTicket, { ...ticket, id: savedTicket.id, rate: null, note: "" });
-  assert.deepEqual(savedFood, { ...food, id: savedFood.id, rate: 0.21 });
+  assert.deepEqual(savedTicket, { ...ticket, id: savedTicket.id, rate: null, note: "", owner: "shared" });
+  assert.deepEqual(savedFood, { ...food, id: savedFood.id, rate: 0.21, owner: "shared" });
   assert.notEqual(savedTicket.id, savedFood.id);
 });
 
@@ -110,4 +110,12 @@ test("ลบเฉพาะรายการที่เลือก", () => {
   assert.deepEqual(loadData(storage).expenses, [second]);
   assert.throws(() => deleteExpense(first.id, storage), /ไม่พบรายการนี้/);
   assert.throws(() => updateExpense(first.id, ticket, storage), /ไม่พบรายการนี้/);
+});
+
+test("บันทึกและแก้ไขเจ้าของรายการได้", () => {
+  const storage = fakeStorage();
+  const mine = addExpense({ ...ticket, owner: "me" }, storage);
+  assert.equal(loadData(storage).expenses[0].owner, "me");
+  updateExpense(mine.id, { ...mine, owner: "other" }, storage);
+  assert.equal(loadData(storage).expenses[0].owner, "other");
 });
