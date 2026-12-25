@@ -8,6 +8,8 @@ export const CATEGORIES = [
 ];
 export const PAYMENT_METHODS = ["เงินสด", "บัตรเครดิต", "บัตร IC (Suica/PASMO)", "อื่นๆ"];
 
+export const OWNERS = { shared: "หาร 2 คน", me: "ของฉัน", other: "ของอีกคน" };
+
 const isDate = (text) => /^\d{4}-\d{2}-\d{2}$/.test(text);
 
 function parseNumber(text) {
@@ -64,7 +66,7 @@ export function validateTrip(form) {
 }
 
 export function validateExpense(form) {
-  const { date, currency, category, paymentMethod } = form;
+  const { date, currency, category, paymentMethod, owner } = form;
   const amount = parseAmount(form.amount);
   const isYen = currency === "JPY";
   const rate = isYen ? parseNumber(form.rate) : null;
@@ -76,7 +78,10 @@ export function validateExpense(form) {
       rate: isYen ? rateError(form.rate, rate) : null,
       category: CATEGORIES.includes(category) ? null : "กรุณาเลือกหมวด",
       paymentMethod: PAYMENT_METHODS.includes(paymentMethod) ? null : "กรุณาเลือกวิธีจ่าย",
+      owner: Object.hasOwn(OWNERS, owner ?? "") ? null : "กรุณาเลือกว่าเป็นของใคร",
     }),
-    value: { date, amount, currency, rate, category, paymentMethod, note: form.note.trim() },
+    value: {
+      date, amount, currency, rate, category, paymentMethod, owner, note: form.note.trim(),
+    },
   };
 }

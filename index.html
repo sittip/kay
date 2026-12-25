@@ -61,7 +61,10 @@
     <section class="card pass" aria-label="สรุปยอด">
       <h2>ยอดรวมทั้งทริป</h2>
       <p id="total"></p>
-      <p class="split"><span id="people"></span> <strong id="per-person"></strong></p>
+      <dl class="people">
+        <div><dt>ของฉัน</dt><dd id="total-me"></dd></div>
+        <div><dt>ของอีกคน</dt><dd id="total-other"></dd></div>
+      </dl>
       <dl id="periods"></dl>
     </section>
 
@@ -131,6 +134,11 @@
         <label for="rate">เรตของรายการนี้ (1 เยน = กี่บาท)</label>
         <input id="rate" name="rate" maxlength="12" inputmode="decimal">
       </div>
+
+      <fieldset id="owner" role="radiogroup" aria-labelledby="owner-label">
+        <legend id="owner-label">เป็นค่าใช้จ่ายของใคร</legend>
+        <div class="segments three"></div>
+      </fieldset>
 
       <fieldset id="category" role="radiogroup" aria-labelledby="category-label">
         <legend id="category-label">หมวด</legend>

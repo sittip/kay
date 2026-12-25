@@ -123,8 +123,10 @@ header .button { flex: none; }
   letter-spacing: -0.02em;
   font-variant-numeric: tabular-nums;
 }
-.split { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 0.5rem; margin-top: 0.25rem; color: var(--muted); }
-#per-person { color: var(--text); font-family: var(--number-font); font-size: 1.375rem; font-variant-numeric: tabular-nums; }
+.people { display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; margin-top: 0.5rem; }
+.people > div { min-width: 0; }
+.people dt { color: var(--muted); }
+.people dd { font-family: var(--number-font); font-size: 1.25rem; font-weight: 700; line-height: 1.4; font-variant-numeric: tabular-nums; }
 #periods { position: relative; margin-top: 1rem; padding-top: 1rem; border-top: 2px dashed var(--line); }
 /* รอยเจาะสองข้างของบัตร */
 #periods::before, #periods::after {
@@ -140,7 +142,7 @@ header .button { flex: none; }
 #periods .row { padding: 0.25rem 0; }
 #periods dt { display: flex; flex-wrap: wrap; align-items: center; gap: 0 0.5rem; }
 #periods dd { font-weight: 600; }
-.now { padding: 0 0.625rem; background: var(--tint); border-radius: 1rem; font-weight: 600; }
+.tag { width: fit-content; padding: 0 0.625rem; background: var(--tint); border-radius: 1rem; font-weight: 600; }
 
 /* ---------- หมวดและรายการ ---------- */
 
@@ -277,6 +279,8 @@ form[novalidate] > button { display: flex; width: 100%; min-height: 3.5rem; marg
 .choice:has(:focus-visible) { outline: 3px solid var(--text); outline-offset: 2px; }
 
 .segments { display: grid; grid-template-columns: 1fr 1fr; gap: 0.25rem; padding: 0.25rem; background: var(--tint); border: 1px solid var(--line); border-radius: 1.125rem; }
+.segments.three { grid-template-columns: repeat(3, 1fr); }
+.segments.three .choice { padding: 0.5rem 0.25rem; }
 .choices { display: grid; grid-template-columns: repeat(auto-fill, minmax(6.25rem, 1fr)); gap: 0.5rem; }
 .choices .choice { flex-direction: column; min-height: 5.5rem; background: var(--surface); box-shadow: inset 0 0 0 1px var(--line); }
 .choices .choice:has(:checked) { background: var(--text); box-shadow: none; }
