@@ -1,5 +1,8 @@
 // หน้าจอทั้งหมด สลับหน้าด้วย hash: #list, #trip, #add, #edit/<id>
-import { toBaht, toLocalDateString } from "./calc.js";
+import {
+  groupByDate, sumBaht, sumByCategory, sumByPeriod, toBaht, toLocalDateString,
+} from "./calc.js";
+import { formatBaht, formatDate, formatYen } from "./format.js";
 import { addExpense, deleteExpense, loadData, saveTrip, updateExpense } from "./storage.js";
 import { CATEGORIES, PAYMENT_METHODS, validateExpense, validateTrip } from "./validate.js";
 
@@ -12,7 +15,9 @@ let editingId = null;
 // ---------- หน้าและข้อความ ----------
 
 function showView(id) {
+  const changed = $(id)?.hidden;
   for (const view of document.querySelectorAll("main")) view.hidden = view.id !== id;
+  if (changed) scrollTo(0, 0);
 }
 
 function goToList() {
@@ -60,15 +65,18 @@ function fillForm(form, values) {
 
 const readForm = (form) => Object.fromEntries(new FormData(form));
 
-function updateRateField() {
-  $("rate-field").hidden = $("currency").value !== "JPY";
+// เยนไม่มีทศนิยม จึงใช้แป้นตัวเลขล้วน ส่วนบาทต้องมีจุด
+function updateCurrencyFields() {
+  const isYen = $("currency").value === "JPY";
+  $("rate-field").hidden = !isYen;
+  $("amount").inputMode = isYen ? "numeric" : "decimal";
 }
 
 for (const [id, options] of [["category", CATEGORIES], ["paymentMethod", PAYMENT_METHODS]]) {
   $(id).append(...options.map((text) => new Option(text, text)));
 }
 
-$("currency").addEventListener("change", updateRateField);
+$("currency").addEventListener("change", updateCurrencyFields);
 
 tripForm.addEventListener("submit", (event) => {
   event.preventDefault();
@@ -89,15 +97,23 @@ expenseForm.addEventListener("submit", (event) => {
 
 // ---------- รายการ ----------
 
-function describeAmount(expense) {
-  const baht = toBaht(expense).toFixed(2);
-  return expense.currency === "JPY"
-    ? `${expense.amount} เยน × ${expense.rate} = ${baht} บาท`
-    : `${baht} บาท`;
+function createElement(tag, className, text) {
+  const element = document.createElement(tag);
+  if (className) element.className = className;
+  element.textContent = text ?? "";
+  return element;
+}
+
+function describeYen(expense) {
+  return `${formatYen(expense.amount)} × ${expense.rate}`;
 }
 
 function askDelete(expense) {
-  $("delete-detail").textContent = `${expense.category} ${describeAmount(expense)}`;
+  $("delete-detail").textContent = [
+    expense.category,
+    expense.currency === "JPY" ? `${describeYen(expense)} =` : "",
+    formatBaht(toBaht(expense)),
+  ].filter(Boolean).join(" ");
   deleteDialog.returnValue = "";
   deleteDialog.onclose = () => {
     if (deleteDialog.returnValue !== "delete") return;
@@ -107,23 +123,44 @@ function askDelete(expense) {
 }
 
 function createExpenseItem(expense) {
-  const item = document.createElement("li");
-  const text = document.createElement("div");
-  text.textContent = [
-    expense.date, expense.category, describeAmount(expense), expense.paymentMethod, expense.note,
-  ].filter(Boolean).join(" · ");
+  const item = createElement("li", "card");
 
-  const edit = document.createElement("a");
+  const heading = createElement("div", "row");
+  heading.append(
+    createElement("strong", "", expense.category),
+    createElement("strong", "money", formatBaht(toBaht(expense))),
+  );
+  const detail = createElement("div", "row muted");
+  detail.append(createElement("span", "", expense.paymentMethod));
+  if (expense.currency === "JPY") {
+    detail.append(createElement("span", "money", describeYen(expense)));
+  }
+  item.append(heading, detail);
+  if (expense.note) item.append(createElement("p", "note", expense.note));
+
+  const edit = createElement("a", "button", "แก้ไข");
   edit.href = `#edit/${expense.id}`;
-  edit.textContent = "แก้ไข";
-
-  const remove = document.createElement("button");
+  const remove = createElement("button", "", "ลบ");
   remove.type = "button";
-  remove.textContent = "ลบ";
   remove.addEventListener("click", () => askDelete(expense));
-
-  item.append(text, edit, " ", remove);
+  const actions = createElement("div", "actions");
+  actions.append(edit, remove);
+  item.append(actions);
   return item;
+}
+
+function createDay([date, expenses]) {
+  const day = createElement("section");
+  const list = createElement("ul");
+  list.append(...expenses.map(createExpenseItem));
+  day.append(createElement("h3", "", formatDate(date)), list);
+  return day;
+}
+
+function createSumRow([label, baht]) {
+  const row = createElement("div", "row");
+  row.append(createElement("dt", "", label), createElement("dd", "money", formatBaht(baht)));
+  return row;
 }
 
 // ---------- วาดหน้าตาม hash ----------
@@ -143,16 +180,20 @@ function renderExpenseForm(expense, trip) {
     ...(expense ?? defaults),
     rate: expense?.rate ?? trip.defaultRate,
   });
-  updateRateField();
+  updateCurrencyFields();
   showView("expense-view");
 }
 
 function renderList({ trip, expenses }) {
   $("trip-name").textContent = trip.name;
   $("trip-info").textContent =
-    `${trip.startDate} ถึง ${trip.endDate} · เรตเริ่มต้น 1 เยน = ${trip.defaultRate} บาท`;
+    `${formatDate(trip.startDate)} ถึง ${formatDate(trip.endDate)}`;
+  $("total").textContent = formatBaht(sumBaht(expenses));
+  $("periods").replaceChildren(...Object.entries(sumByPeriod(expenses, trip)).map(createSumRow));
+  $("categories").replaceChildren(...sumByCategory(expenses).map(createSumRow));
+  $("category-section").hidden = expenses.length === 0;
   $("empty").hidden = expenses.length > 0;
-  $("expenses").replaceChildren(...expenses.map(createExpenseItem));
+  $("expenses").replaceChildren(...groupByDate(expenses).map(createDay));
   showView("list-view");
 }
 

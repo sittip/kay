@@ -2,7 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import {
-  getPeriod, isValidAmount, isValidRate, sumBaht, sumByPeriod, toBaht, toLocalDateString,
+  getPeriod, groupByDate, isValidAmount, isValidRate, sumBaht, sumByCategory, sumByPeriod,
+  toBaht, toLocalDateString,
 } from "../calc.js";
 
 const trip = { startDate: "2027-04-01", endDate: "2027-04-07" };
@@ -86,4 +87,20 @@ test("วันที่ใช้เวลาเครื่อง ไม่เ�
   assert.equal(dateIn("Asia/Tokyo", "2027-03-31T15:30:00Z"), "2027-04-01");
   assert.equal(dateIn("America/Los_Angeles", "2027-04-01T02:00:00Z"), "2027-03-31");
   assert.equal(toLocalDateString(new Date(2027, 0, 5, 0, 0)), "2027-01-05");
+});
+
+test("รวมยอดตามหมวด เรียงจากมากไปน้อย", () => {
+  assert.deepEqual(sumByCategory([
+    { ...thb(50), category: "อาหาร" },
+    { ...thb(200), category: "ที่พัก" },
+    { ...jpy(100, 0.21), category: "อาหาร" },
+  ]), [["ที่พัก", 200], ["อาหาร", 71]]);
+  assert.deepEqual(sumByCategory([]), []);
+});
+
+test("จัดกลุ่มตามวัน ใหม่สุดก่อน", () => {
+  const a = thb(1, "2027-04-02");
+  const b = thb(2, "2026-12-31");
+  const c = thb(3, "2027-04-02");
+  assert.deepEqual(groupByDate([a, b, c]), [["2027-04-02", [c, a]], ["2026-12-31", [b]]]);
 });

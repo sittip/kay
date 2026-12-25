@@ -64,6 +64,26 @@ export function sumByPeriod(expenses, trip) {
   };
 }
 
+// ยอดของหมวดที่มีรายการ เรียงจากมากไปน้อย: [[หมวด, ยอดบาท], ...]
+export function sumByCategory(expenses) {
+  const categories = [...new Set(expenses.map((expense) => expense.category))];
+  return categories
+    .map((category) => [
+      category,
+      sumBaht(expenses.filter((expense) => expense.category === category)),
+    ])
+    .sort(([, a], [, b]) => b - a);
+}
+
+// จัดกลุ่มตามวัน ใหม่สุดก่อน ในวันเดียวกันรายการที่เพิ่มทีหลังอยู่บน: [[วันที่, รายการ], ...]
+export function groupByDate(expenses) {
+  const groups = new Map();
+  for (const expense of [...expenses].reverse()) {
+    groups.set(expense.date, [...(groups.get(expense.date) ?? []), expense]);
+  }
+  return [...groups].sort(([a], [b]) => (a < b ? 1 : -1));
+}
+
 // วันที่ตามเวลาเครื่อง (ไม่ใช้ toISOString เพราะจะแปลงเป็น UTC แล้ววันเลื่อน)
 export function toLocalDateString(date = new Date()) {
   const year = String(date.getFullYear()).padStart(4, "0");
