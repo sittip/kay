@@ -21,8 +21,10 @@ function showView(id) {
 }
 
 function goToList() {
-  location.replace("#list"); // แทนที่ประวัติ เพื่อไม่ให้ปุ่มย้อนกลับพามาที่ฟอร์มที่บันทึกแล้ว
-  render();
+  // แทนที่ประวัติ เพื่อไม่ให้ปุ่มย้อนกลับพามาที่ฟอร์มที่บันทึกแล้ว
+  // เมื่อ hash เปลี่ยน hashchange จะวาดหน้าให้เอง จึงไม่วาดซ้ำที่นี่
+  if (location.hash === "#list") render();
+  else location.replace("#list");
 }
 
 // คืน true เมื่อบันทึกสำเร็จ (อาจพลาดได้ เช่น พื้นที่เต็ม)
@@ -221,3 +223,8 @@ function render() {
 
 window.addEventListener("hashchange", render);
 render();
+
+// ---------- ออฟไลน์ ----------
+
+// ใช้ได้เฉพาะ https หรือ localhost ถ้าไม่รองรับ แอพยังใช้ออนไลน์ได้ตามปกติ
+navigator.serviceWorker?.register("sw.js").catch(console.error);
