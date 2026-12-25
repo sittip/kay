@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import {
-  getPeriod, groupByDate, isValidAmount, isValidRate, sumBaht, sumByCategory, sumByPeriod,
+  getPeriod, getTripProgress, groupByDate, isValidAmount, isValidRate, sumBaht, sumByCategory, sumByPeriod,
   toBaht, toLocalDateString,
 } from "../calc.js";
 
@@ -103,4 +103,18 @@ test("จัดกลุ่มตามวัน ใหม่สุดก่อ�
   const b = thb(2, "2026-12-31");
   const c = thb(3, "2027-04-02");
   assert.deepEqual(groupByDate([a, b, c]), [["2027-04-02", [c, a]], ["2026-12-31", [b]]]);
+});
+
+test("ตำแหน่งของวันนี้ในทริป", () => {
+  assert.deepEqual(getTripProgress("2027-03-29", trip), {
+    period: "ก่อนเดินทาง", daysUntil: 3, day: -2, totalDays: 7, progress: 0,
+  });
+  assert.deepEqual(getTripProgress("2027-04-01", trip), {
+    period: "ระหว่างทริป", daysUntil: 0, day: 1, totalDays: 7, progress: 0,
+  });
+  assert.equal(getTripProgress("2027-04-04", trip).progress, 0.5);
+  assert.equal(getTripProgress("2027-04-07", trip).progress, 1);
+  assert.equal(getTripProgress("2027-05-01", trip).period, "หลังทริป");
+  const oneDay = { startDate: "2027-04-01", endDate: "2027-04-01" };
+  assert.equal(getTripProgress("2027-04-01", oneDay).progress, 0.5);
 });

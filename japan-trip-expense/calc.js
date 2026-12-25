@@ -84,6 +84,27 @@ export function groupByDate(expenses) {
   return [...groups].sort(([a], [b]) => (a < b ? 1 : -1));
 }
 
+// เลขลำดับวันตามปฏิทิน ใช้หาผลต่างวันเท่านั้น (Date.UTC ตรงนี้ไม่ขึ้นกับเขตเวลา วันจึงไม่เลื่อน)
+function dayNumber(date) {
+  const [year, month, day] = date.split("-").map(Number);
+  return Date.UTC(year, month - 1, day) / 86_400_000;
+}
+
+// วันนี้อยู่ตรงไหนของทริป: วันไป = วันที่ 1, progress วิ่งจาก 0 (วันไป) ถึง 1 (วันกลับ)
+export function getTripProgress(today, trip) {
+  const start = dayNumber(trip.startDate);
+  const totalDays = dayNumber(trip.endDate) - start + 1;
+  const day = dayNumber(today) - start + 1;
+  const progress = totalDays === 1 ? 0.5 : (day - 1) / (totalDays - 1);
+  return {
+    period: getPeriod(today, trip),
+    daysUntil: Math.max(0, 1 - day),
+    day,
+    totalDays,
+    progress: Math.min(1, Math.max(0, progress)),
+  };
+}
+
 // วันที่ตามเวลาเครื่อง (ไม่ใช้ toISOString เพราะจะแปลงเป็น UTC แล้ววันเลื่อน)
 export function toLocalDateString(date = new Date()) {
   const year = String(date.getFullYear()).padStart(4, "0");

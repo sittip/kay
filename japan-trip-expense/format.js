@@ -10,11 +10,20 @@ export function formatYen(yen) {
 }
 
 // ใช้ปี ค.ศ. ให้ตรงกับช่องเลือกวันที่ และสร้างวันที่จากเวลาเครื่องเพื่อไม่ให้วันเลื่อน
-const dateFormat = new Intl.DateTimeFormat("th-TH-u-ca-gregory-nu-latn", {
-  weekday: "short", day: "numeric", month: "short", year: "numeric",
-});
+const LOCALE = "th-TH-u-ca-gregory-nu-latn";
+const shortDate = { day: "numeric", month: "short", year: "numeric" };
+const shortFormat = new Intl.DateTimeFormat(LOCALE, shortDate);
+const weekdayFormat = new Intl.DateTimeFormat(LOCALE, { ...shortDate, weekday: "short" });
+
+function toLocalDate(text) {
+  const [year, month, day] = text.split("-").map(Number);
+  return new Date(year, month - 1, day);
+}
 
 export function formatDate(text) {
-  const [year, month, day] = text.split("-").map(Number);
-  return dateFormat.format(new Date(year, month - 1, day));
+  return weekdayFormat.format(toLocalDate(text));
+}
+
+export function formatDateRange(start, end) {
+  return `${shortFormat.format(toLocalDate(start))} – ${shortFormat.format(toLocalDate(end))}`;
 }
