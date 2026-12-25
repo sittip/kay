@@ -71,7 +71,7 @@ export function AuditLogsPage() {
   useEffect(() => {
     const handle = setTimeout(() => {
       if (window.location.pathname !== pathname) return;
-      if (searchInput.trim() !== search) update({ search: searchInput.trim() });
+      if (searchInput.trim() !== (latest.current.get('search') ?? '')) update({ search: searchInput.trim() });
     }, 300);
     return () => clearTimeout(handle);
   }, [searchInput]);

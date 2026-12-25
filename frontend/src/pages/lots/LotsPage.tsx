@@ -1,7 +1,7 @@
 // File: frontend/src/pages/lots/LotsPage.tsx
 // /lots — every lot (receipt line or OPENING stock) with where it came from and how much is left.
 import { Search, X } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useSearchParams } from 'react-router';
 import { type Lot, useLots } from '@/api/lots';
 import { DataTable, formatSort, parseSort, type Column } from '@/components/data-table/DataTable';
@@ -35,20 +35,26 @@ export function LotsPage() {
   const sort = parseSort(params.get('sort'), DEFAULT_SORT);
   const [searchInput, setSearchInput] = useState(search);
 
+  // Quick changes build on each other: the router's params only catch up after its transition.
+  const latest = useRef(params);
+  useEffect(() => {
+    latest.current = params;
+  }, [params]);
   const update = (changes: Record<string, string>) => {
-    const next = new URLSearchParams(params);
+    const next = new URLSearchParams(latest.current);
     for (const [k, v] of Object.entries(changes)) {
       if (v) next.set(k, v);
       else next.delete(k);
     }
     if (!('page' in changes)) next.delete('page');
+    latest.current = next;
     setParams(next, { replace: true });
   };
 
   useEffect(() => {
     const handle = setTimeout(() => {
       if (window.location.pathname !== pathname) return;
-      if (searchInput.trim() !== search) update({ search: searchInput.trim() });
+      if (searchInput.trim() !== (latest.current.get('search') ?? '')) update({ search: searchInput.trim() });
     }, 300);
     return () => clearTimeout(handle);
   }, [searchInput]);

@@ -69,6 +69,9 @@
 - **Breaking (DB)**: คอลัมน์ `roles.permissions` ถูกลบ (ย้ายข้อมูลอัตโนมัติใน `0022`; Down migration คืนค่าได้)
 
 ### Fixed
+- หน้ารายการ (ข้อมูลหลัก, ผู้ใช้, Lot และหน้าที่ใช้ `useListParams`): สลับแท็บ/ตัวกรองแล้วค้นหาทันทีไม่เด้งกลับค่าเดิมอีก
+- Image `iams-api` อัปเดตแพ็กเกจ Alpine ตอน build (CVE-2026-124747 ใน busybox)
+- CI: gitleaks สแกนด้วย path สัมพัทธ์ รายการยกเว้นที่ตรวจแล้วจึงมีผล
 - Deploy บน Vercel: `installCommand` เป็น `npm ci --include=dev` (เดิมเมื่อตั้ง `NODE_ENV=production` จะไม่ติดตั้ง devDependencies ทำให้ `nest build` ล้ม)
 - หน้า Audit Log: เปลี่ยนตัวกรอง 2 ช่องติดกัน (เช่น ตั้งแต่/ถึงวันที่) ไม่ทับค่ากันอีก (E2E custom role ล้มเป็นครั้งคราว)
 - หน้าตั้งค่าระบบ: ข้อความ error ค้างอยู่หลังผู้ใช้แก้ค่าแล้ว (พบจาก E2E)

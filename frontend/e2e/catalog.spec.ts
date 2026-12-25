@@ -40,7 +40,7 @@ test('master data: units, category tree and duplicate codes', async ({ page }) =
   await expect(tree.getByRole('row', { name: /IT-NB/ })).toBeHidden();
 
   // Add a sub-category under Spare Parts: the item type is inherited and locked.
-  await tree.getByRole('button', { name: 'เพิ่มหมวดหมู่ย่อย อะไหล่' }).click();
+  await tree.getByRole('button', { name: 'เพิ่มหมวดหมู่ย่อย อะไหล่', exact: true }).click();
   const dialog = page.getByRole('dialog');
   await expect(dialog.getByLabel('กลุ่มสินค้า')).toBeDisabled();
   await expect(dialog.getByLabel('กลุ่มสินค้า')).toHaveValue('SPARE_PART');

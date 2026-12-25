@@ -20,6 +20,9 @@ LABEL org.opencontainers.image.title="iams-api" \
       org.opencontainers.image.description="IAMS REST API (NestJS)" \
       org.opencontainers.image.version="${APP_VERSION}"
 ENV NODE_ENV=production APP_VERSION=${APP_VERSION}
+# The node image lags behind Alpine security fixes: pick them up at build time (the CI Trivy gate fails
+# the build on fixable HIGH/CRITICAL issues).
+RUN apk upgrade --no-cache
 WORKDIR /app
 COPY package.json package-lock.json ./
 # The package managers are only needed to install: remove them (and their bundled dependencies, which
