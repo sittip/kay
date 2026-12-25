@@ -31,6 +31,8 @@
     <symbol id="icon-back" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></symbol>
     <symbol id="icon-edit" viewBox="0 0 24 24"><path d="M4 20l1-4L16 5l3 3L8 19l-4 1ZM14 7l3 3"/></symbol>
     <symbol id="icon-trash" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5"/></symbol>
+    <symbol id="icon-save" viewBox="0 0 24 24"><path d="M12 15V4M7.500 8.500 12 4l4.500 4.500M4 14v6h16v-6"/></symbol>
+    <symbol id="icon-restore" viewBox="0 0 24 24"><path d="M12 4v11M7.500 10.500 12 15l4.500-4.500M4 14v6h16v-6"/></symbol>
     <symbol id="icon-check" viewBox="0 0 24 24"><path d="M5 12.500 10 17 19 7"/></symbol>
   </svg>
 
@@ -46,12 +48,24 @@
       <a class="button" href="#trip"><svg class="icon" aria-hidden="true"><use href="#icon-settings"/></svg>ตั้งค่า</a>
     </header>
 
-    <div class="scene">
+    <div id="scene" class="scene">
       <svg viewBox="0 0 375 170" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
-        <g id="sun"><circle class="sun-disc" r="25"/></g>
+        <g id="sun"><circle class="sun-glow" r="25"/><circle class="sun-disc" r="25"/></g>
+        <g class="clouds">
+          <path d="M22 52h46a8 8 0 0 0-3-15 13 13 0 0 0-24-3 10 10 0 0 0-14 7 6 6 0 0 0-5 11Z"/>
+          <path d="M292 40h38a6 6 0 0 0-2-12 11 11 0 0 0-20-2 8 8 0 0 0-12 6 5 5 0 0 0-4 8Z"/>
+        </g>
+        <g transform="translate(0 28)"><g class="traveller plane-out"><path class="trail" d="M-70 8H-6"/><path d="M0 8q2-4 8-4h28q10 0 12 4t-12 4H8q-6 0-8-4Z"/><path d="M4 5 0-6h6l7 10ZM20 9 11 21h6L31 9Z"/></g></g>
+        <g transform="translate(0 28)"><g class="traveller plane-home"><g transform="scale(-1 1)"><path class="trail" d="M-70 8H-6"/><path d="M0 8q2-4 8-4h28q10 0 12 4t-12 4H8q-6 0-8-4Z"/><path d="M4 5 0-6h6l7 10ZM20 9 11 21h6L31 9Z"/></g></g></g>
         <path class="hills" d="M0 122c40-20 70-18 105-6s70 8 110-4 100-20 160 2v56H0Z"/>
         <path class="fuji" d="M70 146C120 132 150 92 168 66q4-5 9-3l7 3 7-3 6 3q6-3 10 3c18 27 48 63 98 77Z"/>
         <path class="snow" d="M168 66q4-5 9-3l7 3 7-3 6 3q6-3 10 3l13 18-10-4-8 9-9-10-10 11-7-10-9 8-4-9-10 5Z"/>
+        <g transform="translate(0 121)"><g class="traveller train">
+          <path class="train-body" d="M0 0h118q26 1 38 15v5H0Z"/>
+          <path class="train-stripe" d="M0 14h154"/>
+          <path class="train-windows" d="M8 7h104"/>
+          <path class="train-cab" d="M124 4q12 2 18 7h-18Z"/>
+        </g></g>
         <path class="sea-back" d="M0 138q12-9 25 0t25 0 25 0 25 0 25 0 25 0 25 0 25 0 25 0 25 0 25 0 25 0 25 0 25 0 25 0v32H0Z"/>
         <path class="sea-front" d="M-12 150q12-9 25 0t25 0 25 0 25 0 25 0 25 0 25 0 25 0 25 0 25 0 25 0 25 0 25 0 25 0 25 0 25 0v20H-12Z"/>
       </svg>
@@ -59,6 +73,7 @@
     </div>
 
     <section class="card pass" aria-label="สรุปยอด">
+      <span id="stamp" aria-hidden="true">จดแล้ว</span>
       <h2>ยอดรวมทั้งทริป</h2>
       <p id="total"></p>
       <dl class="people">
@@ -110,6 +125,18 @@
       <button class="primary">บันทึกทริป</button>
     </form>
   </main>
+
+  <!-- อยู่นอกหน้าตั้งค่า เพื่อให้กู้คืนได้แม้ข้อมูลในเครื่องเสียจนเปิดหน้าอื่นไม่ได้ -->
+  <section id="backup" hidden>
+    <h2>สำรองข้อมูล</h2>
+    <p class="muted">เก็บไฟล์ไว้นอกเครื่องนี้ เช่น ส่งเข้าแชทหรืออีเมลของตัวเอง</p>
+    <div class="actions">
+      <button id="backup-button" type="button"><svg class="icon" aria-hidden="true"><use href="#icon-save"/></svg>สำรอง</button>
+      <button id="restore-button" type="button"><svg class="icon" aria-hidden="true"><use href="#icon-restore"/></svg>กู้คืน</button>
+    </div>
+    <p id="backup-error" class="error" role="alert"></p>
+    <input id="restore-file" type="file" hidden>
+  </section>
 
   <main id="expense-view" hidden>
     <a class="back" href="#list"><svg class="icon" aria-hidden="true"><use href="#icon-back"/></svg>กลับ</a>
@@ -169,7 +196,19 @@
       <p class="muted">ลบแล้วกู้คืนไม่ได้</p>
       <div class="actions">
         <button value="cancel">ยกเลิก</button>
-        <button value="delete" class="primary">ลบรายการ</button>
+        <button value="confirm" class="primary">ลบรายการ</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="restore-dialog" aria-labelledby="restore-title">
+    <form method="dialog">
+      <h2 id="restore-title">กู้คืนจากไฟล์นี้?</h2>
+      <p id="restore-detail"></p>
+      <p id="restore-warning" class="muted"></p>
+      <div class="actions">
+        <button value="cancel">ยกเลิก</button>
+        <button value="confirm" class="primary">กู้คืน</button>
       </div>
     </form>
   </dialog>

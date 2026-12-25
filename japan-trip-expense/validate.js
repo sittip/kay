@@ -10,7 +10,7 @@ export const PAYMENT_METHODS = ["เงินสด", "บัตรเครด�
 
 export const OWNERS = { shared: "หาร 2 คน", me: "ของฉัน", other: "ของอีกคน" };
 
-const isDate = (text) => /^\d{4}-\d{2}-\d{2}$/.test(text);
+export const isDate = (text) => /^\d{4}-\d{2}-\d{2}$/.test(text);
 
 function parseNumber(text) {
   const trimmed = text.trim();
