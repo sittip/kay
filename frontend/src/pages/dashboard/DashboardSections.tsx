@@ -49,7 +49,7 @@ function MetricPanel({ title, metrics, testId }: { title: string; metrics: Metri
           {metrics.map((m) => {
             const body = (
               <>
-                <dt className="truncate text-xs text-muted-foreground">{m.label}</dt>
+                <dt className="text-xs leading-snug text-muted-foreground">{m.label}</dt>
                 <dd className={cn('text-lg font-semibold tabular-nums text-navy-900', m.alert && 'text-amber-700')}>
                   {m.alert && <AlertTriangle className="mr-1 inline size-3.5 align-[-1px]" aria-hidden />}
                   {m.value}
@@ -57,11 +57,11 @@ function MetricPanel({ title, metrics, testId }: { title: string; metrics: Metri
               </>
             );
             return m.to ? (
-              <Link key={m.label} to={m.to} className="rounded-lg bg-muted/40 px-3 py-2 hover:bg-navy-50 focus-visible:outline-2 focus-visible:outline-navy-500">
+              <Link key={m.label} to={m.to} className="flex flex-col justify-between rounded-lg bg-muted/40 px-3 py-2 hover:bg-navy-50 focus-visible:outline-2 focus-visible:outline-navy-500">
                 {body}
               </Link>
             ) : (
-              <div key={m.label} className="rounded-lg bg-muted/40 px-3 py-2">
+              <div key={m.label} className="flex flex-col justify-between rounded-lg bg-muted/40 px-3 py-2">
                 {body}
               </div>
             );

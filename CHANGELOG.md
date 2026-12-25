@@ -70,6 +70,7 @@
 - Deploy เว็บบน Cloudflare (Workers static assets): `frontend/wrangler.jsonc`, `public/_headers`, คู่มือ [docs/14-deploy-cloudflare.md](docs/14-deploy-cloudflare.md) — ยังไม่ได้ deploy จริง
 
 ### Fixed
+- หน้าจอ: แดชบอร์ด, รายละเอียดคลัง (มือถือ) และ Audit Log ไม่ล้นจอแนวนอน; ชื่อหน้าบนมือถือและชื่อตัวชี้วัดในแดชบอร์ดไม่ถูกตัด — E2E `layout.spec.ts` ตรวจ 16 หน้าทั้งจอคอมและมือถือ
 - เปิดหน้าครุภัณฑ์ `/assets/<id>` จากลิงก์ตรง/รีเฟรช ไม่ได้ 404 (Vercel, nginx) หรือถูก cache 1 ปี (Cloudflare) อีก: ไฟล์ที่ build ย้ายจาก `/assets/` ไป `/static/`
 - หน้ารายการ (ข้อมูลหลัก, ผู้ใช้, Lot และหน้าที่ใช้ `useListParams`): สลับแท็บ/ตัวกรองแล้วค้นหาทันทีไม่เด้งกลับค่าเดิมอีก
 - Image `iams-api` อัปเดตแพ็กเกจ Alpine ตอน build (CVE-2026-124747 ใน busybox)

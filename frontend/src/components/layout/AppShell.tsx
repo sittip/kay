@@ -12,7 +12,7 @@ import { BrandMark } from './BrandMark';
 import { NotificationBell } from './NotificationBell';
 import { activeNav, visibleNav } from './nav';
 
-export function LanguageSwitch({ className }: { className?: string }) {
+export function LanguageSwitch({ className, compact }: { className?: string; /** Icon only on phones. */ compact?: boolean }) {
   const { locale, setLocale, t } = useI18n();
   const { me } = useAuth();
   const updateMe = useUpdateMe();
@@ -29,7 +29,7 @@ export function LanguageSwitch({ className }: { className?: string }) {
       }}
     >
       <Globe />
-      {t(`lang.${next}`)}
+      <span className={compact ? 'hidden sm:inline' : undefined}>{t(`lang.${next}`)}</span>
     </Button>
   );
 }
@@ -140,7 +140,7 @@ export function AppShell() {
       )}
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="flex h-16 shrink-0 items-center gap-3 border-b bg-card/90 px-4 backdrop-blur lg:px-8">
+        <header className="flex h-16 shrink-0 items-center gap-1 border-b bg-card/90 px-3 sm:gap-3 sm:px-4 backdrop-blur lg:px-8">
           <Button variant="ghost" size="icon" className="lg:hidden" aria-label="Menu" onClick={() => setOpen(true)}>
             <Menu />
           </Button>
@@ -153,18 +153,18 @@ export function AppShell() {
                     <ChevronRight className="size-3.5 text-navy-200" aria-hidden />
                   </li>
                 )}
-                <li className="flex items-center gap-2 truncate font-medium text-navy-900">
-                  <here.item.icon className="size-4 shrink-0 text-navy-400" aria-hidden />
-                  {t(here.item.label)}
+                <li className="flex min-w-0 items-center gap-2 font-medium text-navy-900">
+                  <here.item.icon className="hidden size-4 shrink-0 text-navy-400 sm:block" aria-hidden />
+                  <span className="truncate">{t(here.item.label)}</span>
                 </li>
               </ol>
             )}
           </nav>
           <NotificationBell />
-          <LanguageSwitch />
+          <LanguageSwitch compact />
           <span className="hidden h-6 w-px bg-border sm:block" aria-hidden />
           <button
-            className="flex cursor-pointer items-center gap-2.5 rounded-lg px-2 py-1 text-left transition-colors hover:bg-navy-50"
+            className="flex cursor-pointer items-center gap-2.5 rounded-lg px-1 py-1 text-left sm:px-2 transition-colors hover:bg-navy-50"
             onClick={() => navigate('/profile')}
             aria-label={t('nav.profile')}
           >

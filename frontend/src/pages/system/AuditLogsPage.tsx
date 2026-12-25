@@ -111,7 +111,7 @@ export function AuditLogsPage() {
         ))}
       </div>
       <Card>
-        <div className="grid gap-3 border-b p-4 md:grid-cols-2 xl:grid-cols-5">
+        <div className="grid gap-3 border-b p-4 md:grid-cols-2 xl:grid-cols-6">
           <div className="relative xl:col-span-2">
             <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
             <Input
@@ -160,7 +160,7 @@ export function AuditLogsPage() {
           </Select>
             </>
           )}
-          <div className="flex gap-2">
+          <div className="flex min-w-0 gap-2 xl:col-span-2">
             <Input type="date" aria-label={t('audit.from')} value={from} max={to || undefined} onChange={(e) => update({ from: e.target.value })} />
             <Input type="date" aria-label={t('audit.to')} value={to} min={from || undefined} onChange={(e) => update({ to: e.target.value })} />
           </div>

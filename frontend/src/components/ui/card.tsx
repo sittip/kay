@@ -2,7 +2,7 @@
 import type { HTMLAttributes } from 'react';
 import { cn } from '@/lib/utils';
 
-export const Card = ({ className, ...p }: HTMLAttributes<HTMLDivElement>) => <div className={cn('rounded-xl border bg-card shadow-card', className)} {...p} />;
+export const Card = ({ className, ...p }: HTMLAttributes<HTMLDivElement>) => <div className={cn('min-w-0 rounded-xl border bg-card shadow-card', className)} {...p} />;
 export const CardHeader = ({ className, ...p }: HTMLAttributes<HTMLDivElement>) => <div className={cn('flex flex-col gap-1 p-5 pb-3', className)} {...p} />;
 export const CardTitle = ({ className, ...p }: HTMLAttributes<HTMLHeadingElement>) => <h2 className={cn('text-[15px] font-semibold text-navy-900', className)} {...p} />;
 export const CardDescription = ({ className, ...p }: HTMLAttributes<HTMLParagraphElement>) => <p className={cn('text-sm text-muted-foreground', className)} {...p} />;
