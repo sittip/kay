@@ -1,0 +1,9 @@
+/* โครงพื้นฐานเท่านั้น ดีไซน์มือถือทำใน Phase 3 */
+[hidden] { display: none !important; }
+body { max-width: 32rem; margin: 0 auto; padding: 1rem; font: 16px/1.5 system-ui, sans-serif; }
+label { display: block; margin-top: 1rem; }
+input, select { box-sizing: border-box; width: 100%; font: inherit; }
+button { margin-top: 1rem; font: inherit; }
+small { display: block; }
+li { overflow-wrap: anywhere; margin-bottom: 1rem; }
+.error { margin: 0; color: #b00020; }
