@@ -2626,4 +2626,11 @@ END $$;
 -- =====================================================================
 ALTER TYPE asset_retirement_code ADD VALUE IF NOT EXISTS 'USED_IN_REPAIR';
 
+
+-- =====================================================================
+-- 29. SUPABASE DATA API LOCK (migration 0032)
+-- On Supabase only: roles anon / authenticated get no access to schema public and every table has row level
+-- security without policies. No change on databases without those roles.
+-- =====================================================================
+
 COMMIT;

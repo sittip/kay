@@ -39,6 +39,7 @@ const EXPECTED_MIGRATIONS = [
   '0029_auth_sessions',
   '0030_phase45_limits',
   '0031_serialized_spare_parts',
+  '0032_lock_supabase_data_api',
 ];
 const EXPECTED_TABLES = [
   'asset_assignments', 'asset_history', 'assets', 'attachments', 'audit_logs', 'auth_sessions', 'categories',
@@ -103,6 +104,38 @@ describe('Database migrations', () => {
   it('re-applies after a full rollback (up -> down -> up)', async () => {
     runMigrations(db.url, 'up');
     expect(await tablesOf(db.url)).toEqual(EXPECTED_TABLES);
+  });
+
+  it('gives the Supabase public API roles no access to any table (migration 0032)', async () => {
+    const supabase = await createTestDatabase('supabase_like', { migrate: false });
+    const admin = new Client({ connectionString: supabase.url });
+    await admin.connect();
+    try {
+      // What a new Supabase project looks like: every new table is granted to the anon key's roles.
+      await admin.query(`CREATE ROLE anon NOLOGIN; CREATE ROLE authenticated NOLOGIN;
+        GRANT USAGE ON SCHEMA public TO anon, authenticated;
+        ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON TABLES TO anon, authenticated;
+        ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON SEQUENCES TO anon, authenticated;`);
+      runMigrations(supabase.url, 'up');
+      const open = await admin.query<{ v: string }>(
+        `SELECT r.rolname || ':' || c.relname AS v FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+          CROSS JOIN pg_roles r
+         WHERE n.nspname = 'public' AND c.relkind IN ('r', 'v', 'p') AND r.rolname IN ('anon', 'authenticated')
+           AND (has_schema_privilege(r.rolname, 'public', 'USAGE')
+             OR has_table_privilege(r.rolname, c.oid, 'SELECT, INSERT, UPDATE, DELETE')
+             OR (c.relkind = 'r' AND NOT c.relrowsecurity))`,
+      );
+      expect(open.rows).toEqual([]);
+      await admin.query('CREATE TABLE later (id int)');
+      const later = await admin.query<{ v: boolean }>(`SELECT has_table_privilege('anon', 'later', 'SELECT') AS v`);
+      expect(later.rows[0].v).toBe(false);
+      await expect(admin.query('SET ROLE anon; SELECT * FROM public.users')).rejects.toThrow(/permission denied/);
+      await admin.query('RESET ROLE');
+      expect((await admin.query('SELECT count(*) FROM users')).rowCount).toBe(1); // the owner still reads
+    } finally {
+      await admin.query('RESET ROLE; DROP OWNED BY anon, authenticated; DROP ROLE anon; DROP ROLE authenticated').finally(() => admin.end());
+      await supabase.drop();
+    }
   });
 
   it('produces exactly the schema documented in docs/database/schema.sql', async () => {
