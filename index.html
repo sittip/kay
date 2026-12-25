@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="th">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>ค่าใช้จ่ายทริปญี่ปุ่น</title>
+  <meta name="theme-color" content="#f3f5f7">
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" href="icons/icon-192.png">
+  <link rel="apple-touch-icon" href="icons/icon-180.png">
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="app.js"></script>
+</head>
+<body>
+  <p id="message" class="error" role="alert"></p>
+
+  <main id="list-view" hidden>
+    <header>
+      <div>
+        <h1 id="trip-name"></h1>
+        <p id="trip-info"></p>
+      </div>
+      <a class="button" href="#trip">ตั้งค่า</a>
+    </header>
+
+    <section class="card" aria-label="สรุปยอด">
+      <h2>ยอดรวมทั้งทริป</h2>
+      <p id="total"></p>
+      <dl id="periods"></dl>
+    </section>
+
+    <section id="category-section" class="card">
+      <h2>ตามหมวด</h2>
+      <dl id="categories"></dl>
+    </section>
+
+    <section>
+      <h2>รายการ</h2>
+      <p id="empty">ยังไม่มีรายการ เริ่มจากค่าตั๋วเครื่องบินก็ได้</p>
+      <div id="expenses"></div>
+    </section>
+
+    <div class="bottom-bar"><a class="button primary" href="#add">เพิ่มรายการ</a></div>
+  </main>
+
+  <main id="trip-view" hidden>
+    <h1>ตั้งค่าทริป</h1>
+    <form id="trip-form" novalidate autocomplete="off">
+      <label for="name">ชื่อทริป</label>
+      <input id="name" name="name" maxlength="100">
+      <label for="startDate">วันไป</label>
+      <input id="startDate" name="startDate" type="date">
+      <label for="endDate">วันกลับ</label>
+      <input id="endDate" name="endDate" type="date">
+      <label for="defaultRate">เรตเริ่มต้น (1 เยน = กี่บาท)</label>
+      <input id="defaultRate" name="defaultRate" maxlength="12" inputmode="decimal">
+      <p class="hint">เปลี่ยนเรตนี้แล้ว รายการเดิมจะไม่เปลี่ยนตาม</p>
+      <button class="primary">บันทึกทริป</button>
+      <a id="trip-cancel" class="button" href="#list">ยกเลิก</a>
+    </form>
+  </main>
+
+  <main id="expense-view" hidden>
+    <h1 id="expense-title"></h1>
+    <form id="expense-form" novalidate autocomplete="off">
+      <label for="date">วันที่จ่าย</label>
+      <input id="date" name="date" type="date">
+      <label for="currency">สกุลเงิน</label>
+      <select id="currency" name="currency">
+        <option value="JPY">เยน (¥)</option>
+        <option value="THB">บาท (฿)</option>
+      </select>
+      <label for="amount">จำนวนเงิน</label>
+      <input id="amount" name="amount" maxlength="24" inputmode="numeric">
+      <div id="rate-field">
+        <label for="rate">เรตของรายการนี้ (1 เยน = กี่บาท)</label>
+        <input id="rate" name="rate" maxlength="12" inputmode="decimal">
+      </div>
+      <label for="category">หมวด</label>
+      <select id="category" name="category"><option value="">เลือกหมวด</option></select>
+      <label for="paymentMethod">วิธีจ่าย</label>
+      <select id="paymentMethod" name="paymentMethod"><option value="">เลือกวิธีจ่าย</option></select>
+      <label for="note">โน้ต (ไม่บังคับ)</label>
+      <input id="note" name="note" maxlength="200">
+      <button class="primary">บันทึกรายการ</button>
+      <a class="button" href="#list">ยกเลิก</a>
+    </form>
+  </main>
+
+  <dialog id="delete-dialog" aria-labelledby="delete-title">
+    <form method="dialog">
+      <h2 id="delete-title">ลบรายการนี้?</h2>
+      <p id="delete-detail"></p>
+      <p>ลบแล้วกู้คืนไม่ได้</p>
+      <div class="actions">
+        <button value="cancel">ยกเลิก</button>
+        <button value="delete" class="primary">ลบรายการ</button>
+      </div>
+    </form>
+  </dialog>
+</body>
+</html>
