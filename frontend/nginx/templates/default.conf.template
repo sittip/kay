@@ -43,7 +43,7 @@ server {
   }
 
   # Fingerprinted assets: cache forever
-  location /assets/ {
+  location /static/ {
     include /etc/nginx/conf.d/security-headers.inc;
     add_header Cache-Control "public, max-age=31536000, immutable" always;
     try_files $uri =404;

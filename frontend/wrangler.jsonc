@@ -1,0 +1,11 @@
+// Web app on Cloudflare (Workers static assets). The API and database are hosted elsewhere: see docs/14-deploy-cloudflare.md.
+{
+  "$schema": "https://unpkg.com/wrangler/config-schema.json",
+  "name": "iams-web",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "./dist",
+    // Deep links (/assets/<id>, /repairs/<id>, ...) load the app; React Router shows the page.
+    "not_found_handling": "single-page-application"
+  }
+}

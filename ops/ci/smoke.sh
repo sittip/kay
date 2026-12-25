@@ -48,6 +48,8 @@ for h in content-security-policy strict-transport-security x-content-type-option
   header "$WEB/" "$h"
 done
 [ "$(curl -s -o /dev/null -w '%{http_code}' "$WEB/reports?r=assets")" = "200" ] || fail "SPA route"
+# /assets/<id> is a page (QR labels link to it), not the folder of built files
+[ "$(curl -s -o /dev/null -w '%{http_code}' "$WEB/assets/00000000-0000-4000-8000-000000000000")" = "200" ] || fail "asset page deep link"
 curl -fs "$WEB/config.js" | grep -q "\"supabaseUrl\":\"$SUPABASE_URL\"" || fail "runtime /config.js"
 curl -fs "$WEB/" | grep -q '<script src="/config.js">' || fail "index.html does not load /config.js"
 [ "$(curl -s -o /dev/null -w '%{http_code}' "$WEB/api/docs-json")" = "404" ] || fail "Swagger must be hidden in production"

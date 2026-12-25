@@ -17,6 +17,8 @@ export default defineConfig({
     proxy: { '/api': { target: process.env.VITE_DEV_API_TARGET ?? 'http://localhost:3000', changeOrigin: true } },
   },
   build: {
+    // Not the default "assets": /assets/<id> is a page, and hosts answer 404 or cache it for a year.
+    assetsDir: 'static',
     sourcemap: true,
     rollupOptions: {
       output: {

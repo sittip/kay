@@ -67,8 +67,10 @@
 - ใบรับเข้า: `warrantyEnd` ใช้กับทุกบรรทัด (เป็นประกันของ Lot) ไม่ใช่เฉพาะ Serialized; ไม่ส่งช่องว่างไปให้ API
 - การเบิกแบบไม่เลือก Lot ที่ต้องใช้หลาย Lot จะถูกแยกเป็นหลายบรรทัดในเอกสาร (จำนวนรวมเท่าเดิม)
 - **Breaking (DB)**: คอลัมน์ `roles.permissions` ถูกลบ (ย้ายข้อมูลอัตโนมัติใน `0022`; Down migration คืนค่าได้)
+- Deploy เว็บบน Cloudflare (Workers static assets): `frontend/wrangler.jsonc`, `public/_headers`, คู่มือ [docs/14-deploy-cloudflare.md](docs/14-deploy-cloudflare.md) — ยังไม่ได้ deploy จริง
 
 ### Fixed
+- เปิดหน้าครุภัณฑ์ `/assets/<id>` จากลิงก์ตรง/รีเฟรช ไม่ได้ 404 (Vercel, nginx) หรือถูก cache 1 ปี (Cloudflare) อีก: ไฟล์ที่ build ย้ายจาก `/assets/` ไป `/static/`
 - หน้ารายการ (ข้อมูลหลัก, ผู้ใช้, Lot และหน้าที่ใช้ `useListParams`): สลับแท็บ/ตัวกรองแล้วค้นหาทันทีไม่เด้งกลับค่าเดิมอีก
 - Image `iams-api` อัปเดตแพ็กเกจ Alpine ตอน build (CVE-2026-124747 ใน busybox)
 - CI: gitleaks สแกนด้วย path สัมพัทธ์ รายการยกเว้นที่ตรวจแล้วจึงมีผล

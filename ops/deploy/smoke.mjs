@@ -51,5 +51,12 @@ if (token) {
   console.log('SKIP signed-in checks (no ACCESS_TOKEN)');
 }
 
+if (origin) {
+  // /assets/<id> is a page (QR labels link to it): it must load the app and never be cached for long.
+  r = await fetch(`${origin}/assets/00000000-0000-4000-8000-000000000000`);
+  const cache = r.headers.get('cache-control') ?? '';
+  check('web: asset page deep link loads the app', r.status === 200 && (r.headers.get('content-type') ?? '').includes('text/html') && !cache.includes('immutable'), `${r.status} ${cache}`);
+}
+
 console.log(failed ? `${failed} check(s) failed` : 'all checks passed');
 process.exit(failed ? 1 : 0);
