@@ -25,6 +25,11 @@ function saveData(data, storage) {
   storage.setItem(STORAGE_KEY, JSON.stringify(data));
 }
 
+// แทนที่ข้อมูลทั้งหมด (ใช้ตอนกู้คืนจากไฟล์สำรองที่ตรวจแล้ว)
+export function replaceData({ trip, expenses }, storage = globalThis.localStorage) {
+  saveData({ trip, expenses }, storage);
+}
+
 // เปลี่ยนเฉพาะข้อมูลทริป ไม่แตะเรตของรายการเดิม
 export function saveTrip(trip, storage = globalThis.localStorage) {
   const { name, startDate, endDate, defaultRate } = trip;

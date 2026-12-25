@@ -2,16 +2,19 @@
 import {
   getTripProgress, groupByDate, sumBaht, sumByCategory, sumByPeriod, sumByPerson, toBaht, toLocalDateString,
 } from "./calc.js";
+import { createBackup, parseBackup } from "./backup.js";
 import { formatBaht, formatDate, formatDateRange, formatYen } from "./format.js";
-import { addExpense, deleteExpense, loadData, saveTrip, updateExpense } from "./storage.js";
+import {
+  addExpense, deleteExpense, loadData, replaceData, saveTrip, updateExpense,
+} from "./storage.js";
 import { CATEGORIES, OWNERS, PAYMENT_METHODS, validateExpense, validateTrip } from "./validate.js";
 
 const $ = (id) => document.getElementById(id);
 const tripForm = $("trip-form");
 const expenseForm = $("expense-form");
-const deleteDialog = $("delete-dialog");
 const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
 let editingId = null;
+let freshId = null; // รายการที่เพิ่งบันทึก ใช้ไฮไลต์หนึ่งครั้ง
 
 const ICONS = {
   "ตั๋วเครื่องบิน": "plane",
@@ -33,7 +36,13 @@ const ICONS = {
 function showView(id) {
   const changed = $(id)?.hidden;
   for (const view of document.querySelectorAll("main")) view.hidden = view.id !== id;
-  if (id !== "list-view") $("toast").classList.remove("visible"); // ไม่ให้บังฟอร์ม
+  $("backup").hidden = id !== "trip-view" && id !== null;
+  $("backup-error").textContent = "";
+  if (id !== "list-view") {
+    $("toast").classList.remove("visible"); // ไม่ให้บังฟอร์ม
+    $("stamp").classList.remove("stamped"); // ไม่ให้เล่นซ้ำเมื่อกลับมาหน้าหลัก
+    $("petals").replaceChildren();
+  }
   if (changed) scrollTo(0, 0);
 }
 
@@ -54,6 +63,14 @@ function trySave(action) {
     $("message").textContent = "บันทึกไม่สำเร็จ ข้อมูลเดิมยังไม่ถูกเปลี่ยน กรุณาลองใหม่";
     return false;
   }
+}
+
+function confirmWith(dialog, action) {
+  dialog.returnValue = "";
+  dialog.onclose = () => {
+    if (dialog.returnValue === "confirm") action();
+  };
+  dialog.showModal();
 }
 
 let toastTimer;
@@ -172,10 +189,11 @@ expenseForm.addEventListener("submit", (event) => {
   showErrors(expenseForm, errors);
   if (Object.keys(errors).length > 0) return;
   const isNew = !editingId;
-  if (!trySave(() => (isNew ? addExpense(value) : updateExpense(editingId, value)))) return;
+  const save = () => (isNew ? addExpense(value) : updateExpense(editingId, value));
+  if (!trySave(() => { freshId = save().id; })) return;
   goToList();
   showToast(`${isNew ? "เพิ่ม" : "แก้ไข"}${value.category} ${formatBaht(toBaht(value))} แล้ว`);
-  if (isNew) dropPetals();
+  if (isNew) celebrate();
 });
 
 // ---------- รายการ ----------
@@ -184,20 +202,18 @@ function describeYen(expense) {
   return `${formatYen(expense.amount)} × ${expense.rate}`;
 }
 
-function askDelete(expense) {
+function askDelete(expense, item) {
   $("delete-detail").textContent = [
     expense.category,
     expense.currency === "JPY" ? `${describeYen(expense)} =` : "",
     formatBaht(toBaht(expense)),
   ].filter(Boolean).join(" ");
-  deleteDialog.returnValue = "";
-  deleteDialog.onclose = () => {
-    if (deleteDialog.returnValue !== "delete") return;
+  confirmWith($("delete-dialog"), async () => {
     if (!trySave(() => deleteExpense(expense.id))) return;
-    render();
+    await slideAway(item);
+    if (!$("list-view").hidden) render(); // ระหว่างแอนิเมชันผู้ใช้อาจเปิดหน้าอื่นไปแล้ว
     showToast("ลบรายการแล้ว");
-  };
-  deleteDialog.showModal();
+  });
 }
 
 // แตะรายการเพื่อเปิดดูปุ่มแก้ไขและลบ
@@ -225,13 +241,13 @@ function createExpenseItem(expense) {
   const remove = createElement("button");
   remove.type = "button";
   remove.append(createIcon("trash"), "ลบ");
-  remove.addEventListener("click", () => askDelete(expense));
+  remove.addEventListener("click", () => askDelete(expense, item));
   const actions = createElement("div", "actions");
   actions.append(edit, remove);
 
   const details = createElement("details");
   details.append(summary, actions);
-  const item = createElement("li");
+  const item = createElement("li", expense.id === freshId ? "fresh" : "");
   item.append(details);
   return item;
 }
@@ -283,13 +299,34 @@ function showProgress(trip) {
     ระหว่างทริป: `วันที่ ${day} จาก ${totalDays} วัน`,
     หลังทริป: "จบทริปแล้ว",
   }[period];
+  $("scene").dataset.period = { ก่อนเดินทาง: "before", ระหว่างทริป: "during", หลังทริป: "after" }[period];
   const x = 60 + 255 * progress;
   const y = 98 - 62 * Math.sin(Math.PI * progress);
   $("sun").style.transform = `translate(${x}px, ${y}px)`;
   return period;
 }
 
-// กลีบซากุระร่วงผ่านฉากหนึ่งครั้งเมื่อเพิ่มรายการใหม่
+// เล่นแอนิเมชัน CSS ของ element ใหม่ตั้งแต่ต้น
+function replay(element) {
+  element.style.animation = "none";
+  element.getBoundingClientRect();
+  element.style.animation = "";
+}
+
+async function slideAway(item) {
+  if (reducedMotion.matches) return;
+  await item.animate(
+    { opacity: 0, transform: "translateX(-2rem)" },
+    { duration: 200, easing: "ease-in", fill: "forwards" },
+  ).finished;
+}
+
+// เพิ่มรายการใหม่: ประทับตราแดงบนบัตร และกลีบซากุระร่วงผ่านฉากหนึ่งครั้ง
+function celebrate() {
+  $("stamp").classList.add("stamped");
+  dropPetals();
+}
+
 function dropPetals() {
   if (reducedMotion.matches) return;
   const petals = Array.from({ length: 12 }, () => {
@@ -303,12 +340,85 @@ function dropPetals() {
   $("petals").replaceChildren(...petals);
 }
 
+// แตะฉากเพื่อให้เครื่องบินหรือรถไฟผ่านมาอีกรอบ (ถ้ายังวิ่งอยู่ให้วิ่งจนจบก่อน)
+$("scene").addEventListener("click", () => {
+  for (const traveller of $("scene").querySelectorAll(".traveller")) {
+    if (traveller.getAnimations().length === 0) replay(traveller);
+  }
+});
+
+// ---------- สำรองและกู้คืน ----------
+
+const describeData = ({ trip, expenses }) => `${trip.name} ${expenses.length} รายการ`;
+
+function downloadFile(file) {
+  const link = createElement("a");
+  link.href = URL.createObjectURL(file);
+  link.download = file.name;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 60_000);
+}
+
+$("backup-button").addEventListener("click", async () => {
+  // ใช้ .txt เพราะเมนูแชร์ของมือถือบางรุ่นไม่ยอมส่งไฟล์ .json
+  const name = `japan-trip-backup-${toLocalDateString()}.txt`;
+  const file = new File([createBackup(loadData())], name, { type: "text/plain" });
+
+  // มือถือเปิดเมนูแชร์ คอมพิวเตอร์ดาวน์โหลดไฟล์
+  if (matchMedia("(pointer: coarse)").matches && navigator.canShare?.({ files: [file] })) {
+    try {
+      await navigator.share({ files: [file] });
+      return;
+    } catch (error) {
+      if (error.name === "AbortError") return; // ผู้ใช้ปิดเมนูแชร์เอง
+      console.warn(error);
+    }
+  }
+  downloadFile(file);
+  showToast("สร้างไฟล์สำรองแล้ว");
+});
+
+$("restore-button").addEventListener("click", () => $("restore-file").click());
+
+$("restore-file").addEventListener("change", async (event) => {
+  const [file] = event.target.files;
+  if (!file) return;
+  $("backup-error").textContent = "";
+
+  let backup;
+  try {
+    backup = parseBackup(await file.text());
+  } catch (error) {
+    console.warn(error);
+    $("backup-error").textContent = "ไฟล์นี้ใช้กู้คืนไม่ได้ อาจไม่ใช่ไฟล์สำรองของแอพหรือไฟล์เสียหาย ข้อมูลเดิมยังไม่ถูกเปลี่ยน";
+    return;
+  } finally {
+    event.target.value = ""; // ให้เลือกไฟล์เดิมซ้ำได้
+  }
+
+  let current = "ข้อมูลที่เสียหายในเครื่องนี้";
+  try {
+    const data = loadData();
+    current = data.trip ? describeData(data) : null;
+  } catch { /* ข้อมูลในเครื่องเสีย ใช้ข้อความเริ่มต้น */ }
+
+  $("restore-detail").textContent = `${describeData(backup)} รวม ${formatBaht(sumBaht(backup.expenses))}`;
+  $("restore-warning").textContent = current
+    ? `จะแทนที่ข้อมูลเดิมทั้งหมด (${current}) และย้อนกลับไม่ได้` : "";
+  confirmWith($("restore-dialog"), () => {
+    if (!trySave(() => replaceData(backup))) return;
+    goToList();
+    showToast("กู้คืนข้อมูลแล้ว");
+  });
+});
+
 // ---------- วาดหน้าตาม hash ----------
 
 function renderTrip(trip) {
   fillForm(tripForm, trip ?? {});
   $("trip-cancel").hidden = !trip;
   $("trip-intro").hidden = Boolean(trip);
+  $("backup-button").hidden = !trip;
   showView("trip-view");
 }
 
@@ -345,12 +455,13 @@ function renderList({ trip, expenses }) {
   $("category-section").hidden = expenses.length === 0;
   $("empty").hidden = expenses.length > 0;
   $("expenses").replaceChildren(...groupByDate(expenses).map(createDay));
+  freshId = null;
   showView("list-view");
 }
 
 function render() {
   $("message").textContent = "";
-  if (deleteDialog.open) deleteDialog.close("cancel");
+  for (const dialog of document.querySelectorAll("dialog[open]")) dialog.close("cancel");
 
   let data;
   try {
@@ -358,7 +469,8 @@ function render() {
   } catch (error) {
     console.error(error);
     showView(null);
-    $("message").textContent = "อ่านข้อมูลที่บันทึกไว้ไม่ได้ แอพจึงหยุดไว้เพื่อไม่ให้ข้อมูลเดิมถูกเขียนทับ";
+    $("backup-button").hidden = true;
+    $("message").textContent = "อ่านข้อมูลที่บันทึกไว้ไม่ได้ แอพจึงหยุดไว้เพื่อไม่ให้ข้อมูลเดิมถูกเขียนทับ ถ้ามีไฟล์สำรอง กดกู้คืนได้";
     return;
   }
 

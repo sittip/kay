@@ -1,13 +1,14 @@
 // เก็บไฟล์แอพไว้เปิดแบบออฟไลน์ (ข้อมูลค่าใช้จ่ายอยู่ใน localStorage ไม่เกี่ยวกับแคชนี้)
 // สำคัญ: แก้ไฟล์ใดในแอพ ต้องเพิ่มเลขเวอร์ชันนี้ ไม่เช่นนั้นเครื่องที่เคยเปิดจะเห็นของเก่า
 const PREFIX = "japan-trip-expense-";
-const CACHE = `${PREFIX}v4`;
+const CACHE = `${PREFIX}v5`;
 
 const ASSETS = [
   "./",
   "index.html",
   "style.css",
   "app.js",
+  "backup.js",
   "calc.js",
   "format.js",
   "storage.js",
