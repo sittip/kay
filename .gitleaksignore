@@ -2,6 +2,8 @@
 # - docs/04-api-design.md: an example Idempotency-Key (random UUID) in an HTTP sample
 # - backend/test/helpers/test-app.ts: HS256 secret of the integration-test token factory (test databases only)
 # - frontend/e2e/config.ts: HS256 secret the E2E run gives its own throwaway API (simulated Supabase Auth)
+# - backend/test/integration/migrations.int-spec.ts: the migration name 0029_auth_sessions
+# CI scans "." (not an absolute path): the fingerprints below are relative to the repository root.
 # Deployed environments take SUPABASE_JWT_SECRET / JWKS from their own secrets; none of these values is used there.
 aa740df785b9952740e6159bafb14a9a6fa1efb4:docs/04-api-design.md:generic-api-key:244
 98ea297db29b39ed50e4fecb04c6d9d15285aad5:frontend/e2e/config.ts:generic-api-key:12
@@ -9,3 +11,4 @@ aa740df785b9952740e6159bafb14a9a6fa1efb4:docs/04-api-design.md:generic-api-key:2
 backend/test/helpers/test-app.ts:generic-api-key:9
 frontend/e2e/config.ts:generic-api-key:12
 docs/04-api-design.md:generic-api-key:251
+backend/test/integration/migrations.int-spec.ts:generic-api-key:39
